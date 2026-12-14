@@ -158,7 +158,7 @@
   addEventListener('keydown', (e) => {
     if (uiOpen()) { if (e.key === 'Escape') { e.preventDefault(); ui.close(); } return; }
     if ($('dgMenu').hidden === false) {
-      if (e.key === 'Escape') { e.preventDefault(); if (editing) showChars(editing); else closeMenu(); }
+      if (e.key === 'Escape') { e.preventDefault(); closeMenu(); }
       if (e.key === 'Tab') {                                                // (release 101) Tab goes round inside the menu
         const f = [...$('dgMenu').querySelectorAll('button, input, a[href]')].filter((x) => x.offsetParent), i = f.indexOf(document.activeElement);
         e.preventDefault(); f[(i + (e.shiftKey ? f.length - (i < 0 ? 0 : 1) : 1)) % f.length].focus();
@@ -583,78 +583,13 @@
     paint(0);
     return cvs;
   }
-  // (release 176; the owner, 11 Dec 2026: "Remove the name height edit on the first window of ingame menu", "adjust the characters specifics once we click
-  // their photo") only their photos; one tapped opens what can be changed about them
-  function charCard(c) {
-    const b = el('button', 'dg-card'); b.type = 'button'; b.dataset.id = c.id; b.setAttribute('aria-label', `Edit ${c.name}`); b.append(portrait(c)); b.addEventListener('click', () => editChar(c)); return b;
-  }
-  let editing = null, ADJ = null;      // (static/draft-adjust.js: the titans, the shadows, the bases, the rules; what else there is to a character)
-  const adjusting = () => ADJ ? Promise.resolve(ADJ) : import('/static/draft-adjust.js?v=203').then((m) => (ADJ = m));
-  // the list of characters; `back`: the one just edited, so the list comes back where it was
-  function showChars(back) {
-    editing = null; $('dgMenu').classList.remove('editing'); $('dgMenuT').textContent = 'Menu';
-    const ch = $('dgChars'); ch.textContent = '';
-    const grid = el('div', 'dg-grid'); CHARS.forEach((c) => grid.append(charCard(c))); ch.append(el('h2', 'dg-kind', 'Characters'), grid);
-    const found = () => { const b = back && [...ch.querySelectorAll('.dg-card')].find((x) => x.dataset.id === back.id);
-    if (b) { b.scrollIntoView({ block: 'center' }); b.focus({ preventScroll: true }); } }; found();
-    adjusting().then((m) => { if (editing || !grid.isConnected || ch.querySelector('[data-id="base"]')) return; ch.append(...m.cards(el, (S) => { editing = S; $('dgMenu').classList.add('editing'); $('dgMenuT').textContent = S.name; m.sheet(el, S, ch, () => showChars(S)); })); if (back && !CHARS.includes(back)) found(); }).catch((err) => console.error(err));
-  }
-  // what the owner can change about a character (release 176): "Name, Height, Role/s [up to two], Basic attack damage, 2nd attack damage, Super attack, Health, Defense etc"
-  const ROLE_NAMES = ['Marksman', 'Mage', 'Support', 'Assassin', 'Fighter', 'Tank'];
-  // (the owner, 13 Dec 2026) the attacks apart from everything else: each of the three with its damage and how far it goes
-  function editChar(c) {
-    editing = c; $('dgMenu').classList.add('editing'); $('dgMenuT').textContent = c.name;
-    const ch = $('dgChars'), f = el('form', 'dg-edit'), parts = { stats: el('div', 'dg-form'), attacks: el('div', 'dg-form dg-hits'), ...(ADJ ? { more: el('div', 'dg-form dg-hits') } : {}) }, s = STATS && STATS.STATS[c.id], atk = STATS && STATS.ATTACKS[c.id]; ch.textContent = ''; ch.scrollTop = 0; f.noValidate = false;
-    let into = parts.stats; const turns = el('div', 'dg-turns'), turn = (k) => { for (const b of turns.children) b.setAttribute('aria-selected', String(b.dataset.part === k)); for (const x in parts) parts[x].hidden = x !== k; ch.scrollTop = 0; }; turns.setAttribute('role', 'tablist');
-    if (atk) for (const [k, label] of [['stats', 'Stats'], ['attacks', 'Attacks'], ['more', 'Speed & More']].filter((x) => parts[x[0]])) { const b = el('button', null, label); b.type = 'button'; b.dataset.part = k; b.setAttribute('role', 'tab'); b.addEventListener('click', () => turn(k)); turns.append(b); }
-    f.append(el('h2', null, c.name)); if (atk) f.append(turns); turns.style.gridTemplateColumns = `repeat(${Object.keys(parts).length}, 1fr)`; f.append(...Object.values(parts)); turn('stats');
-    // what is filled in wrong, in the part that isn't open: that part opens
-    f.addEventListener('invalid', (e) => { const k = Object.keys(parts).find((x) => parts[x].contains(e.target)); if (parts[k].hidden) { turn(k); setTimeout(() => e.target.reportValidity(), 0); } }, true);
-    const field = (label, type, value, more) => { const l = el('label'), i = el('input'); i.type = type; i.value = value; i.required = true; Object.assign(i, more); l.append(el('b', null, label), i); into.append(l); return i; };
-    const number = (label, value, min, max) => field(label, 'number', value, { min, max, step: 'any', inputMode: 'decimal', enterKeyHint: 'done' });
-    const name = field('Name', 'text', c.name, { maxLength: 40, autocomplete: 'off', enterKeyHint: 'done' });
-    const height = field('Height (cm)', 'number', cmOf(c), { min: MIN_CM, max: MAX_CM, step: 1, inputMode: 'numeric', enterKeyHint: 'done' });
-    let roles = s ? s.kind.filter((r) => ROLE_NAMES.includes(r)) : [];
-    if (s) {
-      const box = el('fieldset', 'dg-roles'), all = ROLE_NAMES.map((r) => { const b = el('button', null, r); b.type = 'button'; b.addEventListener('click', () => { roles = roles.includes(r) ? roles.filter((x) => x !== r) : roles.length < 2 ? [...roles, r] : roles; mark(); }); return b; });
-      const mark = () => all.forEach((b, i) => { const on = roles.includes(ROLE_NAMES[i]); b.setAttribute('aria-pressed', String(on)); b.disabled = !on && roles.length >= 2; });
-      box.append(el('legend', null, 'Role (Up To Two)'), ...all); parts.stats.append(box); mark();
-    }
-    // [what it is called to the server, its box, what it says now, the game's own]
-    const nums = [];
-    if (atk) for (const [k, label] of [['basic', 'Basic Attack'], ['second', 'Second Attack'], ['power', 'Super Attack']]) {
-      const box = el('fieldset', 'dg-hit'), far = STATS.farOf(c.id, k), top = el('legend', null, label); top.append(el('small', null, atk[k][0])); box.append(top); into = box; parts.attacks.append(box);
-      if (!atk[k][4]) { const now = STATS.damageOf(c.id, k); nums.push([k, number(atk[k][3] ? `Damage (${atk[k][3]})` : 'Damage', now, 0, 999), now, STATS.ownOf(c.id, k)]); }      // (some hurt nobody)
-      if (far != null) nums.push([`${k}Far`, number('Distance (Metres)', far, STATS.leastFar(c.id, k), STATS.mostFar(c.id, k)), far, STATS.farOwn(c.id, k)]);
-      if (atk[k][4] && far == null) box.append(el('p', 'dg-none', c.id === 'emissary' ? 'Each Shadow Has Its Own Page In The Menu' : 'No Damage Or Distance'));
-    }
-    // (the owner, 14 Dec 2026: "movement speed", "attack speed", "anything that can be adjusted")
-    const more = parts.more ? ADJ.boxes(el, ADJ.powers(c.id), parts.more) : null;
-    into = parts.stats;
-    if (s) for (const [k, label] of [['health', 'Health (1 To 10)'], ['defense', 'Defense (1 To 10)'], ['speed', 'Speed (1 To 10)']]) nums.push([k, number(label, s[k], 1, 10), s[k], STATS.gameOwn(c.id)[k]]);
-    const err = el('p', 'dg-err'); err.hidden = true; err.setAttribute('role', 'alert');
-    const no = el('button', 'dg-no', 'Cancel'), yes = el('button', 'dg-yes', 'Save'), row = el('div', 'dg-acts'); no.type = 'button'; yes.type = 'submit'; row.append(no, yes); f.append(err, row); ch.append(f);
-    no.addEventListener('click', () => showChars(c));
-    f.addEventListener('submit', async (e) => {
-      e.preventDefault(); err.hidden = true; if (s && !roles.length) { turn('stats'); err.textContent = 'Pick A Role.'; err.hidden = false; return; } yes.disabled = true;
-      const cm = Math.round(Number(height.value)), size = cm === cmOf(c) ? c.size : cm / CM, stats = {}, had = (c.asset && c.asset.stats) || {};
-      // only what isn't the game's own is kept
-      for (const k in had) if (/^(spear|great|warlock|monk)/.test(k)) stats[k] = had[k];      // (her shadows' from before they had pages of their own)
-      for (const [k, i, now, own] of nums) { const v = Number(i.value); if (v !== own) stats[k] = v; else if (v === now && had[k] != null) stats[k] = had[k]; }
-      if (s && roles.join() !== STATS.gameOwn(c.id).kind.join()) stats.roles = roles;
-      try {
-        const r = await fetch('/arcade/draft-game/person', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: c.id, name: name.value, size, stats }) });
-        const j = await r.json().catch(() => ({}));
-        if (!r.ok || !j.ok) throw new Error(j.error || 'That could not be saved. Please try again.');
-        if (more) { const o = more.changed(); if (Object.keys(o).length) await ADJ.save(o); }
-        const k = j.size / c.size; c.name = j.name; c.size = j.size; if (c.model) { c.stride *= k; c.runStride *= k; }
-        c.asset.stats = j.stats || {}; if (STATS) STATS.apply(c.id, c.asset.stats);
-        if (c === me) showWho();
-        if (view3d) view3d.refresh();
-        if (editing === c) showChars(c);
-      } catch (x) { err.textContent = x instanceof TypeError ? 'No connection. Please try again.' : x.message; err.hidden = false; yes.disabled = false; }
-    });
-    no.focus({ preventScroll: true });
+  // (the owner, 14 Dec 2026: "maybe instead of per character make it per stat ... So it would be easier to compare") everything the admins can set, a list for each stat with everybody in it: static/draft-adjust.js
+  let ADJ = null; const adjusting = () => (ADJ ? Promise.resolve(ADJ) : import('/static/draft-adjust.js?v=204').then((m) => (ADJ = m)));
+  function showAdjust() {
+    const ch = $('dgChars'); if (ADJ && ADJ.unsaved(ch)) return;      // (typed and not saved yet: it is still there when the menu is opened again)
+    ch.textContent = ''; adjusting().then((m) => { if (!STATS || !adjusts() || ch.firstChild) return; m.compare(el, ch, { CHARS, STATS, portrait, cmOf, CM, MIN_CM, MAX_CM, kept: (c, j) => {
+      const k = j.size / c.size; c.name = j.name; c.size = j.size; if (c.model) { c.stride *= k; c.runStride *= k; } c.asset.stats = j.stats || {}; STATS.apply(c.id, c.asset.stats); if (c === me) showWho(); if (view3d) view3d.refresh();
+    } }); }).catch((err) => console.error(err));
   }
   // (the owner, 13 Dec 2026: "add an option for admin to switch to a different player while in the game") a photo tapped, and one plays on as them, where one stands
   function swap(c) {
@@ -668,9 +603,9 @@
   }
   // (the owner, 13 Dec 2026: "This admin menu should only be accessible by the admin and only available in casual game not in the custom games") release 176's characters too
   const adjusts = () => !!$('dgChars') && place === 'field';
-  const tabTo = (k) => { document.querySelectorAll('.dg-tabs [role="tab"]').forEach((x) => x.setAttribute('aria-selected', String(x.dataset.tab === k))); document.querySelectorAll('.dg-panel').forEach((p) => { p.hidden = p.dataset.panel !== k; }); };
+  const tabTo = (k) => { document.querySelectorAll('.dg-tabs [role="tab"]').forEach((x) => x.setAttribute('aria-selected', String(x.dataset.tab === k))); document.querySelectorAll('.dg-panel').forEach((p) => { p.hidden = p.dataset.panel !== k; }); $('dgMenu').classList.toggle('adjusting', k === 'chars'); };
   function buildMenu() {
-    if ($('dgChars')) { const on = adjusts(), tabs = document.querySelector('.dg-tabs'), now = document.querySelector('.dg-tabs [aria-selected="true"]'); tabs.hidden = !on; if (on) { showChars(); showPlay(); } else { $('dgChars').textContent = $('dgPlay').textContent = ''; } tabTo(on ? (now && !tabs.dataset.off ? now.dataset.tab : 'chars') : 'opts'); if (on) delete tabs.dataset.off; else tabs.dataset.off = '1'; }
+    if ($('dgChars')) { const on = adjusts(), tabs = document.querySelector('.dg-tabs'), now = document.querySelector('.dg-tabs [aria-selected="true"]'); tabs.hidden = !on; if (on) { showAdjust(); showPlay(); } else { $('dgChars').textContent = $('dgPlay').textContent = ''; } tabTo(on ? (now && !tabs.dataset.off ? now.dataset.tab : 'chars') : 'opts'); if (on) delete tabs.dataset.off; else tabs.dataset.off = '1'; }
     const op = $('dgOpts'); op.textContent = '';
     const row = (label, s) => { const r = el('div', 'dg-opt'); r.append(el('b', null, label), s); op.append(r); };
     row('Sound', seg([[true, 'On'], [false, 'Off']], () => opt.sound, (v) => { opt.sound = v; if (sound) sound.changed(); }));      // (release 118)
@@ -684,7 +619,7 @@
   }
   function openMenu() { if (inLobby() && ui) { ui.mine(); return; } openOld(); }
   function openOld() { buildMenu(); $('dgMenu').hidden = false; keys.clear(); pad.x = pad.y = 0; padId = null; knob = [0, 0]; drawPad(); $('dgDone').focus(); }
-  function closeMenu() { $('dgMenu').hidden = true; editing = null; $('dgMenu').classList.remove('editing'); $('dgMenuT').textContent = 'Menu'; }
+  function closeMenu() { $('dgMenu').hidden = true; }
   $('dgDone').addEventListener('click', closeMenu);
   $('dgMenu').addEventListener('click', (e) => { if (e.target === $('dgMenu')) closeMenu(); });
   document.querySelectorAll('.dg-tabs [role="tab"]').forEach((t) => t.addEventListener('click', () => tabTo(t.dataset.tab)));

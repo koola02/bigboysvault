@@ -1,52 +1,19 @@
 // Everything the admins can set that isn't one of a character's own stats (the owner, 14 Dec 2026: "Could you add all titans and shadows in the character admin menu where we can adjust their stats/ damage etc",
 // "Add titan and fountain damage and other things that could deal damage", "And their movement speed", "And attack speed. Anything that can be adjusted"). Only the admins' menu fetches this
-// (static/draft-game.js, showChars). What is set is kept by the server for everybody (static/draft-tune.js, src/draft_tune.rs); a box that says the game's own number keeps nothing.
+// (static/draft-game.js, showAdjust). What is set is kept by the server for everybody (static/draft-tune.js, src/draft_tune.rs); a box that says the game's own number keeps nothing.
 import { tune, save } from '/static/draft-tune.js?v=201';
 import { SHADES, KEYS, holds } from '/static/draft-shades.js?v=214';
 import { TITANS, LEVELS, CHASE, healthOwn, harmOwn, sightOwn } from '/static/draft-titans.js?v=219';
 import { SHADOWS, LEAST, shadowFarOwn, shadowHits, shadowFar, shadowMost, shadowWas, pushOwn } from '/static/draft-stats.js?v=228';
 
 // a box: [what the server calls it, what it says, the game's own number, the least, the most]
-const FAST = [25, 400], slow = (k) => [[`${k}.run`, 'Movement Speed (%)', 100, ...FAST], [`${k}.fast`, 'Attack Speed (%)', 100, ...FAST]];
+const FAST = [25, 400];
 const BLOWS = {
   bigeye: ['Grab And Bite', 'Flying Belly Flop', 'Head Slam', 'Double Slap', 'Crawling Head Snap', 'Flying Grab', 'Wild Swings'], snout: ['Lunge Bite', 'Arm Sweep', 'Rear And Slam', 'Snap Combo', 'Trample', 'Long Pounce', 'Double Backhand'],
   longhair: ['Flying Punch', 'Stomp', 'Leaping Bite', 'Back-Claw Combo', 'Crawling Bite', 'Sky Pounce', 'Spinning Backfist'], smiling: ['Stamp', 'Both Hands Down', 'Scoop', 'Clap', 'Crawling Bite', 'Belly Flop', 'Kick'],
 };
 const one = (n) => (n >= 100 ? Math.round(n) : Math.round(n * 10) / 10);
-// what a titan is: at level 2, which is how the game has them ("All Titans" says how much weaker and stronger they are before and after)
-const titan = (K) => ({ id: `titan.${K.id}`, name: K.name, pic: `/static/draft-titans/${K.id}-face.webp?v=1`, kind: 'Titans', parts: [
-  ['Strength', 'At Level 2', [[`titan.${K.id}.health`, 'Health (Damage It Can Take)', healthOwn(K), 1, 100000], ...slow(`titan.${K.id}`), [`titan.${K.id}.see`, 'Sees You From (Metres)', one(sightOwn(K) * 1.36), 1, 200]]],
-  ['Attacks', 'Damage Of The Whole Attack, At Level 2', [...BLOWS[K.id].map((n, i) => [`titan.${K.id}.attack${i + 1}`, n, harmOwn(K, `attack${i + 1}`), 0, 999]), [`titan.${K.id}.bite`, 'Eating You (% Of Your Health)', 100, 0, 100]]],
-] });
-const shade = (S, i) => { const k = KEYS[i], [, , hit, , unit, note] = SHADOWS[i], own = holds(i); return { id: `shade.${k}`, name: S.name, pic: `/static/draft-shades/${S.id}.webp?v=1`, kind: "Emisari's Shadows", parts: [
-  ['Strength', S.can, [[`shade.${k}.health`, 'Health (Damage It Can Take)', own, 1, 9999], ...slow(`shade.${k}`)]],
-  ['Attack', note, [[`shade.${k}.hit`, `Damage (${unit})`, hit, 0, 999, () => shadowHits(k), () => shadowWas(k)], [`shade.${k}.far`, 'Distance (Metres)', shadowFarOwn(k), LEAST, shadowMost(k), () => shadowFar(k), () => shadowWas(`${k}Far`)]]],
-] }; };
-const icon = (d) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" fill="#26304d"/><g fill="none" stroke="#f3c65a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${d}</g></svg>`)}`;
-const SHEETS = [
-  ...TITANS.map(titan),
-  { id: 'titan.all', name: 'All Titans', kind: 'Titans', pic: icon('<path d="M10 38c2-9 4-13 8-15-3-9 1-14 6-14s9 5 6 14c4 2 6 6 8 15"/><path d="M20 16h.1M28 16h.1M20 20c2 2 6 2 8 0"/>'), parts: [
-    ['How Strong They Are', 'Health And Damage, Beside Level 2', LEVELS.map((n, i) => [`titan.l${i + 1}`, `Level ${i + 1} (%)`, n, 1, 1000])],
-    ['Levels And Coming Back', 'A Beaten Titan Is Back At The Next Level Time', [['titan.mark', 'A Level Every (Minutes)', 10, 0.5, 120]]],
-    ['Chase Area', 'How Far From Their Place They Go After Anybody', CHASE.map((n, i) => [`titan.far${i + 1}`, `Level ${i + 1} (Metres)`, one(n * 1.36), 5, 200])],
-  ] },
-  ...SHADES.map(shade),
-  { id: 'base', name: 'Bases', kind: 'The Battle', pic: icon('<path d="M9 39h30M13 39v-9h22v9M18 30v-7h12v7M24 23V10"/><path d="M24 10c-5 0-7 3-7 6M24 10c5 0 7 3 7 6"/>'), parts: [
-    ['Fountain', 'It Strikes Whoever Enters The Base', [['base.fountain', 'Health', 2000, 1, 100000], ['base.blow', 'Damage (A Strike)', 24, 0, 999], ['base.every', 'Strikes Every (Seconds)', 1.7, 0.2, 60]]],
-    ['Stair Shields', 'Each Of The Three', [['base.stair', 'Health', 1000, 1, 100000]]],
-    ['At Your Own Base', 'Healing, And Coming Back After You Fall', [['base.mend', 'Healing (Health A Second)', 10, 0, 100], ['base.away', 'Back After (Seconds)', 10, 0, 120]]],
-  ] },
-  { id: 'rule', name: 'Heal And XP', kind: 'The Battle', pic: icon('<path d="M24 38C14 31 9 25 9 19c0-5 4-8 8-8 3 0 6 2 7 4 1-2 4-4 7-4 4 0 8 3 8 8 0 6-5 12-15 19z"/><path d="M24 18v10M19 23h10"/>'), parts: [
-    ['Heal Button', 'For Every Character', [['rule.heal', 'Heals (% Of What Is Missing)', 30, 0, 100], ['rule.healsecs', 'Takes (Seconds)', 5, 0.2, 60], ['rule.healwait', 'Ready Again After (Seconds)', 30, 0, 600]]],
-    ['XP', 'What Gives How Much', [['rule.kill', 'A Kill', 60, 0, 10000], ['rule.help', 'An Assist (% Of The Kill)', 40, 0, 100], ['rule.titan', 'A Titan, Before 10 Minutes', 300, 0, 10000], ['rule.titanlate', 'A Titan, After 10 Minutes', 600, 0, 10000]]],
-    ['Levels', 'What A Level Takes', [['rule.need', 'XP For Level 2', 100, 1, 10000], ['rule.needmore', 'More XP For Each Next Level', 50, 0, 10000], ['rule.mark', 'A Free Level Every (Minutes)', 5, 0.5, 120]]],
-  ] },
-  { id: 'ai', name: 'AI Players', kind: 'The Battle', pic: icon('<rect x="12" y="17" width="24" height="18" rx="5"/><path d="M24 17v-6M19 25v2M29 25v2M8 24v5M40 24v5"/><circle cx="24" cy="9" r="1.5"/>'), parts: [
-    ['Strength', 'Beside The Character They Play', [['ai.health', 'Health (%)', 100, 10, 1000], ['ai.hit', 'Damage (%)', 100, 0, 1000], ['ai.base', 'Damage To A Base (%)', 80, 0, 1000]]],
-    ['Speed', 'Beside The Character They Play', [['ai.run', 'Movement Speed (%)', 100, ...FAST], ['ai.fast', 'Attack Speed (%)', 100, ...FAST]]],
-  ] },
-];
-// a character's own page has these besides its stats and its attacks
+// what one character's powers do, besides the damage
 const OWN = {
   kaede: [], russguy: [['c.russguy.push', 'Super Pushes Them Back (Metres)', pushOwn('russguy'), 0, 20], ['c.russguy.guard', 'More Defense In Omni Slash (%)', 50, 0, 900]],
   taurion: [['c.taurion.push', 'Super Pushes Them Back (Metres)', pushOwn('taurion'), 0, 20], ['c.taurion.grow', 'Titan Form Lasts (Seconds)', 10, 1, 60], ['c.taurion.size', 'Titan Form Size (Times)', 1.8, 1, 3]],
@@ -56,42 +23,116 @@ const OWN = {
   ray: [['c.ray.secs', 'Super Lasts (Seconds)', 8, 1, 60], ['c.ray.faster', 'Faster In His Super (%)', 80, 0, 300], ['c.ray.stun', 'Big Balls Stun For (Seconds)', 0.5, 0, 10]],
   emissary: [['c.emissary.secs', 'One Shadow Stays (Seconds)', 7, 1, 60], ['c.emissary.all', 'All Four Stay (Seconds)', 10, 1, 60], ['c.emissary.more', 'Shadows Hit Harder In Her Super (%)', 20, 0, 400], ['c.emissary.fan', 'Fan Hits Harder In Her Super (%)', 60, 0, 400]],
 };
-export const powers = (id) => [
-  ['Speed', 'On Top Of The Speed Stat', [[`c.${id}.run`, 'Movement Speed (%)', 100, ...FAST], [`c.${id}.fast`, 'Basic Attack Speed (%)', 100, ...FAST], [`c.${id}.jump`, 'Jump Height (%)', 100, 0, 400]]],
-  ['Waiting Time', 'Until It Can Be Used Again', [[`c.${id}.again`, 'Second Attack (Seconds)', 15, 0, 300], [`c.${id}.reload`, 'Super Attack (Seconds)', 20, 0, 300]]],
-  ...((OWN[id] || []).length ? [['Powers', 'What They Do Besides The Damage', OWN[id]]] : []),
-];
+// what a character has besides its stats and attacks
+const powers = (id) => [[`c.${id}.jump`, 'Jump Height (%)', 100, 0, 400], ...(OWN[id] || [])];
 
-// ---------------------------------------------------------------- the boxes, and what is to be kept of them
-export function boxes(el, parts, into) {
-  const all = [];
-  for (const [title, note, fields] of parts) {
-    const f = el('fieldset', fields.length > 5 ? 'dg-hit wide' : 'dg-hit'), top = el('legend', null, title); top.append(el('small', null, note)); f.append(top); into.append(f);
-    for (const [key, label, own, min, max, now, was] of fields) {
-      const l = el('label'), i = el('input'), at = now ? now() : tune(key, own); Object.assign(i, { type: 'number', value: one(at), min, max, step: 'any', required: true, inputMode: 'decimal', enterKeyHint: 'done' }); i.dataset.key = key; l.append(el('b', null, label), i); f.append(l); all.push({ key, i, own, was, shows: one(at) });
+// ---------------------------------------------------------------- one list for each stat, everybody under one another
+// (the owner, 14 Dec 2026: "redesign the in game adjusment menu into easier to compare with others. Like maybe instead of per character make it per stat ... And then the characters are listed vertically with their stat",
+// "It can be 3 per tab as well as long as it is listed that way", "make sure that everything is included") [what it is called, its groups]; a group: {title, note, cols, rows: [{pic, name, cells}]}, a cell as `F` makes it, or none;
+// `loose`: rows whose boxes differ from one another, each with its own label
+const F = ([key, label, own, min, max, now, was], unit = '') => ({ key, label, own, min, max, val: now ? now() : tune(key, own), was, unit });
+const ROLES = ['Marksman', 'Mage', 'Support', 'Assassin', 'Fighter', 'Tank'], PARTS = ['basic', 'second', 'power'];
+function lists({ CHARS, STATS, portrait, cmOf, MIN_CM, MAX_CM }) {
+  const people = (cells, some = () => true) => CHARS.filter(some).map((c) => ({ id: c.id, pic: portrait(c), name: c.name, cells: cells(c) })), has = (c) => !!STATS.STATS[c.id];
+  const stat = (c, k, label) => ({ who: c, key: k, label, own: STATS.gameOwn(c.id)[k], min: 1, max: 10, val: STATS.STATS[c.id][k] });
+  const harm = (c, k) => { const a = STATS.ATTACKS[c.id]; return a && !a[k][4] ? { who: c, key: k, label: 'Damage', own: STATS.ownOf(c.id, k), min: 0, max: 999, val: STATS.damageOf(c.id, k), unit: a[k][3] || '' } : null; };
+  const far = (c, k) => { const v = STATS.ATTACKS[c.id] ? STATS.farOf(c.id, k) : null; return v == null ? null : { who: c, key: `${k}Far`, label: 'Distance', own: STATS.farOwn(c.id, k), min: STATS.leastFar(c.id, k), max: STATS.mostFar(c.id, k), val: v }; };
+  const speeds = (k) => [F([`${k}.run`, 'Movement', 100, ...FAST]), F([`${k}.fast`, 'Attack Speed', 100, ...FAST])];
+  const titans = (cells) => TITANS.map((K) => ({ id: `titan.${K.id}`, pic: `/static/draft-titans/${K.id}-face.webp?v=1`, name: K.name, cells: cells(K, `titan.${K.id}`) }));
+  const shadows = (cells) => SHADES.map((S, i) => ({ id: `shade.${KEYS[i]}`, pic: `/static/draft-shades/${S.id}.webp?v=1`, name: S.name, cells: cells(`shade.${KEYS[i]}`, KEYS[i], i) }));
+  const rows = (...l) => l.map((x) => ({ name: x[1], cells: [F(x)] })), three = ['Basic', 'Second', 'Super'], HERS = "Emisari's Shadows";
+  return [
+    ['health', 'Health', [
+      { title: 'Characters', note: '1 To 10', cols: ['Health', 'Defense'], rows: people((c) => [stat(c, 'health', 'Health'), stat(c, 'defense', 'Defense')], has) },
+      { title: 'Titans', note: 'Damage They Can Take, At Level 2', cols: ['Health'], rows: titans((K, k) => [F([`${k}.health`, 'Health', healthOwn(K), 1, 100000])]) },
+      { title: HERS, note: 'Damage They Can Take', cols: ['Health'], rows: shadows((k, _, i) => [F([`${k}.health`, 'Health', holds(i), 1, 9999])]) },
+      { title: 'Bases', note: 'Damage They Can Take', cols: ['Health'], rows: rows(['base.fountain', 'Fountain', 2000, 1, 100000], ['base.stair', 'Each Stair Shield', 1000, 1, 100000]) },
+      { title: 'AI Players', note: 'Beside The Character They Play', cols: ['Health (%)'], rows: rows(['ai.health', 'AI Players', 100, 10, 1000]) },
+    ]],
+    ['speed', 'Speed', [
+      { title: 'Characters', note: 'Speed 1 To 10. 100% Is The Game’s Own', cols: ['Speed', 'Movement (%)', 'Basic Attack (%)'], rows: people((c) => [has(c) ? stat(c, 'speed', 'Speed') : null, ...speeds(`c.${c.id}`)]) },
+      { title: 'Titans', note: '100% Is The Game’s Own', cols: ['Movement (%)', 'Attack (%)'], rows: titans((_, k) => speeds(k)) },
+      { title: HERS, note: '100% Is The Game’s Own', cols: ['Movement (%)', 'Attack (%)'], rows: shadows((k) => speeds(k)) },
+      { title: 'AI Players', note: 'Beside The Character They Play', cols: ['Movement (%)', 'Attack (%)'], rows: [{ name: 'AI Players', cells: speeds('ai') }] },
+    ]],
+    ['damage', 'Damage', [
+      { title: 'Characters', note: 'Damage A Hit', cols: three, rows: people((c) => PARTS.map((k) => harm(c, k)), has) },
+      { title: HERS, note: 'Damage A Hit', cols: ['Damage'], rows: shadows((k, s, i) => [F([`${k}.hit`, 'Damage', SHADOWS[i][2], 0, 999, () => shadowHits(s), () => shadowWas(s)], SHADOWS[i][4])]) },
+      { title: 'Fountain', note: 'Strikes Whoever Enters The Base', cols: ['Damage'], rows: rows(['base.blow', 'Fountain', 24, 0, 999]) },
+      { title: 'AI Players', note: 'Beside The Character They Play', cols: ['To Others (%)', 'To A Base (%)'], rows: [{ name: 'AI Players', cells: [F(['ai.hit', 'To Others', 100, 0, 1000]), F(['ai.base', 'To A Base', 80, 0, 1000])] }] },
+      { title: 'Titans', note: 'The Whole Attack, At Level 2', loose: true, rows: titans((K, k) => [...BLOWS[K.id].map((n, i) => F([`${k}.attack${i + 1}`, n, harmOwn(K, `attack${i + 1}`), 0, 999])), F([`${k}.bite`, 'Eating You (% Of Your Health)', 100, 0, 100])]) },
+    ]],
+    ['distance', 'Distance', [
+      { title: 'Characters', note: 'Metres', cols: three, rows: people((c) => PARTS.map((k) => far(c, k)), has) },
+      { title: HERS, note: 'Metres', cols: ['Distance'], rows: shadows((k, s) => [F([`${k}.far`, 'Distance', shadowFarOwn(s), LEAST, shadowMost(s), () => shadowFar(s), () => shadowWas(`${s}Far`)])]) },
+      { title: 'Titans', note: 'Metres', cols: ['Sees You From'], rows: titans((K, k) => [F([`${k}.see`, 'Sees You From', one(sightOwn(K) * 1.36), 1, 200])]) },
+      { title: 'All Titans', note: 'Metres From Their Place', cols: ['Chases Up To'], rows: rows(...CHASE.map((n, i) => [`titan.far${i + 1}`, `Level ${i + 1}`, one(n * 1.36), 5, 200])) },
+    ]],
+    ['waits', 'Waits', [
+      { title: 'Characters', note: 'Seconds Until It Can Be Used Again', cols: ['Second', 'Super'], rows: people((c) => [F([`c.${c.id}.again`, 'Second Attack', 15, 0, 300]), F([`c.${c.id}.reload`, 'Super Attack', 20, 0, 300])]) },
+      { title: 'Everybody', note: 'Seconds', cols: ['Seconds'], rows: rows(['rule.healwait', 'Heal Button Ready Again', 30, 0, 600], ['base.away', 'Back After You Fall', 10, 0, 120]) },
+      { title: 'Fountain', note: 'Seconds', cols: ['Seconds'], rows: rows(['base.every', 'Strikes Every', 1.7, 0.2, 60]) },
+      { title: 'Levels', note: 'Minutes', cols: ['Minutes'], rows: rows(['rule.mark', 'A Free Level For Players Every', 5, 0.5, 120], ['titan.mark', 'A Titan Level Every', 10, 0.5, 120]) },
+    ]],
+    ['powers', 'Powers', [{ title: 'Characters', note: 'What Their Powers Do Besides The Damage', loose: true, rows: people((c) => powers(c.id).map((x) => F(x))) }]],
+    ['names', 'Names', [{ title: 'Characters', note: 'Name, Height And Up To Two Roles', loose: true, rows: people((c) => {
+      const s = STATS.STATS[c.id], mine = s ? s.kind.filter((r) => ROLES.includes(r)) : [], own = s ? STATS.gameOwn(c.id).kind : [];
+      return [{ who: c, key: 'name', label: 'Name', text: true, val: c.name }, { who: c, key: 'cm', label: 'Height (cm)', min: MIN_CM, max: MAX_CM, step: 1, val: cmOf(c) }, ...(s ? [{ who: c, key: 'role1', label: 'Role', pick: ROLES, val: mine[0], own: own[0] }, { who: c, key: 'role2', label: 'Second Role', pick: ['None', ...ROLES], val: mine[1] || 'None', own: own[1] || 'None' }] : [])];
+    }) }]],
+    ['rules', 'Rules', [
+      { title: 'Healing', note: 'Heal Button And Own Base', cols: ['Number'], rows: rows(['rule.heal', 'Heal Button (% Of What Is Missing)', 30, 0, 100], ['rule.healsecs', 'Heal Button Takes (Seconds)', 5, 0.2, 60], ['base.mend', 'At Your Own Base (Health A Second)', 10, 0, 100]) },
+      { title: 'XP', note: 'What Gives How Much', cols: ['XP'], rows: rows(['rule.kill', 'A Kill', 60, 0, 10000], ['rule.help', 'An Assist (% Of The Kill)', 40, 0, 100], ['rule.titan', 'A Titan, Before 10 Minutes', 300, 0, 10000], ['rule.titanlate', 'A Titan, After 10 Minutes', 600, 0, 10000]) },
+      { title: 'Player Levels', note: 'What A Level Takes', cols: ['XP'], rows: rows(['rule.need', 'XP For Level 2', 100, 1, 10000], ['rule.needmore', 'More XP For Each Next Level', 50, 0, 10000]) },
+      { title: 'Titan Levels', note: 'Health And Damage, Beside Level 2', cols: ['Strength (%)'], rows: rows(...LEVELS.map((n, i) => [`titan.l${i + 1}`, `Level ${i + 1}`, n, 1, 1000])) },
+    ]],
+  ];
+}
+
+let open = 'health';      // (the list last looked at)
+// somebody has typed something that isn't saved yet
+export const unsaved = (box) => !!box.querySelector('.dc-cell.new');
+// `G`: the game's own things (static/draft-game.js): CHARS, STATS, portrait, cmOf, CM, MIN_CM, MAX_CM, `kept(c, j)`: what the server has kept of a character
+export function compare(el, box, G, said = '') {
+  const f = el('form', 'dc'), tabs = el('div', 'dc-tabs'), pages = {}, all = [], err = el('p', 'dg-err'), note = el('p', 'dc-said', said), undo = el('button', 'dg-no', 'Undo'), yes = el('button', 'dg-yes', 'Save'), bar = el('div', 'dg-acts dc-bar'); let busy = false;
+  f.noValidate = true; tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', 'Stats'); err.hidden = true; err.setAttribute('role', 'alert'); note.setAttribute('role', 'status'); undo.type = 'button'; yes.type = 'submit'; bar.append(note, err, undo, yes);
+  const turn = (k) => { open = k; for (const b of tabs.children) b.setAttribute('aria-selected', String(b.dataset.list === k)); for (const x in pages) pages[x].hidden = x !== k; };
+  const shown = (c) => (c.text || c.pick ? c.val : String(one(c.val))), is = (c) => c.i.value.trim() !== shown(c);
+  const count = () => { const n = all.filter(is).length; bar.classList.toggle('on', n > 0 || !err.hidden); undo.hidden = yes.hidden = !n; yes.textContent = `Save ${n} Change${n === 1 ? '' : 's'}`; if (n) note.textContent = ''; };
+  const look = (c) => { c.d.classList.toggle('new', is(c)); if (c.back) c.back.hidden = c.pick ? c.i.value === c.own : c.i.value !== '' && Number(c.i.value) === one(c.own); };
+  function cell(c, who, tab, loose) {
+    if (!c) { const d = el('div', 'dc-cell none', '–'); d.setAttribute('aria-label', 'None'); return d; }
+    const d = el(loose ? 'label' : 'div', 'dc-cell'), i = el(c.pick ? 'select' : 'input'); if (loose) d.append(el('b', null, c.label));
+    if (c.pick) for (const r of c.pick) { const o = el('option', null, r); o.value = r; i.append(o); } else if (c.text) Object.assign(i, { type: 'text', maxLength: 40, autocomplete: 'off', required: true, enterKeyHint: 'done' }); else Object.assign(i, { type: 'number', min: c.min, max: c.max, step: c.step || 'any', required: true, inputMode: 'decimal', enterKeyHint: 'done' });
+    i.dataset.key = c.who ? `${c.who.id}.${c.key}` : c.key; i.setAttribute('aria-label', `${who}, ${c.label}`); i.value = shown(c); d.append(i); if (c.unit) d.append(el('small', null, c.unit));
+    if (c.own != null) { const b = el('button', 'dc-own', `Game: ${c.pick ? c.own : one(c.own)}`); b.type = 'button'; b.setAttribute('aria-label', `${who}, ${c.label}: Back To The Game’s Own Number`); b.addEventListener('click', (e) => { e.preventDefault(); i.value = c.pick ? c.own : one(c.own); look(c); count(); }); d.append(b); c.back = b; }
+    Object.assign(c, { i, d, tab }); all.push(c); i.addEventListener('input', () => { err.hidden = true; look(c); count(); }); if (!c.text && !c.pick) i.addEventListener('focus', () => i.select()); look(c); return d;
+  }
+  for (const [k, label, groups] of lists(G)) {
+    const b = el('button', null, label), page = pages[k] = el('div', 'dc-page'); b.type = 'button'; b.dataset.list = k; b.setAttribute('role', 'tab'); b.addEventListener('click', () => { turn(k); box.scrollTop = 0; }); tabs.append(b); page.setAttribute('role', 'tabpanel'); page.setAttribute('aria-label', label);
+    for (const g of groups) {
+      const s = el('section', g.loose ? 'dc-group loose' : 'dc-group'), h = el('h2', 'dc-head'), t = el('span', null, g.title); t.append(el('small', null, g.note)); h.append(t); for (const c of g.cols || []) h.append(el('b', null, c)); s.style.setProperty('--n', (g.cols || []).length); s.append(h);
+      for (const r of g.rows) { const d = el('div', 'dc-row'), n = el('div', 'dc-who'); if (r.id) d.dataset.id = r.id; if (r.pic) { let p = r.pic; if (typeof p === 'string') { p = el('img', 'dg-face'); p.src = r.pic; p.alt = ''; } n.append(p); } n.append(el('span', null, r.name)); d.append(n); const into = g.loose ? el('div', 'dc-boxes') : d; for (const c of r.cells) into.append(cell(c, r.name, k, g.loose)); if (g.loose) d.append(into); s.append(d); }
+      page.append(s);
     }
   }
-  return {
-    all, own() { for (const b of all) b.i.value = one(b.own); },
-    // a box nobody touched says nothing; one that says the game's own number goes back to that
-    changed() { const o = {}; for (const { key, i, own, was, shows } of all) { const v = Number(i.value); if (v === shows) continue; o[key] = v === one(own) ? (was && was() != null ? own : null) : v; } return o; },
-  };
-}
-export { save };
-
-export function cards(el, open) {
-  const out = []; let group = null, kind = '';
-  for (const S of SHEETS) {
-    if (S.kind !== kind) { kind = S.kind; out.push(el('h2', 'dg-kind', kind)); group = el('div', 'dg-grid'); out.push(group); }
-    const b = el('button', 'dg-card'), i = el('img', 'dg-face'); b.type = 'button'; b.dataset.id = S.id; b.setAttribute('aria-label', `Edit ${S.name}`); i.src = S.pic; i.alt = ''; b.append(i, el('span', null, S.name)); b.addEventListener('click', () => open(S)); group.append(b);
-  }
-  return out;
-}
-// the page of one of them
-export function sheet(el, S, ch, back) {
-  const f = el('form', 'dg-edit'), form = el('div', 'dg-form dg-hits dg-sheet'), err = el('p', 'dg-err'), b = boxes(el, S.parts, form); ch.textContent = ''; ch.scrollTop = 0; err.hidden = true; err.setAttribute('role', 'alert'); form.dataset.many = Math.min(3, S.parts.length);
-  const no = el('button', 'dg-no', 'Cancel'), own = el('button', 'dg-no', 'Game Numbers'), yes = el('button', 'dg-yes', 'Save'), row = el('div', 'dg-acts three'); no.type = own.type = 'button'; yes.type = 'submit'; row.append(no, own, yes); f.append(el('h2', null, S.name), form, err, row); ch.append(f);
-  no.addEventListener('click', back); own.addEventListener('click', () => { b.own(); });
-  f.addEventListener('submit', async (e) => { e.preventDefault(); err.hidden = true; yes.disabled = true; try { const o = b.changed(); if (Object.keys(o).length) await save(o); back(); } catch (x) { err.textContent = x instanceof TypeError ? 'No connection. Please try again.' : x.message; err.hidden = false; yes.disabled = false; } });
-  no.focus({ preventScroll: true });
+  undo.addEventListener('click', () => { for (const c of all) { c.i.value = shown(c); look(c); } err.hidden = true; count(); });
+  const wrong = (c, text) => { turn(c.tab); err.textContent = text; err.hidden = false; count(); c.i.scrollIntoView({ block: 'center' }); c.i.focus({ preventScroll: true }); };
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault(); if (busy) return; const l = all.filter(is), bad = l.find((c) => !c.i.checkValidity() || (c.text && !c.i.value.trim())); if (!l.length) return;
+    if (bad) { wrong(bad, bad.text ? 'Give A Name.' : `${bad.i.getAttribute('aria-label')}: From ${one(bad.min)} To ${one(bad.max)}.`); return; }
+    busy = yes.disabled = undo.disabled = true; err.hidden = true;
+    try {
+      // each character that was changed, whole, as the server keeps it: only what isn't the game's own
+      for (const c of G.CHARS) {
+        const mine = l.filter((x) => x.who === c); if (!mine.length) continue; const of = (k) => all.find((x) => x.who === c && x.key === k), stats = { ...((c.asset && c.asset.stats) || {}) }; let name = c.name, size = c.size;
+        for (const x of mine) { if (x.key === 'name') name = x.i.value.trim(); else if (x.key === 'cm') size = Math.round(Number(x.i.value)) / G.CM; else if (!x.pick) { const v = Number(x.i.value); if (v === one(x.own)) delete stats[x.key]; else stats[x.key] = v; } }
+        if (mine.some((x) => x.pick)) { const roles = [...new Set([of('role1').i.value, of('role2').i.value])].filter((r) => r !== 'None'); if (roles.join() === G.STATS.gameOwn(c.id).kind.join()) delete stats.roles; else stats.roles = roles; }
+        const r = await fetch('/arcade/draft-game/person', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: c.id, name, size, stats }) }), j = await r.json().catch(() => ({})); if (!r.ok || !j.ok) throw new Error(j.error || 'That could not be saved. Please try again.'); G.kept(c, j);
+      }
+      // the rest: one that says the game's own number goes back to that
+      const o = {}; for (const c of l) if (!c.who) { const v = Number(c.i.value); o[c.key] = v === one(c.own) ? (c.was && c.was() != null ? c.own : null) : v; } if (Object.keys(o).length) await save(o);
+      if (!f.isConnected) return; const y = box.scrollTop; compare(el, box, G, 'Saved'); box.scrollTop = y;
+    } catch (x) { err.textContent = x instanceof TypeError ? 'No connection. Please try again.' : x.message; err.hidden = false; busy = yes.disabled = undo.disabled = false; count(); }
+  });
+  f.append(tabs, ...Object.values(pages), bar); box.textContent = ''; box.append(f); turn(pages[open] ? open : 'health'); count(); if (said) { bar.classList.add('on'); setTimeout(() => { note.textContent = ''; count(); }, 2500); }
 }
