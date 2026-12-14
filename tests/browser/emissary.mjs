@@ -22,12 +22,14 @@ try {
     await p.waitForFunction((id) => { const q = window.__dg.view3d.person(); return q && q.c.id === id && q.acts; }, { timeout: 60000 }, id); await sleep(5000); return p;
   };
   const A = await open('emissary'), B = await open('kaede'), D = 6;
+  for (const p of [A, B]) await p.evaluate(() => setInterval(() => { const t = window.__dg.view3d.titans && window.__dg.view3d.titans(); if (t) for (const q of t.all()) q.mode = 'hold'; }, 50));      // (the titans keep out of it)
   const put = (p, x, y, yaw) => p.evaluate(({ x, y, yaw }) => { const g = window.__dg; if (g.enemy) { g.enemy.step = () => ''; for (let i = 0; i < 4; i++) g.view3d.hersHurt(99999999, i, 999); } Object.assign(g.P, { x, y, z: 0, hp: 100, down: false }); g.view3d.cam.yaw = yaw; g.sided = () => ''; }, { x, y, yaw });
   const tap = (p, id) => p.evaluate((id) => { const e = document.getElementById(id), r = e.getBoundingClientRect(), o = { bubbles: true, pointerId: 5, pointerType: 'touch', clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, isPrimary: true, button: 0, buttons: 1 }; e.dispatchEvent(new PointerEvent('pointerdown', o)); e.dispatchEvent(new PointerEvent('pointerup', { ...o, buttons: 0 })); e.click(); }, id);
   const list = (p) => p.evaluate(() => window.__dg.view3d.shadeList().map((s) => ({ k: s.k, name: s.name, hp: Math.round(s.u.hp), x: s.e.x, y: s.e.y, side: s.side }))), hp = (p) => p.evaluate(() => window.__dg.P.hp);
   // until n of them are there (or none), in real seconds; a busy computer plays a little slower than the clock, so how long it took is shown
   const until = async (p, n, most) => { const t0 = Date.now(); while (Date.now() - t0 < most * 1000) { if ((await list(p)).length === n) return (Date.now() - t0) / 1000; await sleep(60); } return null; };
-  const [X, Y] = [-32, 40]; const ready = async () => { await put(A, X, Y, 0); await put(B, X, Y - D, Math.PI); await sleep(1500); };
+  const [X, Y] = [28, 40];      // (on the lawn in the middle, far from where the titans live)
+  const ready = async () => { await put(A, X, Y, 0); await put(B, X, Y - D, Math.PI); await sleep(1500); };
 
   await ready(); say((await A.evaluate(() => document.getElementById('dgAim').className)).includes('on'), 'the mark on the other player', await A.evaluate(() => document.getElementById('dgAim').className));
   await tap(A, 'dgAttack'); await sleep(2600); { const h = await hp(B); say(h <= 90.01 && h > 70, 'her fan on the other player, health left', h); }
