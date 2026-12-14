@@ -16,20 +16,23 @@ function word(w, id) {
   let x = 0; const l = [...w].map((c, i) => { const [wide, d] = CUT[c], s = `<g transform="translate(${x} 0)"><path style="--i:${i}" d="${d}"/></g>`; x += wide + 9; return s; }).join(''), W = x - 9;
   return `<svg class="vw-word" viewBox="-16 -14 ${W + 32} 128" role="img" aria-label="${w[0] + w.slice(1).toLowerCase()}"><defs><linearGradient id="vwA${id}" x1="0" y1="0" x2="0" y2="1"><stop class="a"/><stop class="b" offset=".46"/><stop class="c" offset=".52"/><stop class="d" offset="1"/></linearGradient></defs><g class="back">${l}</g><g class="rim">${l}</g><g class="face" fill="url(#vwA${id})" fill-rule="evenodd">${l}</g></svg>`;
 }
+// kills, deaths, assists (the owner, 15 Dec 2026: as in Mobile Legends)
+const KDA = ['<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 2l5 1 6.500 7.500-2 2L4 7zM21 2l-5 1L5 15.500l-1.500-1L2 16l2.500 2L2 20.500 3.500 22 6 19.500 8 22l1.500-1.500-1-1.500L20 7zM15 14l2-2 2 2.500 1.500-.5L22 16l-2.500 2 2.500 2.500-1.500 1.500L18 19.500 16 22l-1.500-1.500 1-1.500L13 16z"/></svg>', '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M12 2c5.500 0 9 3.700 9 8.500 0 3-1.300 5-3.500 6.300V21h-3v-2.500h-1.500V21h-2v-2.500H9.500V21h-3v-4.200C4.300 15.500 3 13.500 3 10.500 3 5.700 6.500 2 12 2zM8.300 9.500a2.200 2.200 0 1 0 0 4.400 2.200 2.200 0 0 0 0-4.400zm7.400 0a2.200 2.200 0 1 0 0 4.400 2.200 2.200 0 0 0 0-4.400z"/></svg>', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h2v7h1.200V2h2.100v8h1.200V3.500h2V11h1.100V6h1.900v9c0 4-2.700 7-6.500 7-3 0-4.700-1.300-6.300-4L3.500 12.300 5.300 11 8 13.500z"/></svg>'];
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sendKill, emote, where, leave, again }) {
   const el = (tag, cls, html = '') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; return e; };
+  let began = 0, told = '';      // (the clock: when this battle began, by this device's own clock)
   let w = null, old = null, guard = null, shown = '', listed = '', film = null, going = null, over = null, warned = {};
   // ---------------------------------------------------------------- what is on the screen
-  const score = el('button', 'vw-score', '<b class="us">0</b><i>VS</i><b class="em">0</b>'); score.type = 'button'; score.setAttribute('aria-haspopup', 'dialog');
+  const score = el('button', 'vw-score', '<b class="us">0</b><i role="timer">00:00</i><b class="em">0</b>'); score.type = 'button'; score.setAttribute('aria-haspopup', 'dialog');
   const list = el('button', 'vw-list'); list.type = 'button'; list.setAttribute('aria-label', 'Show All Scores');
   const note = el('div', 'vw-note'); note.setAttribute('role', 'status');
   const board = el('div', 'vw-board'); board.setAttribute('role', 'dialog'); board.setAttribute('aria-label', 'Scores');
   const load = el('div', 'vw-load', '<span>Retreating</span><i><u></u></i><b>5</b>'); load.setAttribute('role', 'status');
   const end = el('div', 'vw-end'); end.setAttribute('role', 'alertdialog');
   const bars = el('div', 'vw-bars'), back = document.getElementById('dgRetreat'); for (const e of [bars, score, list, note, load, board, end]) { e.hidden = true; root.append(e); } bars.hidden = false;
-  let wide = 0; const marks = [0, 1].map((b) => [0, 1, 2, 3].map((i) => { const e = el('div', i === 3 ? 'vw-bar core' : 'vw-bar', '<i><u></u></i><b></b>'); e.hidden = true; e.setAttribute('aria-label', i === 3 ? 'Fountain' : `${NAMES[i]} Stair`);      /* (the owner, 15 Dec 2026: no name on them) */ bars.append(e); return e; }));
+  const marks = [0, 1].map((b) => [0, 1, 2, 3].map((i) => { const e = el('div', i === 3 ? 'vw-bar core' : 'vw-bar', '<i><u></u></i><b></b>'); e.hidden = true; e.setAttribute('aria-label', i === 3 ? 'Fountain' : `${NAMES[i]} Stair`);      /* (the owner, 15 Dec 2026: no name on them) */ bars.append(e); return e; }));
   const press = (b, fn) => { b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); fn(e); }); b.addEventListener('click', (e) => { if (e.detail === 0) fn(e); }); };
   press(score, () => show(true)); press(list, () => show(true)); press(board, (e) => { if (e.target === board || e.target.closest('[data-shut]')) show(false); });
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && !board.hidden) { show(false); e.stopPropagation(); } }, true);
@@ -48,8 +51,8 @@ export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sen
   function counts() {
     if (!w) return; const [a, b] = teams(), k = JSON.stringify([w.score, w.kd, w.side]); if (k === listed) return; listed = k;
     const us = w.bases ? w.score[side()] : (a[0] || [])[4] || 0, em = w.bases ? w.score[foe()] : (a[0] || [])[5] || 0; score.children[0].textContent = us; score.children[2].textContent = em; score.setAttribute('aria-label', `Your Team ${us}, Enemy Team ${em}. Show All Scores`);
-    // beside the fight only one's own; everybody's are behind the score (the owner, 14 Dec 2026)
-    const row = (q, cls) => `<span class="${cls}${q[0] === w.me ? ' me' : ''}"><span class="vw-face" ${face(q[2])}></span><b>${q[4]}</b><i>/</i><b class="d">${q[5]}</b><i>/</i><b class="d">${q[6]}</b></span>`; list.innerHTML = `<span class="h"><span></span><b>K</b><i></i><b>D</b><i></i><b>A</b></span>${w.kd.filter((q) => q[0] === w.me).map((q) => row(q, 'us')).join('')}`; if (!board.hidden) show(true);
+    // beside the gold only one's own; everybody's are behind the score (the owner, 14 Dec 2026)
+    const q = w.kd.find((x) => x[0] === w.me); list.innerHTML = q ? `<span class="me">${KDA.map((s, i) => `${s}<b>${q[4 + i]}</b>`).join('')}</span>` : ''; list.setAttribute('aria-label', q ? `${q[4]} Kills, ${q[5]} Deaths, ${q[6]} Assists. Show All Scores` : 'Show All Scores'); if (!board.hidden) show(true);
   }
   // ---------------------------------------------------------------- notices along the top, one after another
   const lines = []; let lineT = 0;
@@ -63,7 +66,7 @@ export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sen
     return [B.x + B.way * Math.cos(A * RAD) * R, B.y - B.way * Math.sin(A * RAD) * R];
   }
   function take(n, me) {
-    if (!n || place() === 'lobby') { if (w) quit(); return; } n.me = me; old = w; w = n; if (!guard && view3d()) guard = view3d().guard(); counts();
+    if (!n || place() === 'lobby') { if (w) quit(); return; } n.me = me; old = w; w = n; if (n.s != null) { const b = performance.now() - n.s * 1000; if (!old || old.round !== n.round || Math.abs(b - began) > 1200 || b < began) began = b; } if (!guard && view3d()) guard = view3d().guard(); counts();
     if (!old || old.round !== n.round || old.bases !== n.bases) { if (guard && old && old.round !== n.round) { guard.mend(); lines.length = 0; stopEnd(); again(true); } else if (guard) { guard.mend(); for (const b of [0, 1]) if (n.won != null && n.won === 1 - b && !n.why) guard.destroy(b); } old = null; warned = {}; for (const m of marks.flat()) m.was = null; if (n.won != null) finish(); return; }
     const T = performance.now() / 1000; for (const b of [0, 1]) for (let i = 0; i < 4; i++) {
       const c = n.bl[b][i][0] - old.bl[b][i][0], by = n.bl[b][i][1], mine = b === side(); if (!c) continue;
@@ -137,7 +140,7 @@ export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sen
   // ---------------------------------------------------------------- each moment
   const num = (v) => Math.ceil(v).toLocaleString('en-US');
   function frame(dt, vw, vh) {
-    const v = view3d(); if (!w || !v) return; if (!guard) guard = v.guard(); stepLines(dt); stepGoing(dt); resting(dt); const hide = !on(); for (const e of [score, list]) if (e.hidden !== (place() === 'lobby')) e.hidden = place() === 'lobby'; root.classList.toggle('war', place() !== 'lobby'); root.classList.toggle('war-over', !!over); root.classList.toggle('war-slim', vw < 540); root.classList.toggle('war-snug', vw < 1000); if (wide !== vw) { wide = vw; root.style.setProperty('--vw', `${vw}px`); root.classList.toggle('war-thin', vw < 480); }
+    const v = view3d(); if (!w || !v) return; if (!guard) guard = v.guard(); stepLines(dt); stepGoing(dt); resting(dt); const hide = !on(); for (const e of [score, list]) if (e.hidden !== (place() === 'lobby')) e.hidden = place() === 'lobby'; root.classList.toggle('war', place() !== 'lobby'); root.classList.toggle('war-over', !!over); root.classList.toggle('war-slim', vw < 540); root.classList.toggle('war-tight', vw < 800); if (!over && w.s != null) { const s = Math.max(0, Math.floor((performance.now() - began) / 1000)), t = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; if (t !== told) score.children[1].textContent = told = t; }
     if (guard) guard.update(dt, hide ? null : { stairs: w.st.map((l) => l.map((q) => q / full(0))), see: [0, 1].map((b) => b !== side()), aim: w.aim.map((k) => (k == null || over ? null : () => at(k))) });
     // (the owner, 13 Dec 2026: "make the health bars of the stairs and fountain fixed to their location and only visible when near. And should not be visible when out of view or at the back of the base") each stays over its
     // own stair or fountain, as big as it is far, and is only there for somebody near it (the fountain's: on that base's floor, where it can be struck) who can really see it: not past the edge of the screen, not from the stair's far side, not through a wall

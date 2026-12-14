@@ -7,7 +7,7 @@
 // each kind of match: its name, how many a side (0: no sides), how many in all
 export const MODES = { casual: ['CASUAL MATCH', 5, 10], custom: ['CUSTOM MATCH', 5, 10] };
 const I = (d, more = '') => `<svg viewBox="0 0 24 24" aria-hidden="true" ${more}>${d}</svg>`, P_ = (d) => `<path d="${d}"/>`;
-const LOCK = I('<rect x="5" y="11" width="14" height="10" rx="2"/><path class="o" d="M8 11V8a4 4 0 0 1 8 0v3"/>'), TALK = I(P_('M3 4h18v12H10l-5 4v-4H3z')), CROWN = I(P_('M3 18h18l1-11-6 4-4-7-4 7-6-4z')), GEAR = I('<circle cx="12" cy="12" r="3.400"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>', 'class="line"'), BACK = I(P_('M15 4l-8 8 8 8'), 'class="line"');
+const LOCK = I('<rect x="5" y="11" width="14" height="10" rx="2"/><path class="o" d="M8 11V8a4 4 0 0 1 8 0v3"/>'), GLOBE = I('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 2.600 4 5.600 4 9s-1 6.400-4 9c-3-2.600-4-5.600-4-9s1-6.400 4-9z"/>'), SEND = I(P_('M3 11.500 21 3l-6 18-3.500-7z')), CROWN = I(P_('M3 18h18l1-11-6 4-4-7-4 7-6-4z')), GEAR = I('<circle cx="12" cy="12" r="3.400"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>', 'class="line"'), BACK = I(P_('M15 4l-8 8 8 8'), 'class="line"');
 const SWAP = I(P_('M4 8h14l-4-4M20 16H6l4 4'), 'class="line"'), PAD = I('<path fill-rule="evenodd" d="M7.500 7h9A5.500 5.500 0 0 1 16.500 18c-1.500 0-2-2-3-2h-3c-1 0-1.500 2-3 2a5.500 5.500 0 0 1 0-11zM6 11v1H5v1.500h1v1h1.500v-1h1V12h-1v-1zM15.500 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM17.500 13a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/>'), HELM = I(P_('M12 2 5 6v8l3 3v-5l4-2 4 2v5l3-3V6z'));
 // (the owner: "The pics inside the ranked casual custom boxes replace them with just symbols")
 const SIGN = {
@@ -23,12 +23,12 @@ const CAMERA = I(P_('M4 7h4l1.500-2.500h5L16 7h4v12H4z') + '<circle cx="12" cy="
 const HUE = { kaede: '#ff9ccf', russguy: '#ff8a4c', felis: '#7dffb0', reaper: '#9a86ff', taurion: '#f5c04a', yuna: '#7fd4ff', ray: '#8fa8ff', emissary: '#e9eeff' };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-export function createLobbyUI({ root, CHARS, me, pickChar, go, place, stats, show, say, act, settings, hideMe }) {
+export function createLobbyUI({ root, CHARS, me, pickChar, go, place, stats, show, say, act, settings, hideMe, whoIs = () => {} }) {
   const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
   const win = el('<div class="dl" role="dialog" aria-modal="true" aria-label="Game Lobby" tabindex="-1" hidden></div>'), chat = el(`<div class="dl-chat" hidden>
-    <button type="button" class="dl-chat-b" aria-expanded="false" aria-label="Public Chat">${TALK}<span>CHAT</span><em hidden></em></button>
-    <div class="dl-chat-in" hidden><div class="dl-chat-top"><b>PUBLIC CHAT</b><span></span><button type="button" class="dl-x" aria-label="Close Chat">✕</button></div><div class="dl-chat-list" role="log" aria-live="polite"><p>No Messages Yet. Say Hi!</p></div>
-    <form><input type="text" maxlength="160" autocomplete="off" enterkeyhint="send" placeholder="Say Something" aria-label="Your Message"><button type="submit">SEND</button></form></div></div>`), toast = el('<div class="dl-toast" role="status" hidden></div>'), asked = el('<div class="dl-ask" role="alertdialog" aria-label="Invitation" hidden></div>');
+    <button type="button" class="dl-chat-b" aria-expanded="false" aria-label="Public Chat">${GLOBE}<span>Say Hi To Everyone</span><em hidden></em></button>
+    <div class="dl-chat-in" hidden><div class="dl-chat-top">${GLOBE}<b>Public Chat</b><span></span><button type="button" class="dl-x" aria-label="Close Chat">✕</button></div><div class="dl-chat-list" role="log" aria-live="polite"><p>No Messages Yet. Say Hi!</p></div>
+    <form><input type="text" maxlength="160" autocomplete="off" enterkeyhint="send" placeholder="Say Something" aria-label="Your Message"><button type="submit" aria-label="Send">${SEND}</button></form></div></div>`), toast = el('<div class="dl-toast" role="status" hidden></div>'), asked = el('<div class="dl-ask" role="alertdialog" aria-label="Invitation" hidden></div>');
   root.append(win, chat, toast, asked);
   // (the owner, 13 Dec 2026: "Game menu in the lobby should separate from the yellow menu ... at the low right above the existing button there. Then chat icon is right above the directional button on the left side") the games have a
   // button of their own, over the one that turns the camera; the yellow Menu is the player's own window (`mine`)
@@ -45,9 +45,9 @@ export function createLobbyUI({ root, CHARS, me, pickChar, go, place, stats, sho
   // ---------------------------------------------------------------- the yellow Menu: who I am in the game ("show their profile pic | upload a photo, in game name | edit, id number, characters and skin own way below")
   let prof = null, naming = false, busy = '', wrong = '', typed = null;
   const URL_ = '/arcade/draft-game/profile';
-  async function know() { try { const r = await fetch(URL_); if (r.ok) { prof = await r.json(); if (screen === 'mine' && !naming) draw(); } } catch (_) { /* it asks again when the window is opened */ } }
+  async function know() { try { const r = await fetch(URL_); if (r.ok) { prof = await r.json(); whoIs(prof); if (screen === 'mine' && !naming) draw(); } } catch (_) { /* it asks again when the window is opened */ } }
   async function change(body, what) {
-    busy = what; wrong = ''; draw(); let j = null; try { const r = await fetch(URL_, { method: 'POST', body }); j = await r.json().catch(() => null); if (r.ok && j && j.ok) { prof = j; naming = false; typed = null; tell(what === 'name' ? 'Name Saved' : 'Photo Saved'); } else wrong = (j && j.error) || 'That Didn\'t Work. Try Again'; } catch (_) { wrong = 'No Connection. Try Again'; }
+    busy = what; wrong = ''; draw(); let j = null; try { const r = await fetch(URL_, { method: 'POST', body }); j = await r.json().catch(() => null); if (r.ok && j && j.ok) { prof = j; whoIs(prof); naming = false; typed = null; tell(what === 'name' ? 'Name Saved' : 'Photo Saved'); } else wrong = (j && j.error) || 'That Didn\'t Work. Try Again'; } catch (_) { wrong = 'No Connection. Try Again'; }
     busy = ''; if (screen === 'mine') { draw(); if (naming) { const q = win.querySelector('.dl-nm input'); if (q) q.focus({ preventScroll: true }); } }
   }
   // a photo is made small and square here already, whatever the phone gives (so a big one is sent in a moment)
@@ -97,7 +97,7 @@ export function createLobbyUI({ root, CHARS, me, pickChar, go, place, stats, sho
   const has = (g, k) => { const x = (g.picks || []).find((p) => p[0] === k); return x ? x[1] : ''; }, sideOf = (g, k) => (g.mem.find((x) => x.k === k) || {}).t;
   const free = (g, id) => { const by = (c) => g.picks.filter((p) => p[1] === c).map((p) => p[0]); return !by(id).length || (FIGHT().every((c) => by(c.id).length) && !by(id).some((k) => sideOf(g, k) === sideOf(g, news.k))); };
   const card = (c, n = '', k = 0) => `<div class="dl-hc" ${k ? `data-k="${k}"` : ''} style="--m:${HUE[c.id] || '#9ff4ff'}"><span>${face(c)}</span><div><b>${esc(c.name.toUpperCase())}</b><i></i><small>${esc(role(c).split(' / ')[0].toUpperCase())}</small></div>${n ? `<em>${esc(n)}</em>` : ''}</div>`;
-  let sp = null; import('/static/draft-spells.js?v=201').then((m) => { sp = m; }).catch((err) => console.error(err));
+  let sp = null; import('/static/draft-spells.js?v=202').then((m) => { sp = m; }).catch((err) => console.error(err));
   function draft(g, M) {
     const over = g.phase === 'wait', my = has(g, news.k) || (over && me().id), turn = g.mem.find((x) => x.k === g.turn), mineNow = !!turn && turn.k === news.k, c = look && free(g, look.id) ? look : !my && free(g, me().id) ? me() : null, next = g.order.filter((k) => !has(g, k) && k !== g.turn);
     const seats = (t) => `<div class="dl-team ${t ? 'red' : 'blu'}">${g.mem.filter((x) => x.t === t).sort((a, b) => g.order.indexOf(a.k) - g.order.indexOf(b.k)).map((x) => { const id = has(g, x.k) || (over ? (x.k === news.k ? me().id : x.c) : ''), now = x.k === g.turn; return `<div class="dl-seat ${now ? 'now' : ''} ${id ? 'ok' : ''} ${x.k === news.k ? 'me' : ''}" style="--m:${HUE[id] || '#7fb6c8'}"><span>${id ? face(byId(id)) : '?'}</span><div><b>${esc(x.n || 'Player')}</b><small>${id ? esc(byId(id).name) : now ? 'Picking' : next[0] === x.k ? 'Next' : 'Waiting'}</small></div></div>`; }).join('')}</div>`;
@@ -169,6 +169,7 @@ export function createLobbyUI({ root, CHARS, me, pickChar, go, place, stats, sho
     if (b.dataset.yes == null) { act({ do: 'no', n }); done.add(n); return; }
     const a = news.asks.find((x) => x.n === n); if (news.game) done.add(news.game.n); making = a ? a.mode : 'casual'; act({ do: 'join', n }); if (place() !== 'lobby') await go('lobby'); making = making || (a ? a.mode : 'casual'); open('match');
   });
+  know();      // (their photo and name, for the upper left corner)
   let quiet = 0, lost = 0;
   function heard(n) {
     const old = news; news = { ...news, ...n, asks: n.asks || [], all: n.all || [] }; const g = game(); if (g) making = '';
@@ -193,11 +194,10 @@ export function createLobbyUI({ root, CHARS, me, pickChar, go, place, stats, sho
   for (const ev of ['touchmove', 'wheel']) chat.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
   function hear(lines) {
     const low = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
-    for (const l of lines) { const hint = list.querySelector('p:not([data-k])'); if (hint) hint.remove(); const p = document.createElement('p'); p.dataset.k = l.k; const b = document.createElement('b'); b.textContent = `${l.n || 'Player'}: `; b.style.color = l.mine ? '#ffd67a' : `hsl(${(l.k * 67) % 360} 85% 76%)`; p.append(b, l.t); list.append(p); if (!l.mine && !openChat && !first) unread++; }
+    for (const l of lines) { const hint = list.querySelector('p:not([data-k])'); if (hint) hint.remove(); const p = document.createElement('p'); p.dataset.k = l.k; const b = document.createElement('b'); b.textContent = `${l.n || 'Player'}: `; b.style.color = l.mine ? '#ffd67a' : `hsl(${(l.k * 67) % 360} 85% 76%)`; p.append(b, l.t); if (l.mine) p.className = 'mine'; list.append(p); { const s = cb.querySelector('span'), n = document.createElement('b'); n.textContent = b.textContent; n.style.color = b.style.color; s.replaceChildren(n, l.t); } if (!l.mine && !openChat && !first) unread++; }
     while (list.children.length > 80) list.firstChild.remove(); first = false; if (low || lines.some((l) => l.mine)) list.scrollTop = list.scrollHeight; badge.textContent = unread > 9 ? '9+' : unread; badge.hidden = !unread;
   }
-  let touch = false;
-  function resize(w, h, coarse) { dims = [w, h]; touch = coarse; root.style.setProperty('--u', `${(h > w ? w / 800 : Math.min(h / 640, w / 1380)).toFixed(4)}px`); if (screen) win.classList.toggle('tall', h > w); chat.classList.toggle('short', h <= 480); }
+  function resize(w, h) { dims = [w, h]; root.style.setProperty('--u', `${(h > w ? w / 800 : Math.min(h / 640, w / 1380)).toFixed(4)}px`); if (screen) win.classList.toggle('tall', h > w); chat.classList.toggle('short', h <= 480); }
   return {
     open, close: () => { if (screen === 'versus') return; if (screen === 'match' || screen === 'pick') leave(); shut(); }, shut, versus: () => screen === 'versus', peek(g) { shown = g; peeking = true; mineFar = 0.6; ends = performance.now() + 10000; open('versus'); setTimeout(() => { peeking = false; }, 9000); },      // (peek: to look at the loading screen by itself)
     isOpen: () => !!screen, wants: () => screen === 'match', resize, talk, chat: hear, news: heard, leave,
@@ -206,7 +206,7 @@ export function createLobbyUI({ root, CHARS, me, pickChar, go, place, stats, sho
     side(k) { const g = news.game; if (!g || !g.began || !/^m/.test(place())) return ''; const a = g.mem.find((x) => x.k === news.k), b = g.mem.find((x) => x.k === k); return !a || !b ? '' : MODES[g.mode][1] && a.t === b.t ? 'mate' : 'foe'; },
     spot() { const g = news.game, i = g ? g.mem.findIndex((x) => x.k === news.k) : 0; return g && i >= 0 ? { t: g.mem[i].t, i: MODES[g.mode][1] ? g.mem.filter((x) => x.t === g.mem[i].t).findIndex((x) => x.k === news.k) : i, of: g.mem.length, sides: MODES[g.mode][1] } : null; },
     label() { const g = news.game; return g && MODES[g.mode] ? MODES[g.mode][0] : 'MATCH'; },
-    mine: () => open('mine'), place(p) { gameB.hidden = chat.hidden = p !== 'lobby'; if (p === 'lobby') setChat(!touch && dims[0] >= 1000); else setChat(false); },
+    mine: () => open('mine'), place(p) { gameB.hidden = chat.hidden = p !== 'lobby'; setChat(false);      /* (it opens when it is tapped, never by itself) */ },
     // the match's loading screen: how far this player's own arena is; and how many are in it
     far(f, text) { mineFar = f; mineSay = text || ''; }, many: () => (news.game ? news.game.mem.length : 1),
   };

@@ -30,7 +30,7 @@ export function createSpells({ btn, P, can, hear, flash, free, cover, others, le
     again() { left = go = 0; },      // (a new battle)
     step(dt, shown, covered) {
       const t = Date.now(), d = Math.max(0, (t - at) / 1000); at = t; if (left > 0) left = Math.max(0, left - d); if (go > 0 && ((go -= dt) <= 0 || P.down || (on === 'aegis' && !covered))) go = 0;
-      if (btn.hidden === shown) btn.hidden = !shown; if (!shown) return; if (was !== mine) { was = mine; img.src = spellPic(mine); btn.setAttribute('aria-label', own(mine).name); }
+      if (btn.hidden === shown) btn.hidden = !shown; if (!shown) return; if (was !== mine) { was = mine; img.src = spellPic(mine); btn.setAttribute('aria-label', own(mine).name); btn.querySelector('.dg-cap').textContent = own(mine).name; }
       btn.classList.toggle('lit', go > 0); btn.classList.toggle('wait', left > 0); const s = Math.ceil(left); wait.hidden = s <= 0; if (s > 0) { wait.style.setProperty('--p', (1 - left / Math.max(0.1, n(mine, 'wait'))).toFixed(3)); if (wait.textContent !== String(s)) wait.textContent = s; }
     },
     info: () => ({ mine, left, on: go > 0 ? on : '', go }),

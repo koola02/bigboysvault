@@ -587,7 +587,7 @@
     return cvs;
   }
   // (the owner, 14 Dec 2026: "maybe instead of per character make it per stat ... So it would be easier to compare") everything the admins can set, a list for each stat with everybody in it: static/draft-adjust.js
-  let ADJ = null; const adjusting = () => (ADJ ? Promise.resolve(ADJ) : import('/static/draft-adjust.js?v=206').then((m) => (ADJ = m)));
+  let ADJ = null; const adjusting = () => (ADJ ? Promise.resolve(ADJ) : import('/static/draft-adjust.js?v=207').then((m) => (ADJ = m)));
   function showAdjust() {
     const ch = $('dgChars'); if (ADJ && ADJ.unsaved(ch)) return;      // (typed and not saved yet: it is still there when the menu is opened again)
     ch.textContent = ''; adjusting().then((m) => { if (!STATS || !adjusts() || ch.firstChild) return; m.compare(el, ch, { CHARS, STATS, portrait, cmOf, CM, MIN_CM, MAX_CM, kept: (c, j) => {
@@ -637,7 +637,7 @@
   const GREET_FACE = { wave: 'happy', bow: 'shut', cheer: 'laugh' };
   // which buttons there are: in the lobby only Jump and the one that turns the camera
   let canFight = false; const LOBBY_FAR = 4, LOBBY_AT = [28.6, 30.7];
-  function arms() { armed = canFight && !inLobby(); atkEl.hidden = powerEl.hidden = !armed; skillEl.hidden = !armed || !SKILLS[P.c.id]; healEl.hidden = inLobby(); if (inLobby()) $('dgRetreat').hidden = true; if (inLobby()) $('dgSpell').hidden = true; lookEl.hidden = !inLobby(); showShades(); myBar.hidden = inLobby(); $('dgGreets').hidden = true; dgEl.classList.toggle('lobby', inLobby()); dgEl.classList.toggle('battle', !inLobby()); holdBack(!inLobby()); $('dgMode').textContent = inLobby() ? 'Game Lobby' : inMatch() ? (ui ? ui.label() : 'Match') : 'Casual Match'; }
+  function arms() { armed = canFight && !inLobby(); atkEl.hidden = powerEl.hidden = !armed; skillEl.hidden = !armed || !SKILLS[P.c.id]; healEl.hidden = inLobby(); if (inLobby()) $('dgRetreat').hidden = true; if (inLobby()) $('dgSpell').hidden = true; lookEl.hidden = !inLobby(); showShades(); myBar.hidden = inLobby(); $('dgGreets').hidden = true; dgEl.classList.toggle('lobby', inLobby()); dgEl.classList.toggle('battle', !inLobby()); $('dgSelect').setAttribute('aria-label', inLobby() ? 'Profile' : 'Menu'); holdBack(!inLobby()); $('dgMode').textContent = inLobby() ? 'Game Lobby' : inMatch() ? (ui ? ui.label() : 'Match') : 'Casual Match'; }
   // (the owner, 14 Dec 2026: "the only way to leave an ingame is to surrender so there should be no back button") in a battle the arrow at the top is gone, and the phone's or the browser's own Back opens the Menu, where Surrender is
   let holding = false; function holdBack(on) { if (on === holding) return; holding = on; try { if (on) history.pushState({ battle: 1 }, ''); else if (history.state && history.state.battle) history.back(); } catch (_) { /* not allowed here */ } }
   addEventListener('popstate', () => { if (!holding) return; try { history.pushState({ battle: 1 }, ''); } catch (_) { /* not allowed here */ } if (!worldLoading && $('dgMenu').hidden) openOld(); });
@@ -669,7 +669,7 @@
   }
   // (the owner, 13 Dec 2026: "instead of characters name, players in game name would appear. Characters name only if npc") whoever is played goes by the player's own name (the server's: src/game_profile.rs); the
   // character's stands there only until that has come. Nobody's characters (the practice enemy, the one to heal, the shadows, the titans) go by theirs
-  let myName = ''; function showWho() { $('dgWho').textContent = myName || me.name; }
+  let myName = ''; function showWho() { $('dgWho').textContent = $('dgIgn').textContent = myName || me.name; }
   function closeEmos() { $('dgEmos').hidden = true; $('dgEmo').setAttribute('aria-expanded', 'false'); }
   $('dgEmo').addEventListener('click', () => { const open = $('dgEmos').hidden; $('dgEmos').hidden = !open; $('dgEmo').setAttribute('aria-expanded', String(open)); $('dgEmo').blur(); });
   $('dgEmoDone').addEventListener('click', closeEmos);
@@ -727,7 +727,7 @@
   // (the owner, 13 Dec 2026: "Remove emisari as npc") nobody stands there to practise on any more; for a check that needs somebody: ?npc
   const NPC = /[?&]npc\b/.test(location.search);
   function startEnemy() { const c = NPC && CHARS.find((x) => x.id === 'emissary'); if (c) import('/static/draft-enemy.js?v=213').then((m) => { enemy = m.createEnemy({ c, P, W: WORLD, speedOf, stepCycle, AWAY: AWAY(), back: () => ({ x: 28.5, y: 112, f: Math.PI / 2 }) }); }).catch((err) => console.error(err)); }
-  function onHit(k, d, slow, away, skill) { if (STATS && lvPlus()) d *= STATS.harder(P.c.id, lvPlus());
+  function onHit(k, d, slow, away, skill) { if (hud && d > 0) hud.struck(k); if (STATS && lvPlus()) d *= STATS.harder(P.c.id, lvPlus());
     // (what the bag does to a blow on a player or a creep the server works out; on the rest it is done here: src/draft_shop.rs)
     if (shop && d > 0) { if (/^(t\d|enemy|target|b\d)$/.test(k)) d *= shop.harder(skill); if (/^t\d$/.test(k) || isCreep(k)) shop.steals(isCreep(k) ? d * shop.harder(skill) : d, skill); }
     if (/^b\d$/.test(k)) { const e = view3d && view3d.post(+k[1]); if (war && e) war.hit(+k[1], d, e.x, e.z + 0.95, e.y); return; } if (isCreep(k)) { if (net) net.wild(k, d, slow, away, skill); if (view3d) view3d.creeps().struck(k); return; }      /* (static/draft-creeps.js: what is left of it, and whose blow was the last, the server says) */
@@ -756,18 +756,25 @@
   function plate(k, name, u, e, at, side, lv, dt, own) {
     u.show = Math.max(0, (u.show || 0) - dt); const far = Math.hypot(e.x - P.x, e.y - P.y), near = far <= (own ? own.far : 17); let t = tags.get(k);
     if (!at || !(near || (u.show && far <= 34))) { if (t) { t.remove(); tags.delete(k); } return false; }
-    if (!t) { t = el('span', 'dg-plate'); t.lv = el('i', 'lv'); t.nm = el('b', 'dg-name'); t.hp = el('i', 'hp'); t.mp = el('i', 'mp'); const f = el('span', 'dg-frame'); f.append(t.hp, t.mp); t.append(t.nm, f, t.lv); $('dgNames').append(t); tags.set(k, t); }
+    if (!t) { t = el('span', 'dg-plate'); t.lv = el('i', 'lv'); t.nm = el('b', 'dg-name'); t.side = side; t.hp = el('i', 'hp'); t.mp = el('i', 'mp'); const f = el('span', 'dg-frame'); f.append(t.hp, t.mp); t.append(t.nm, f, t.lv); $('dgNames').append(t); tags.set(k, t); }
     if (t.was !== `${lv}|${side}|${name}`) { t.was = `${lv}|${side}|${name}`; t.className = `dg-plate ${side}${own && own.bare ? ' bare' : ''}`; t.nm.textContent = name; t.lv.textContent = lv; t.lv.setAttribute('aria-label', `Level ${lv}`); }
     const hp = Math.max(0, Math.min(FULL, Math.ceil(u.hp))), mp = Math.round(u.mana ?? FULL); if (t.h !== hp) { t.h = hp; t.hp.style.transform = `scaleX(${hp / FULL})`; } if (t.m !== mp) { t.m = mp; t.mp.style.transform = `scaleX(${mp / FULL})`; }
     const o = near || u.show > 0.4 ? '1' : (u.show / 0.4).toFixed(2); if (t.o !== o) t.style.opacity = t.o = o;
-    t.style.transform = `translate(${(at[0] * VW).toFixed(1)}px, ${(at[1] * VH + (own ? 5 : 0)).toFixed(1)}px) translate(-50%, -100%) scale(${own ? own.big : Math.max(0.75, Math.min(1, 1.15 - far * 0.03)).toFixed(2)})`; return true;
+    t.style.transform = `translate(${(at[0] * VW).toFixed(1)}px, ${(at[1] * VH + (own ? 5 : 0)).toFixed(1)}px) translate(-50%, -100%) scale(${own ? own.big : k === 'me' ? Math.max(1, Math.min(1.35, Math.min(VW, VH) / 520)).toFixed(2) : Math.max(0.75, Math.min(1, 1.15 - far * 0.03)).toFixed(2)})`; return true;
   }
   // (release 175) nobody there any more: no name or bar left floating
+  // this player's own (the owner, 15 Dec 2026: "move my character healthbar to the characters top again"), with how much health that is; and round everybody's level, how far they are to the next one
+  const own = { hp: FULL, mana: FULL }, spot = { x: 0, y: 0, z: 0, c: me };
+  function myPlate(dt) {
+    if (inLobby() || worldLoading || P.down) { gone('me'); return; } own.hp = P.hp; own.mana = (P.mp ?? 1) * FULL; Object.assign(spot, { x: P.x, y: P.y, z: (P.up || 0) - P.c.size * 0.055, c: P.c }); const k = net ? net.me() : 0, at = view3d.over(spot);
+    if (!plate('me', myName || me.name, own, spot, at && [at[0], Math.max(at[1], 100 / VH)], 'own', (levels && levels.level(k)) || 1, dt)) return; const t = tags.get('me'), n = myBar.getAttribute('aria-valuenow'); if (!t.num) { t.num = el('b', 'n'); t.append(t.num); } if (t.num.textContent !== n) t.num.textContent = n;
+    for (const [j, q] of tags) { const x = levels && (j === 'me' || typeof j === 'number') ? levels.part(j === 'me' ? k : j).toFixed(2) : '0.00'; if (q.xp !== x) { q.xp = x; q.lv.style.setProperty('--xp', x); } }
+  }
   function gone(k) { const x = tags.get(k); if (x) { x.remove(); tags.delete(k); } }
   function stepHealth(dt) {
     if (!view3d.target()) gone('target'); if (!view3d.mate()) gone('mate'); if (!view3d.enemy()) gone('enemy');
     if (mana) mana.step(dt, inLobby()); if (shop) shop.step(dt); if (spells) spells.step(dt, !inLobby(), !!shop && shop.covered()); mendMine(dt); stepHeal(dt); mend(foe, dt); if (enemy && !enemy.e.dead) mend(enemy.st, dt); fill(myBar, P.hp); { const all = STATS ? STATS.bar(P.c.id) : FULL; myBar.setAttribute('aria-valuemax', String(all)); myBar.setAttribute('aria-valuenow', String(Math.ceil((P.hp * all) / FULL))); }
-    const t = view3d.target(); if (t) stepFoe(t, dt); if (t) plate('target', t.c.name, foe, t, view3d.over(t), 'foe', 1, dt);
+    myPlate(dt); if (hud) hud.step(dt); const t = view3d.target(); if (t) stepFoe(t, dt); if (t) plate('target', t.c.name, foe, t, view3d.over(t), 'foe', 1, dt);
     const m = view3d.mate(); if (m) { stepPal(dt); plate('mate', m.c.name, pal, m, view3d.over(m), 'mate', 1, dt); }
     const q = view3d.enemy(); if (q && q.done) { plate('enemy', q.e.c.name, enemy.st, q.e, view3d.over(q.e), 'foe', 1, dt); }
     // the mark everything flies at, while something that flies is in hand
@@ -780,19 +787,19 @@
     if (!net || !view3d) return;
     net.update(dt); const list = net.others(); view3d.showOthers(list);
     const seen = new Set(), dark = inLobby() ? [] : view3d.shadeList(), wild = inLobby() ? [] : view3d.titanList(), lvOf = (k) => (levels && levels.level(k)) || 1;
-    for (const o of list) if (plate(o.k, o.name, o, o.e, o.shown && view3d.over(o.e), sideOf(o.k), lvOf(o.k), dt)) seen.add(o.k);
+    for (const o of list) if (plate(o.k, o.name, o, o.e, o.shown && !o.e.dead && view3d.over(o.e), sideOf(o.k), lvOf(o.k), dt)) seen.add(o.k);
     // (12 Dec 2026) the Emissary's shadows: their names, how much each has left, and their owner's level
     for (const s of dark) if (plate(s.k, s.name, s.u, s.e, view3d.over(s.e), 'shade', 1, dt, SHADOW)) seen.add(s.k);
     for (const s of wild) if (plate(s.k, s.name, s.u, s.e, view3d.titanAt(s), 'foe', 1, dt, s.big > 1 ? GIANT : TITAN)) seen.add(s.k);      // (13 Dec 2026) the jungle's titans
     if (!inLobby()) for (const s of view3d.creeps().list()) if (plate(s.k, s.name, s.u, s.e, view3d.over(s.e), s.side === 'mate' ? 'shade' : 'foe', 1, dt, CREEP)) seen.add(s.k);
-    for (const [k, t] of tags) if (k !== 'target' && k !== 'enemy' && k !== 'mate' && !seen.has(k)) { t.remove(); tags.delete(k); }
+    for (const [k, t] of tags) if (k !== 'target' && k !== 'enemy' && k !== 'mate' && k !== 'me' && !seen.has(k)) { t.remove(); tags.delete(k); }
   }
   function onFail(c) { $('dgFailT').textContent = `${c.name} Didn't Load`; $('dgFail').hidden = false; }
   $('dgRetry').addEventListener('click', () => { if (!view3d) { try { sessionStorage.removeItem('dgTries'); } catch (_) { /* no matter */ } location.reload(); return; } $('dgFail').hidden = true; const im = me.img; if (im && im.complete && !im.naturalWidth) pics.delete(me.asset.url); if (view3d) view3d.retry(); });
   // Release 67: the 3D World is the game (the 2D Map, Side View and Showroom were removed with their pictures)
   // (the owner, 13 Dec 2026: "I have a message ... that says 3d could not start on this device. Fix that") it is nearly always a file that didn't come, as when the site is just being brought up to date: the page is
   // loaded again by itself, up to four times, a little later each time. Only then does it say so, with why, and a button
-  const ROOT3 = '/static/draft-3d.js?v=368';
+  const ROOT3 = '/static/draft-3d.js?v=369';
   // which of the game's files don't come: the 3D's own, and all that each of them asks for
   async function missing(root, how = 'default') {
     const seen = new Set(), bad = [], look = async (u) => { if (seen.has(u)) return; seen.add(u); let t = ''; try { const r = await fetch(u, { cache: how, signal: AbortSignal.timeout(12000) }); if (!r.ok) throw new Error(String(r.status)); t = await r.text(); } catch (e) { bad.push(`${u.split('/').pop().split('?')[0]} (${String(e.message).slice(0, 40)})`); return; } await Promise.all([...t.matchAll(/^import [^\n]*?from '(\/static\/[^']+)'/gm)].map((m) => look(m[1]))); };
@@ -851,8 +858,8 @@
     requestAnimationFrame((t) => { last = t; loop(t); });
   });
   document.querySelector('.dg-pill').addEventListener('click', (e) => { if (!inLobby()) e.preventDefault(); });      // (in a battle it isn't there)
-  import('/static/draft-lobby-ui.js?v=213').then((m) => {
-    ui = m.createLobbyUI({ root: dgEl, CHARS, me: () => me, pickChar, go, place: () => place, stats: () => STATS, show: (t) => { if (view3d) view3d.show(t); }, say: (t) => { if (net) net.say(t); }, act: (a) => { if (net) net.act(a); }, settings: openOld, hideMe: (v) => { if (view3d) view3d.hideMe(v); } }); ui.resize(VW, VH, phone.matches); ui.place(place);
+  import('/static/draft-lobby-ui.js?v=214').then((m) => {
+    ui = m.createLobbyUI({ root: dgEl, CHARS, me: () => me, pickChar, go, place: () => place, stats: () => STATS, show: (t) => { if (view3d) view3d.show(t); }, say: (t) => { if (net) net.say(t); }, act: (a) => { if (net) net.act(a); }, settings: openOld, hideMe: (v) => { if (view3d) view3d.hideMe(v); }, whoIs: (p) => { const f = $('dgPf'), i = f.querySelector('img'); if (!p.pic) { if (i) i.remove(); } else if (!i || i.getAttribute('src') !== p.pic) { const n = i || el('img'); n.alt = ''; n.draggable = false; n.src = p.pic; f.append(n); } if (p.name) { myName = p.name; showWho(); } } }); ui.resize(VW, VH, phone.matches); ui.place(place);
   }).catch((err) => console.error(err));
   // (the owner, 14 Dec 2026) the battle spells and the shop
   // Flicker: as far as that on their way (the stick's, or where they look), or the furthest there is to stand on before it
@@ -862,7 +869,7 @@
     return false;
   }
   const loose = () => { P.stun = P.slow = P.caught = P.drag = P.chill = 0; P.haul = P.push = null; };
-  Promise.all([import('/static/draft-spells.js?v=201'), import('/static/draft-shop.js?v=201')]).then(([s, m]) => {
+  Promise.all([import('/static/draft-spells.js?v=202'), import('/static/draft-shop.js?v=202')]).then(([s, m]) => {
     spells = s.createSpells({ btn: $('dgSpell'), P, hear, can: () => !inLobby() && !P.down && P.hp > 0 && !worldLoading && !P.seized && !(war && war.ended()) && (!(P.stun > 0) || s.chosen() === 'purify'), flash, free: loose, cover: (n, secs) => { if (shop) shop.cover(n, secs); }, others: (k) => { const o = net && net.others().find((q) => q.k === k); return o ? o.bf || 0 : 0; }, level: () => (levels && levels.level(net && net.me())) || 1 });
     shop = m.createShop({ root: dgEl, P, hear, spells, who: () => P.c.id, on: () => !inLobby() && !worldLoading && !(war && war.ended()), act: (a) => { if (net) net.act(a); }, mend: (d) => mendBy(d), foes: () => (net ? net.others().filter((o) => !o.e.dead && sideOf(o.k) === 'foe').map((o) => [o.k, Math.hypot(o.e.x - P.x, o.e.y - P.y) * 1.36]) : []) });
   }).catch((err) => console.error(err));
@@ -876,10 +883,12 @@
   const onWar = (w, k) => { if (!war) return; war.take(w, k); if (w && place === 'field' && w.side !== camp && view3d) { camp = w.side; homeward(); } };
   let war = null; const homeward = (whole) => { if (!view3d) return; const sp = inMatch() && ui ? ui.spot() : null, a = placeAt(WORLD, ownSide(), sp ? sp.i : net ? Math.abs(net.me() || 0) % 5 : 0); if (whole) Object.assign(P, WHOLE()); Object.assign(P, { x: a.x, y: a.y, face: a.f, z: 0, vz: 0, push: null, leap: null, jumped: false }); P.ox = P.oy = 0; land(); view3d.cam.yaw = -Math.PI / 2 - a.f; };
   import('/static/draft-mana.js?v=201').then((m) => { mana = m.createMana({ P, bag: () => (inLobby() ? null : shop), lv: () => (levels && !inLobby() && levels.level(net && net.me())) || 1, home: () => !!war && war.home(), after: myBar, root: dgEl, btns: [[skillEl, 'skill'], [powerEl, 'power']], hear }); }).catch((err) => console.error(err));
-  import('/static/draft-level.js?v=203').then((m) => { levels = m.createLevel({ root: dgEl, hear, onUp: () => { if (view3d && !P.down) view3d.heal(1.1); } }); }).catch((err) => console.error(err));
-  import('/static/draft-war.js?v=216').then((m) => {
+  import('/static/draft-level.js?v=204').then((m) => { levels = m.createLevel({ root: dgEl, hear, onUp: () => { if (view3d && !P.down) view3d.heal(1.1); } }); }).catch((err) => console.error(err));
+  import('/static/draft-war.js?v=217').then((m) => {
     war = m.createWar({ root: dgEl, P, W: WORLD, CHARS, place: () => place, view3d: () => (view3d && !worldLoading ? view3d : null), hear, sendHit: (i, d) => { if (net) net.fort(i, d); }, sendKill: (n) => { if (net) net.beat(n); }, emote: (g) => { if (net) net.emote(g); }, where: (k) => { const o = net && net.others().find((q) => q.k === k); return o ? o.e : null; }, leave: goHome, again: homeward });
   }).catch((err) => console.error(err));
-  window.__dg = { get shop() { return shop; }, get spells() { return spells; }, get mana() { return mana; }, get surrender() { return surrender; }, get levels() { return levels; }, get war() { return war; }, go, get turn() { return turn; }, get ui() { return ui; }, get place() { return worldLoading ? '' : place; }, get going() { return place; },      // (place: once it is ready)
+  // what lies over a battle: the map, the faces beside the score, whoever is being fought
+  let hud = null; import('/static/draft-hud.js?v=201').then((m) => { hud = m.createHud({ root: dgEl, P, CHARS, net: () => net, view3d: () => view3d, war: () => war, sideOf: (k) => sideOf(k), away: AWAY, whole: (id) => (STATS ? STATS.bar(id) : FULL), on: () => !inLobby() && !worldLoading && !!view3d && !!war && !!war.info().w }); }).catch((err) => console.error(err));
+  window.__dg = { get hud() { return hud; }, get shop() { return shop; }, get spells() { return spells; }, get mana() { return mana; }, get surrender() { return surrender; }, get levels() { return levels; }, get war() { return war; }, go, get turn() { return turn; }, get ui() { return ui; }, get place() { return worldLoading ? '' : place; }, get going() { return place; },      // (place: once it is ready)
     foe, pal, get enemy() { return enemy; }, get net() { return net; }, get more() { return more; }, P, opt, pickChar, CHARS, WORLD, pad, step: stepPlayer, get sound() { return sound; }, get view3d() { return view3d; } };
 })();

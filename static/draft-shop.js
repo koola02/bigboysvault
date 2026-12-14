@@ -24,17 +24,18 @@ export function sum(bag) { const s = { ...NONE }; for (const i of bag) for (cons
 // `foes`: where everybody on the other side is, [k, metres away]; `spells`: the battle spells (static/draft-spells.js), which have their say in the same sums
 export function createShop({ root, P, on, act, hear, foes, spells, mend, who }) {
   const el = (tag, cls, html = '') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; return e; };
-  const btn = el('button', 'sh-btn', `<img src="${pic('shop')}" alt="" draggable="false"><b>Shop</b>`), purse = el('div', 'sh-gold', `<img src="${pic('coin')}" alt="" draggable="false"><b>0</b>`), news = el('div', 'sh-news'), win = el('div', 'sh'), ask = el('button', 'sh-ask');
-  btn.type = ask.type = 'button'; btn.id = 'dgShop'; btn.setAttribute('aria-haspopup', 'dialog'); btn.setAttribute('aria-label', 'Shop'); purse.setAttribute('role', 'status'); purse.setAttribute('aria-label', 'Gold'); win.setAttribute('role', 'dialog'); win.setAttribute('aria-label', 'Shop');
-  for (const e of [btn, purse, news, ask, win]) { e.hidden = true; root.append(e); }
+  // (the owner, 15 Dec 2026: "Upper right corner gold coins - which is clickable and will show item shop")
+  const btn = el('button', 'sh-gold', `<img src="${pic('coin')}" alt="" draggable="false"><b>0</b>`), purse = btn, news = el('div', 'sh-news'), win = el('div', 'sh'), ask = el('button', 'sh-ask');
+  btn.type = ask.type = 'button'; btn.id = 'dgShop'; btn.setAttribute('aria-haspopup', 'dialog');  win.setAttribute('role', 'dialog'); win.setAttribute('aria-label', 'Shop');
+  for (const e of [btn, news, ask, win]) { e.hidden = true; root.append(e); }
   let all = new Map(), me = 0, gold = 0, bag = [], mine = { ...NONE }, seen = null, kind = 'best', pick = -1, from = -1, saw = '', asked = '', shield = null, hurtT = 99, springT = 0, kept = null, phoenix = 0, chillT = 0, drawn = '';
   const has = (id, b = bag) => b.includes(of(id)), bagOf = (k) => (k === me ? bag : all.get(k) || []);
   onTune(() => { mine = sum(bag); drawn = ''; asked = '-'; draw(); });
   // ---------------------------------------------------------------- the news from the server
   function take(n, k) {
-    if (!n) { if (!btn.hidden) { close(); all = new Map(); gold = 0; bag = []; mine = { ...NONE }; seen = null; shield = null; asked = saw = ''; for (const e of [btn, purse, news, ask]) e.hidden = true; news.textContent = ''; } return; }
-    me = k; if (btn.hidden) { btn.hidden = purse.hidden = false; if (!kept) kept = ITEMS.map((x) => Object.assign(new Image(), { src: pic(x.id) })); } all = new Map(n.all); const b = all.get(me) || []; if (b.join() !== bag.join()) { bag = b; mine = sum(bag); }
-    if (Math.floor(n.g) !== gold || purse.lastChild.textContent === '') { gold = Math.floor(n.g); purse.lastChild.textContent = num(gold); }
+    if (!n) { if (!btn.hidden) { close(); all = new Map(); gold = 0; bag = []; mine = { ...NONE }; seen = null; shield = null; asked = saw = ''; for (const e of [btn, news, ask]) e.hidden = true; news.textContent = ''; } return; }
+    me = k; if (btn.hidden) { btn.hidden = false; if (!kept) kept = ITEMS.map((x) => Object.assign(new Image(), { src: pic(x.id) })); } all = new Map(n.all); const b = all.get(me) || []; if (b.join() !== bag.join()) { bag = b; mine = sum(bag); }
+    if (Math.floor(n.g) !== gold || purse.lastChild.textContent === '') { gold = Math.floor(n.g); purse.lastChild.textContent = num(gold); btn.setAttribute('aria-label', `${num(gold)} Gold. Open The Shop`); }
     const last = n.gains.length ? n.gains[n.gains.length - 1][0] : 0; if (seen == null) seen = last; for (const [id, why, g] of n.gains) if (id > seen) say(why, g); seen = Math.max(seen, last); draw(); offer();
   }
   function say(why, g) {
@@ -44,7 +45,7 @@ export function createShop({ root, P, on, act, hear, foes, spells, mend, who }) 
   // ---------------------------------------------------------------- the next thing on the list that can be bought: one tap, without the window, as those games have it
   const list = () => (BEST[who()] || BEST.kaede).map(of);
   function next() { for (const i of list()) { if (bag.includes(i) || (ITEMS[i].kind === 'boots' && bag.some((b) => ITEMS[b].kind === 'boots' && ITEMS[b].tier === 3))) continue; const parts = [i], walk = (n, b) => { for (const f of ITEMS[n].from) { const x = of(f), at = b.indexOf(x); if (at >= 0) b.splice(at, 1); else { parts.push(x); walk(x, b); } } }; walk(i, [...bag]); return parts.sort((a, b) => cost(b) - cost(a)).find((x) => { const [pay, b] = price(bag, x); return pay <= gold && fits(b); }) ?? -1; } return -1; }
-  function offer() { const i = win.hidden && on() ? next() : -1, t = i < 0 ? '' : String(i); if (t === asked) return; asked = t; ask.hidden = i < 0; if (i >= 0) { ask.dataset.i = i; ask.innerHTML = `<img src="${pic(ITEMS[i].id)}" alt="" draggable="false"><span>Buy</span>`; ask.setAttribute('aria-label', `Buy ${ITEMS[i].name}`); } }
+  function offer() { const i = win.hidden && on() ? next() : -1, t = i < 0 ? '' : String(i); if (t === asked) return; asked = t; ask.hidden = i < 0; if (i >= 0) { ask.dataset.i = i; ask.innerHTML = `<img src="${pic(ITEMS[i].id)}" alt="" draggable="false"><span>${num(price(bag, i)[0])}</span>`; ask.setAttribute('aria-label', `Buy ${ITEMS[i].name}`); } }
   function buy(i) { const [pay, b] = price(bag, i); if (pay > gold || !fits(b)) { hear('ui_tap', { vol: 0.6, rate: 0.6 }); return; } gold -= pay; bag = b; all.set(me, b); mine = sum(b); from = -1; purse.lastChild.textContent = num(gold); act({ do: 'buy', n: i }); hear('power_ready', { vol: 0.6, rate: 1.4 }); asked = '-'; draw(); offer(); }
   function sell(at) { if (at < 0 || at >= bag.length) return; act({ do: 'sell', n: at }); bag = bag.filter((_, i) => i !== at); all.set(me, bag); mine = sum(bag); from = -1; hear('ui_tap', { vol: 0.8, rate: 1.2 }); draw(); }
   // ---------------------------------------------------------------- the window

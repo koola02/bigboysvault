@@ -1,13 +1,11 @@
 /* The shop, the gold and the battle spells (14 Dec 2026; static/draft-shop.js, static/draft-spells.js): the gold right below the personal score, the shop right below Menu, the spell right beside Jump. Jump and Recall are painted as they are (the owner, 15 Dec 2026). */
-.sh, .sh-gold, .sh-news, .sh-btn, .sh-ask, .sp-pick { --f: "Bahnschrift SemiCondensed", Bahnschrift, "Avenir Next Condensed", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif; font-family: var(--f); color: #fff; }
-.sh[hidden], .sh-gold[hidden], .sh-news[hidden], .sh-btn[hidden], .sh-ask[hidden] { display: none; }
-.sh button, .sh-btn, .sh-ask, .sp-pick button { appearance: none; border: 0; padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
-.sh-gold { position: absolute; z-index: 3; left: calc(12px + var(--sal)); top: calc(var(--hy) + 26px); display: flex; align-items: center; gap: 5px; height: 26px; padding: 0 11px 0 2px; border-radius: 999px; background: rgba(13, 18, 32, .6); pointer-events: none; } .sh-gold img { width: 24px; height: 24px; border-radius: 50%; } .sh-gold b { color: #ffd86b; font-size: 18px; line-height: 1; font-variant-numeric: tabular-nums; } .war-slim .sh-gold { top: calc(110px + var(--sat)); }
-.sh-news { position: absolute; z-index: 3; left: calc(16px + var(--sal)); top: calc(var(--hy) + 56px); pointer-events: none; } .war-slim .sh-news { top: calc(140px + var(--sat)); } .sh-news p { margin: 0 0 2px; color: #ffd86b; font-size: 15px; font-weight: 700; line-height: 1.15; white-space: nowrap; text-shadow: 0 1px 3px #000, 0 0 8px rgba(0, 0, 0, .7); animation: sh-rise 2.4s ease-out both; } .sh-news p.big { font-size: 20px; }
+.sh, .sh-gold, .sh-news, .sh-ask, .sp-pick { --f: "Bahnschrift SemiCondensed", Bahnschrift, "Avenir Next Condensed", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif; font-family: var(--f); color: #fff; }
+.sh[hidden], .sh-gold[hidden], .sh-news[hidden], .sh-ask[hidden] { display: none; }
+.sh button, .sh-ask, .sp-pick button { appearance: none; border: 0; padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.sh-news { position: absolute; z-index: 3; pointer-events: none; } .sh-news p { margin: 0 0 2px; color: #ffd86b; font-size: 15px; font-weight: 700; line-height: 1.15; white-space: nowrap; text-shadow: 0 1px 3px #000, 0 0 8px rgba(0, 0, 0, .7); animation: sh-rise 2.4s ease-out both; } .sh-news p.big { font-size: 20px; }
 @keyframes sh-rise { 0% { opacity: 0; transform: translateY(12px); } 12%, 75% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-8px); } }
-.sh-btn { position: absolute; z-index: 4; right: calc(10px + var(--sar)); top: calc(60px + var(--sat)); width: 54px; height: 54px; border-radius: 14px; overflow: hidden; box-shadow: 0 0 0 2px #e7b954, 0 4px 12px rgba(0, 0, 0, .45); } .sh-btn img { width: 100%; height: 100%; display: block; } .sh-btn b { position: absolute; inset: auto 0 0; padding: 5px 0 2px; background: linear-gradient(transparent, rgba(0, 0, 0, .82) 55%); font-size: 14px; line-height: 1; }
-.sh-ask { position: absolute; z-index: 4; right: calc(72px + var(--sar)); top: calc(65px + var(--sat)); width: 44px; height: 44px; border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 2px #7dffb0, 0 0 14px rgba(90, 255, 160, .55); animation: sh-pop .3s cubic-bezier(.2, 1.5, .4, 1); } .sh-ask img { width: 100%; height: 100%; display: block; } .sh-ask span { position: absolute; inset: auto 0 0; padding: 4px 0 2px; background: linear-gradient(transparent, rgba(0, 0, 0, .85) 55%); color: #a9ffcb; font-size: 13px; font-weight: 800; line-height: 1; text-align: center; } @keyframes sh-pop { from { transform: scale(.4); opacity: 0; } }
-.war-over .sh-btn, .war-over .sh-ask, .war-over .sh-gold { visibility: hidden; }
+.sh-ask { position: absolute; z-index: 4; animation: sh-pop .3s cubic-bezier(.2, 1.5, .4, 1); } .sh-ask img { width: 100%; height: 100%; display: block; } .sh-ask span { position: absolute; inset: auto 0 0; padding: 4px 0 2px; background: linear-gradient(transparent, rgba(0, 0, 0, .85) 55%); color: #a9ffcb; font-size: 13px; font-weight: 800; line-height: 1; text-align: center; } @keyframes sh-pop { from { transform: scale(.4); opacity: 0; } }
+.war-over .war-over .sh-ask, .war-over .sh-gold { visibility: hidden; }
 
 /* the window */
 /* (by its own size, not the screen's: the game may be turned a quarter round) */
@@ -27,15 +25,12 @@
 .sh footer { display: flex; align-items: center; gap: 7px; padding: 7px 14px 8px; } .sh footer small { margin-right: 4px; color: rgba(255, 255, 255, .74); font-size: 14px; } .sh footer i, .sh footer button { width: 44px; height: 44px; border-radius: 10px; overflow: hidden; background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18); } .sh footer button { box-shadow: 0 0 0 2px var(--c); } .sh footer button.on { box-shadow: 0 0 0 3px #fff; }
 @container shop (max-width: 560px) { .sh main { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, auto); } .sh aside { max-height: 42vh; } .sh footer small { display: none; } }
 @container shop (max-height: 440px) { .sh header { padding-block: 3px 1px; } .sh .sh-x { min-height: 40px; } .sh nav button { min-height: 36px; } .sh footer { padding-block: 4px 5px; } .sh footer i, .sh footer button { width: 40px; height: 40px; } .sh-top img { width: 48px; height: 48px; } }
-.sh button:focus-visible, .sh-btn:focus-visible, .sh-ask:focus-visible, .sp-pick button:focus-visible { outline: 3px solid var(--gold); outline-offset: -3px; }
+.sh button:focus-visible, .sh-ask:focus-visible, .sp-pick button:focus-visible { outline: 3px solid var(--gold); outline-offset: -3px; }
 
 /* the painted buttons: Jump, Recall and the battle spell */
 .dg-b .dg-art { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; pointer-events: none; }
 .dg .dg-jump, .dg .dg-retreat, .dg .dg-spell { background: #101626; box-shadow: 0 0 0 2px #e7b954, 0 0 0 3.5px #1a1420, 0 5px 12px rgba(0, 0, 0, .4); } .dg .dg-jump::before { content: none; }
 .dg-spell { --x: 176; --y: 39; --d: 44; } .dg-spell::after { content: ""; position: absolute; inset: calc(var(--k) * -3); border-radius: 50%; } .dg-spell.wait .dg-art { filter: grayscale(1) brightness(.5); } .dg-spell.lit { animation: dg-lit 1s ease-in-out infinite alternate; } .down .dg-spell { opacity: .35; pointer-events: none; }
-.dg .dg-heal { --x: 226; } .dg .dg-retreat { --x: 273; }
-/* (held upright there is no room in the row for it: just over Jump and Heal, between them) */
-@media (orientation: portrait) { html:not(.dg-cw, .dg-ccw) .dg .dg-spell { --x: 166; --y: 86; } html:not(.dg-cw, .dg-ccw) .dg .dg-heal { --x: 177; } html:not(.dg-cw, .dg-ccw) .dg .dg-retreat { --x: 224; } }
 
 /* choosing one, before the match loads */
 .sp-pick { min-width: 0; text-align: center; } .sp-pick > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(var(--u) * 14); } .sp-pick button { position: relative; display: grid; justify-items: center; gap: 6px; border-radius: 12px; background: rgba(6, 20, 34, .6); box-shadow: inset 0 0 0 1px rgba(140, 220, 240, .35); }

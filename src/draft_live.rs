@@ -927,6 +927,8 @@ impl Stage {
         let count = |k: u32| w.counts.get(&k).copied().unwrap_or_default();
         let kd: Vec<Value> = all.iter().filter_map(|o| self.players.values().find(|p| p.k == o.k).map(|p| { let c = count(o.k); json!([o.k, p.name, p.s.c, o.side, c.kills, c.deaths, c.assists, c.dealt.round()]) })).collect();
         told["kd"] = json!(kd);
+        // (the owner, 15 Dec 2026: "at the top is the game time") how many seconds this battle has gone on
+        told["s"] = json!(w.levels.secs(now));
         told["lv"] = w.levels.told(all.iter().map(|o| o.k), me, now);
         if let Some((n, t)) = match_room(room).filter(|_| sides).and_then(|n| self.matches.get(&n)).and_then(|m| m.mem.iter().find(|x| x.0 == me).map(|x| (m, x.1))) {
             told["sur"] = w.polls.told(t, &n.mem.iter().filter(|x| x.1 == t && !draft_bot::is(x.0)).map(|x| x.0).collect::<Vec<_>>(), now);

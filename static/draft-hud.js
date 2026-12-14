@@ -1,0 +1,53 @@
+// What lies over a battle (the owner, 15 Dec 2026, with three pictures of Mobile Legends): "Upper left corner mini map", "At the top is the game time then on the side are team kill score ... on its left are the profile pics of my
+// teammates with a tiny health bar (death cooldown appears as well just like in reference). Right are the enemy which only shows when they die still in cooldown"; and, right under the score, whoever is being fought.
+// The score itself, the clock and the K D A: static/draft-war.js; the gold, which opens the shop: static/draft-shop.js; everybody's bar over their head, this player's too: static/draft-game.js; the looks: static/draft-hud.css.
+import { BASES, STAIRS } from '/static/draft-bases.js?v=205';
+const X0 = -42, Y0 = -112, WIDE = 140, LONG = 280, RAD = Math.PI / 180;      // (the piece of the land in static/draft-shop/map.webp, a picture of the battle map itself from straight above)
+const SIGHT = 24, FIGHT = 5, TINT = { me: '#ffd83a', mate: '#4fe06a', foe: '#ff4d57' };
+const GATES = BASES.flatMap((B, b) => STAIRS[B.id].map(([p, q], i) => { const a = ((p + q) / 2) * RAD; return { b, i, x: B.x + B.way * Math.cos(a) * 16, y: B.y - B.way * Math.sin(a) * 16 }; }));
+
+export function createHud({ root, P, CHARS, on, net, view3d, war, sideOf, away, whole }) {
+  const el = (tag, cls, html = '') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; return e; };
+  const map = el('div', 'vh-map', '<i></i><canvas></canvas>'), mates = el('div', 'vh-row mates'), foes = el('div', 'vh-row foes'), duel = el('div', 'vh-duel', '<span></span><i><u></u></i><b></b>'); map.setAttribute('role', 'img'); map.setAttribute('aria-label', 'Map');
+  for (const e of [map, mates, foes, duel]) { e.hidden = true; root.append(e); }
+  const cv = map.lastChild, g = cv.getContext('2d'), fell = new Map(), pics = new Map(), shown = { mates: '', foes: '' }; let against = null, wait = 0;
+  const faceOf = (id) => (CHARS.find((c) => c.id === id) || {}).face || '', secs = (k) => Math.max(1, Math.ceil(away() - (performance.now() - fell.get(k)) / 1000));
+  // a round face, cut once for each size
+  function round(id, r) {
+    const key = `${id}|${r}`, had = pics.get(key); if (had) return had; const url = faceOf(id); if (!url) return null; const c = document.createElement('canvas'), im = new Image(); c.width = c.height = r * 2; pics.set(key, c);
+    im.onload = () => { const q = c.getContext('2d'), s = Math.min(im.naturalWidth, im.naturalHeight); q.beginPath(); q.arc(r, r, r, 0, 7); q.clip(); q.drawImage(im, (im.naturalWidth - s) / 2, 0, s, s, 0, 0, r * 2, r * 2); }; im.src = url; return c;
+  }
+  // ---------------------------------------------------------------- the map: one's own base always at its lower end. Enemies are on it while somebody of this side is near them, as in those games
+  function draw(list, side) {
+    const R = Math.min(2, window.devicePixelRatio || 1), w = Math.round(cv.offsetWidth * R), h = Math.round(cv.offsetHeight * R); if (!w || !h) return; if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; pics.clear(); }
+    const turn = side === 1, u = w / 75, V = view3d(), W = war().info().w, at = (x, y) => { const a = (x - X0) / WIDE, b = (y - Y0) / LONG; return turn ? [(1 - a) * w, (1 - b) * h] : [a * w, b * h]; }; map.classList.toggle('turn', turn); g.clearRect(0, 0, w, h);
+    const dot = (x, y, r, c) => { const [a, b] = at(x, y); g.beginPath(); g.arc(a, b, r * u, 0, 7); g.fillStyle = c; g.fill(); g.lineWidth = 0.8 * u; g.strokeStyle = 'rgba(5,8,18,.75)'; g.stroke(); };
+    const mark = (x, y, r, c) => { const [a, b] = at(x, y), s = r * u; g.beginPath(); g.moveTo(a, b - s * 1.25); g.lineTo(a + s, b); g.lineTo(a, b + s * 1.25); g.lineTo(a - s, b); g.closePath(); g.fillStyle = c; g.fill(); g.lineWidth = u; g.strokeStyle = '#fff'; g.stroke(); };
+    if (W && W.bases) { for (const q of GATES) if (W.st[q.b][q.i] > 0) dot(q.x, q.y, 2.3, q.b === side ? '#2f9dff' : '#ff3a48'); BASES.forEach((B, b) => { if (W.f[b] > 0) mark(B.x, B.y, 3.6, b === side ? '#1c7fe6' : '#d9202f'); }); }
+    const eyes = [P, ...list.filter((o) => sideOf(o.k) === 'mate' && !o.e.dead).map((o) => o.e)], seen = (e) => eyes.some((q) => Math.hypot(q.x - e.x, q.y - e.y) < SIGHT);
+    for (const s of V.titanList()) if (s.u.hp > 0) mark(s.e.x, s.e.y, 2.7, '#a545ff');
+    for (const s of V.creeps().list()) if (s.side === 'mate' || seen(s.e)) dot(s.e.x, s.e.y, 1.35, s.side === 'mate' ? '#8fd0ff' : '#ff8087');
+    const face = (id, x, y, c, r) => { const [a, b] = at(x, y), s = Math.round(r * u), p = round(id, s), X = Math.max(s, Math.min(w - s, a)), Y = Math.max(s, Math.min(h - s, b)); if (p) g.drawImage(p, X - s, Y - s); g.beginPath(); g.arc(X, Y, s, 0, 7); g.lineWidth = 1.7 * u; g.strokeStyle = c; g.stroke(); };
+    for (const o of list) { const s = sideOf(o.k); if (o.e.dead || (s !== 'mate' && !seen(o.e))) continue; face(o.e.c.id, o.e.x, o.e.y, s === 'mate' ? TINT.mate : TINT.foe, 5); }
+    // (a small point beside this player's face: which way they look)
+    if (!P.down) { const [a, b] = at(P.x, P.y), yaw = V.cam.yaw + (turn ? Math.PI : 0), dx = -Math.sin(yaw), dy = -Math.cos(yaw), r = 10.5 * u; g.beginPath(); g.moveTo(a + dx * r, b + dy * r); g.lineTo(a + (dx * 0.45 - dy * 0.42) * r, b + (dy * 0.45 + dx * 0.42) * r); g.lineTo(a + (dx * 0.45 + dy * 0.42) * r, b + (dy * 0.45 - dx * 0.42) * r); g.closePath(); g.fillStyle = TINT.me; g.fill(); }
+    face(P.c.id, P.x, P.y, P.down ? '#8b93a6' : TINT.me, 5.4);
+  }
+  // ---------------------------------------------------------------- the faces at the sides of the score
+  function row(box, what, list) {
+    const k = list.map((o) => `${o.k}:${o.e.c.id}`).join(); if (shown[what] !== k) { shown[what] = k; box.innerHTML = list.map((o) => `<span role="img" style="background-image:url(${faceOf(o.e.c.id)})"><b></b><i><u></u></i></span>`).join(''); }
+    list.forEach((o, i) => { const e = box.children[i], d = !!o.e.dead, n = d ? String(secs(o.k)) : '', v = d ? 0 : Math.max(0, Math.min(1, o.hp / 100)); if (e.was === `${n}|${v}`) return; e.was = `${n}|${v}`; e.classList.toggle('dead', d); e.firstChild.textContent = n; e.lastChild.firstChild.style.transform = `scaleX(${v.toFixed(3)})`; e.setAttribute('aria-label', d ? `${o.name}, Back In ${n}` : `${o.name}, ${Math.round(v * 100)}% Health`); });
+    if (box.hidden !== !list.length) box.hidden = !list.length;
+  }
+  function step(dt) {
+    const go = on(); if (map.hidden === go) { map.hidden = !go; if (!go) { mates.hidden = foes.hidden = duel.hidden = true; fell.clear(); against = null; } } if (!go || (wait -= dt) > 0) return;
+    wait = 0.08; const list = net() ? net().others() : [], now = performance.now(), by = (a, b) => a.k - b.k;
+    for (const o of list) if (!o.e.dead) fell.delete(o.k); else if (!fell.has(o.k)) fell.set(o.k, now);
+    row(mates, 'mates', list.filter((o) => sideOf(o.k) === 'mate').sort(by).slice(0, 4)); row(foes, 'foes', list.filter((o) => o.e.dead && sideOf(o.k) === 'foe').sort(by).slice(0, 5));
+    // whoever this player has just struck: how much is left of them
+    const o = (against && now < against.till && list.find((q) => q.k === against.k && !q.e.dead)) || null; if (duel.hidden === !!o) duel.hidden = !o;
+    if (o) { const all = whole(o.e.c.id), v = Math.max(0, Math.min(1, o.hp / 100)), s = `${o.e.c.id}|${Math.ceil(v * all)}`; if (duel.was !== s) { duel.was = s; duel.firstChild.style.backgroundImage = `url(${faceOf(o.e.c.id)})`; duel.children[1].firstChild.style.transform = `scaleX(${v.toFixed(3)})`; duel.lastChild.textContent = `${Math.ceil(v * all)}/${all}`; duel.setAttribute('aria-label', `${o.name}, ${duel.lastChild.textContent} Health`); } }
+    draw(list, war().side() === 1 ? 1 : 0);
+  }
+  return { step, struck(k) { if (typeof k === 'number') against = { k, till: performance.now() + FIGHT * 1000 }; }, info: () => ({ mates: mates.hidden ? 0 : mates.children.length, foes: foes.hidden ? 0 : foes.children.length, duel: duel.hidden ? '' : duel.lastChild.textContent, turned: map.classList.contains('turn') }) };
+}

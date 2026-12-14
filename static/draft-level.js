@@ -24,5 +24,5 @@ export function createLevel({ root, hear, onUp = () => {} }) {
     const last = n.gains.length ? n.gains[n.gains.length - 1][0] : 0; if (seen == null || last < seen) seen = was ? 0 : last; for (const [id, why, xp] of n.gains) if (id > seen) say(id, why, xp); seen = Math.max(seen, last);
     if (was && l > was) { more += l - was; rise(l); } was = l;
   }
-  return { take, level, plus: (k = me) => (level(k) ? level(k) - START - 1 : 0), info: () => ({ me, all: [...all.values()] }) };
+  return { take, level, part: (k) => { const m = all.get(k); return m ? Math.max(0, Math.min(1, m[2] / m[3])) : 0; }, plus: (k = me) => (level(k) ? level(k) - START - 1 : 0), info: () => ({ me, all: [...all.values()] }) };
 }
