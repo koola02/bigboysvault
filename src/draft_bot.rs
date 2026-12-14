@@ -4,10 +4,18 @@
 //! Whoever makes a match puts them in an empty place, one at a time. The server plays them, so that everybody sees the same: they are players like the
 //! others in src/draft_live.rs, known by their number (`AI` and up). They run round rocks and up the stairs by src/draft_walk.bin (made by
 //! tests/browser/walkmap.mjs), fight whoever is near, take the enemy's stairs and fountain, and go home to heal when they are badly hurt.
+//!
+//! How they fight (the owner, the same day: "Ai players dont use all their attacks ... Deep dive on how realistic players use all their attack necessary
+//! and accordingly. Example their team fight: Yuna uses her heal to the lowest health in her team"): each has the basic attack, the second and the super of
+//! its character, with the page's own times, reaches, damage and waits. `pick` says whom it goes for (near, hurt, already being fought by its side), `choose`
+//! when a skill is worth it (a super for more than one enemy, for whoever it would finish, or for whoever is held fast; never on somebody a basic attack would
+//! finish), and `go_on` plays it out. As people do, it needs a moment to notice and to decide, and it may miss whoever keeps moving.
+//! Emisari's shadows: src/draft_bot_shades.rs.
 
+use crate::draft_bot_shades::{Shadow, ALONE, GREAT, MONK, SPEAR, TOGETHER, WARLOCK};
 use crate::draft_live::Live;
 use crate::draft_tune as tune;
-use crate::draft_war::{seen, stair, One, AT, FLOOR, FOOT, STAIRS};
+use crate::draft_war::{seen, stair, AT, FLOOR, FOOT, STAIRS};
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
@@ -26,41 +34,45 @@ const WAYS: [(i32, i32); 8] = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1
 
 /// How long they lie there, as a player does.
 const AWAY: Duration = Duration::from_secs(10);
-/// How far off they see somebody to fight, and when they go home to heal.
+/// How far off they see somebody to fight, how far a teammate in a fight can be to be helped, and when they go home to heal.
 const SEE: f64 = 17.0;
+const HELP: f64 = 32.0;
 const WEAK: f64 = 28.0;
 /// Their blows on a base, beside those on people: many of them shouldn't win it by themselves.
 const ON_BASE: f64 = 0.8;
+/// How long a skill takes to come back, once it is over (static/draft-game.js AGAIN, RELOAD).
+const AGAIN: f64 = 15.0;
+const RELOAD: f64 = 20.0;
+/// One map square in metres: what the admins set is in metres.
+const METRE: f64 = 1.36;
 
-/// A character as an AI plays it: the moves of its basic attack, how hard, how far, how long between them; its super's (how hard, how far), if it has a
-/// plain one; what a point of damage takes from it, and how fast it runs (static/draft-stats.js: taken, pace).
+/// A character as an AI plays it: the blows of its basic attack (the move, how hard, how long till the next), how far off it likes to use it; what a point of
+/// damage takes from it, and how fast it runs (static/draft-stats.js: taken, pace).
 struct Kit {
     id: &'static str,
     name: &'static str,
-    basic: &'static [&'static str],
-    hit: f64,
+    basic: &'static [(&'static str, f64, f64)],
     far: f64,
-    rest: f64,
-    sup: Option<(f64, f64)>,
     taken: f64,
     speed: f64,
     /// Its stats as the page has them (static/draft-stats.js): attack (the middle of both), defense, health, speed. A level is one more of each.
     stats: [f64; 4],
+    /// What the page says its first basic blow, its second attack and its super take (static/draft-stats.js ownOf): the admins' numbers are beside these.
+    said: [f64; 3],
 }
-/// What its first basic blow and its super take on the page (static/draft-stats.js ownOf): the admins' numbers are beside these.
-const SAID: [(&str, f64, f64); 7] = [("kaede", 4.0, 37.0), ("russguy", 9.0, 37.0), ("felis", 9.0, 10.0), ("reaper", 4.0, 39.0), ("taurion", 9.0, 37.0), ("yuna", 5.0, 35.0), ("ray", 5.0, 12.0)];
 impl Kit {
-    /// What the admins changed of this character (src/draft_tune.rs), as the AI plays it: how much harder its basic blows and its super are, how much more it takes, how much faster it runs, and strikes.
-    fn set(&self) -> [f64; 5] {
-        let said = SAID.iter().find(|s| s.0 == self.id).map_or((1.0, 1.0), |s| (s.1, s.2));
+    /// What the admins changed of this character (src/draft_tune.rs), as the AI plays it: how much harder its basic blows, its second and its super are, how much more it takes, how much faster it runs, and strikes.
+    fn set(&self) -> [f64; 6] {
         let of = |key: &str, own: f64| tune::stat(self.id, key).unwrap_or(own);
         let [_, d, h, s] = self.stats;
         let taken = |d: f64, h: f64| (1.2 - 0.04 * d).max(0.2) * 100.0 / (70.0 + 6.0 * h);
         let pace = |s: f64| 1.0 + 0.06 * (s / 2.0 - 2.0);
         let (hit, health) = (tune::part("ai.hit"), tune::within("ai.health", 100.0, 1.0, 10_000.0) / 100.0);
+        let part = |key: &str, i: usize| if self.said[i] > 0.0 { of(key, self.said[i]) / self.said[i] * hit } else { hit };
         [
-            of("basic", said.0) / said.0 * hit,
-            of("power", said.1) / said.1 * hit,
+            part("basic", 0),
+            part("second", 1),
+            part("power", 2),
             taken(of("defense", d), of("health", h)) / taken(d, h) / health,
             pace(of("speed", s)) / pace(s) * tune::part("ai.run") * tune::part(&format!("c.{}.run", self.id)),
             (tune::part("ai.fast") * tune::part(&format!("c.{}.fast", self.id))).max(0.05),
@@ -73,49 +85,208 @@ impl Kit {
         let pace = |p: f64| (1.0 + 0.06 * ((s + p) / 2.0 - 2.0)).min(1.5);
         ((0.75 + 0.05 * (a + plus)) / (0.75 + 0.05 * a), taken(plus) / taken(0.0), pace(plus) / pace(0.0))
     }
+    /// How far one of its attacks reaches, in map squares: the admins' number, or the game's own.
+    fn reach(&self, key: &str, own: f64) -> f64 {
+        tune::stat(self.id, key).map_or(own, |m| (m / METRE).max(1.0))
+    }
+    fn own(&self, key: &str, own: f64) -> f64 {
+        tune::within(&format!("c.{}.{key}", self.id), own, 0.0, 1000.0)
+    }
+    /// Does it fight with a blade, close by?
+    fn blade(&self) -> bool {
+        self.far < 3.0
+    }
 }
-const KITS: [Kit; 7] = [
-    Kit { id: "kaede", name: "AI Kaede", basic: &["attack_aim"], hit: 4.0, far: 15.0, rest: 0.6, sup: Some((37.0, 13.0)), taken: 1.0, speed: 5.0, stats: [6.0, 5.0, 5.0, 5.0] },
-    Kit { id: "russguy", name: "AI Uzuke", basic: &["attack_cut1", "attack_cut2", "attack_cut3"], hit: 9.0, far: 1.4, rest: 0.8, sup: Some((37.0, 9.0)), taken: 0.91, speed: 5.4, stats: [5.5, 6.0, 6.0, 5.0] },
-    Kit { id: "felis", name: "AI Sora", basic: &["attack_throw1", "attack_throw2"], hit: 9.0, far: 13.0, rest: 1.15, sup: None, taken: 1.11, speed: 5.4, stats: [6.0, 4.0, 4.0, 7.0] },
-    Kit { id: "reaper", name: "AI Kurohime", basic: &["attack_swing1", "attack_swing2"], hit: 6.0, far: 1.5, rest: 0.55, sup: Some((38.0, 12.0)), taken: 1.11, speed: 5.5, stats: [6.0, 4.0, 4.0, 7.0] },
-    Kit { id: "taurion", name: "AI Taurion", basic: &["attack_cut1", "attack_cut2", "attack_cut3"], hit: 10.0, far: 1.9, rest: 1.0, sup: None, taken: 0.91, speed: 5.4, stats: [6.0, 6.0, 6.0, 5.0] },
-    Kit { id: "yuna", name: "AI Yuna", basic: &["attack_shear1"], hit: 8.0, far: 12.0, rest: 1.3, sup: None, taken: 0.86, speed: 4.8, stats: [4.0, 6.0, 7.0, 4.0] },
-    Kit { id: "ray", name: "AI Kairi", basic: &["attack_volt"], hit: 9.0, far: 13.0, rest: 1.1, sup: None, taken: 1.04, speed: 5.0, stats: [5.5, 4.0, 5.0, 5.0] },
+const KITS: [Kit; 8] = [
+    Kit { id: "kaede", name: "AI Kaede", basic: &[("attack_aim", 4.0, 0.67)], far: 15.0, taken: 1.0, speed: 5.0, stats: [6.0, 5.0, 5.0, 5.0], said: [4.0, 32.0, 37.0] },
+    Kit {
+        id: "russguy",
+        name: "AI Uzuke",
+        basic: &[("attack_cut1", 9.0, 0.7), ("attack_cut2", 9.0, 0.7), ("attack_cut3", 10.0, 0.7), ("attack_cut4", 12.0, 0.75), ("attack_cut5", 18.0, 1.5)],
+        far: 1.4,
+        taken: 0.91,
+        speed: 5.4,
+        stats: [5.5, 6.0, 6.0, 5.0],
+        said: [9.0, 20.0, 37.0],
+    },
+    Kit { id: "felis", name: "AI Sora", basic: &[("attack_throw1", 9.0, 1.1), ("attack_throw2", 9.0, 1.1)], far: 13.0, taken: 1.11, speed: 5.4, stats: [6.0, 4.0, 4.0, 7.0], said: [9.0, 10.0, 10.0] },
+    Kit { id: "reaper", name: "AI Kurohime", basic: &[("attack_swing1", 6.0, 0.64), ("attack_swing2", 6.0, 0.64)], far: 1.5, taken: 1.11, speed: 5.5, stats: [6.0, 4.0, 4.0, 7.0], said: [4.0, 9.0, 39.0] },
+    Kit {
+        id: "taurion",
+        name: "AI Taurion",
+        basic: &[("attack_cut1", 9.0, 0.9), ("attack_cut2", 9.0, 0.9), ("attack_cut3", 10.0, 0.9), ("attack_cut4", 13.0, 0.95), ("attack_cut5", 19.0, 1.9)],
+        far: 1.9,
+        taken: 0.91,
+        speed: 5.4,
+        stats: [6.0, 6.0, 6.0, 5.0],
+        said: [9.0, 0.0, 37.0],
+    },
+    Kit { id: "yuna", name: "AI Yuna", basic: &[("attack_shear1", 8.0, 1.4)], far: 12.0, taken: 0.86, speed: 4.8, stats: [4.0, 6.0, 7.0, 4.0], said: [5.0, 0.0, 0.0] },
+    Kit { id: "ray", name: "AI Kairi", basic: &[("attack_volt", 9.0, 1.2)], far: 13.0, taken: 1.04, speed: 5.0, stats: [5.5, 4.0, 5.0, 5.0], said: [5.0, 20.0, 12.0] },
+    Kit { id: "emissary", name: "AI Emisari", basic: &[("attack_fan", 10.0, 1.7)], far: 12.0, taken: 1.0, speed: 5.0, stats: [5.5, 5.0, 5.0, 5.0], said: [5.0, 0.0, 0.0] },
 ];
-/// Who an AI can be (Emisari's shadows are moved by her player's own game, so not her).
+fn kit(id: &str) -> &'static Kit {
+    KITS.iter().find(|k| k.id == id).unwrap_or(&KITS[0])
+}
+/// Who an AI can be.
 pub fn cast() -> impl Iterator<Item = &'static str> {
     KITS.iter().map(|k| k.id)
 }
 pub fn name(id: &str) -> &'static str {
     KITS.iter().find(|k| k.id == id).map_or("AI Player", |k| k.name)
 }
+/// How much of a full bar somebody as `id` loses by one point of damage, `plus` stats above its own.
+pub fn taken(id: &str, plus: f64) -> f64 {
+    let k = kit(id);
+    k.taken * k.levelled(plus).1
+}
 
-/// What is on its way: when it lands, on whom (or which part of the base), how hard, where they were then.
+/// Whom a blow is for: a player, or one of somebody's shadows.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Ref {
+    P(u32),
+    S(u32, u8),
+}
+/// Somebody who can be struck, and how much harm they can still take.
+#[derive(Clone, Copy, Debug)]
+pub struct Mark {
+    pub who: Ref,
+    pub x: f64,
+    pub y: f64,
+    pub left: f64,
+}
+/// Somebody in the battle, as an AI sees them.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Body {
+    pub k: u32,
+    pub side: u8,
+    pub x: f64,
+    pub y: f64,
+    pub alive: bool,
+    pub hp: f64,
+    /// How much of a full bar a point of damage takes from them.
+    pub taken: f64,
+    /// Somebody's cat or blade holds them.
+    pub held: bool,
+}
+/// Somebody's shadow.
+#[derive(Clone, Copy, Debug)]
+pub struct Dark {
+    pub by: u32,
+    pub kind: u8,
+    pub side: u8,
+    pub x: f64,
+    pub y: f64,
+    pub hp: f64,
+}
+
+/// What a power does to an AI player besides the damage. (A person's own game does it to them, as it sees the power: static/draft-3d.js.)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Fate {
+    /// It can do nothing for so long.
+    Hold(f64),
+    /// Yuna's string: pulled to her, who stands there.
+    Haul(f64, f64),
+    /// Slower for so long: how much of its speed is left.
+    Drag(f64, f64),
+    /// Yuna's angel stays with it for so long.
+    Mend(f64),
+}
+
+/// What is on its way: when it lands, on whom (or round where, or which part of the base), how hard, where they were then.
 struct Shot {
-    at: Instant,
-    who: Result<u32, u8>,
+    at: f64,
+    to: Aim,
     d: f64,
     spot: (f64, f64),
     wide: f64,
+    extra: Extra,
+}
+#[derive(Clone, Copy, PartialEq)]
+enum Aim {
+    One(Ref),
+    Round,
+    Part(u8),
+}
+/// What else it does where it lands: slows, throws back so far (from where), stuns for so long, or brings the Reaper there.
+#[derive(Clone, Copy, PartialEq)]
+enum Extra {
+    None,
+    Push(f64, (f64, f64)),
+    Stun(f64),
+    Crows,
 }
 /// What its blows have done this moment.
 #[derive(Default)]
 pub struct Out {
-    pub hits: Vec<(u32, f64)>,
+    pub hits: Vec<(Ref, f64)>,
     pub base: Vec<(u8, f64)>,
+    pub slow: Vec<u32>,
+    pub push: Vec<(u32, f64, f64)>,
+    /// In so many seconds, this happens to that player (only an AI player needs telling).
+    pub fates: Vec<(u32, f64, Fate)>,
 }
 
-/// What it stands in: its number and side, everybody there, the stairs' shields, whether there are sides at all, and whether the battle is on.
+/// What it stands in: its number and side, everybody there and their shadows, the stairs' shields, whether there are sides at all, and whether the battle is on.
+#[derive(Clone, Copy)]
 pub struct Scene<'a> {
     pub k: u32,
     pub side: u8,
-    pub all: &'a [One],
+    pub all: &'a [Body],
+    pub dark: &'a [Dark],
     pub stairs: [[f64; 3]; 2],
     pub sides: bool,
     pub fight: bool,
     /// Its level's: how much every stat of its is above or below its own (src/draft_level.rs: the first level is three below).
     pub plus: f64,
+}
+/// What the others have done to it, all told (src/draft_live.rs Player): hurt, slowed, thrown back, its shadows hurt; and what holds it now: Sora's cat.
+#[derive(Clone, Copy, Default)]
+pub struct Told {
+    pub hurt: f64,
+    pub slow: u32,
+    pub push: (u32, f64, f64),
+    pub shurt: [f64; 4],
+    pub cat: bool,
+    /// Or the samurai's blade.
+    pub pin: bool,
+}
+
+/// A skill that is going on.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum What {
+    /// Standing still until it has left its hand: a super that bursts, a cat, an angel, the sign that calls a shadow.
+    Sign(f64),
+    /// Emisari: the sign that calls one shadow (which), or all four.
+    Call(usize),
+    /// Kaede: her laser.
+    Laser,
+    /// Uzuke: six slashes.
+    Omni,
+    /// Kairi: four big balls; and his super, with the beam.
+    Orbs,
+    Storm,
+    /// Kurohime: her scythe.
+    Scythe,
+    /// Sora: the leap, and the claws.
+    Pounce,
+    Claws,
+    /// Yuna: her string.
+    Thread,
+}
+struct Doing {
+    what: What,
+    /// Its second attack (or its super)?
+    two: bool,
+    t: f64,
+    who: Ref,
+    was: (f64, f64),
+    from: (f64, f64),
+    to: (f64, f64),
+    f: f64,
+    n: usize,
+    next: f64,
+    on: bool,
 }
 
 pub struct Brain {
@@ -123,21 +294,50 @@ pub struct Brain {
     pub owner: u32,
     hp: f64,
     hurt: f64,
+    shurt: [f64; 4],
     slow: u32,
     push: u32,
-    slowed: Option<Instant>,
+    /// Seconds it has been playing: everything below that waits, waits for a moment of it.
+    t: f64,
+    slowed: f64,
     thrown: (f64, f64),
+    drag: (f64, f64),
+    held: f64,
+    caught: Option<f64>,
+    mending: f64,
+    haul: Option<((f64, f64), (f64, f64), f64)>,
+    fates: Vec<(f64, Fate)>,
     down: Option<Instant>,
     weak: bool,
     placed: bool,
     last: Option<Instant>,
-    ready: Option<Instant>,
-    sup: Option<Instant>,
-    still: Option<Instant>,
+    ready: f64,
+    still: f64,
+    struck: f64,
     n: usize,
+    /// When its second attack, its super and its Heal are back.
+    two: f64,
+    sup: f64,
+    heal: f64,
+    healing: (f64, f64),
+    /// Whom it is after, and when it looks round again.
+    after: Option<Ref>,
+    look: f64,
+    /// When it next thinks about a skill.
+    think: f64,
+    doing: Option<Doing>,
+    /// Sora's cat: whom it holds, for how long now, and till when she is the stronger for it. Taurion is grown till then. Whom the samurai's super holds, till when.
+    cat: Option<(u32, f64, f64)>,
+    grown: f64,
+    pin: Option<(u32, f64)>,
+    /// Her shadows, and whether it was all four she called.
+    called: Option<bool>,
+    shades: Vec<Shadow>,
+    /// Everybody's number, place and speed a moment ago.
+    moved: Vec<(u32, f64, f64, f64, f64)>,
     path: VecDeque<usize>,
     goal: usize,
-    look: Option<Instant>,
+    search: f64,
     shots: Vec<Shot>,
     dice: u32,
     turn: f64,
@@ -221,27 +421,159 @@ fn way(from: usize, to: usize, free: &dyn Fn(usize) -> bool) -> VecDeque<usize> 
     l
 }
 
+/// An enemy as it sees them this moment: where, how much harm they can still take, how they are moving, whether they are held fast.
+#[derive(Clone, Copy)]
+struct Foe {
+    m: Mark,
+    v: (f64, f64),
+    held: bool,
+}
+impl Foe {
+    fn at(&self) -> (f64, f64) {
+        (self.m.x, self.m.y)
+    }
+    fn person(&self) -> bool {
+        matches!(self.m.who, Ref::P(_))
+    }
+}
+fn gap(a: (f64, f64), b: (f64, f64)) -> f64 {
+    (a.0 - b.0).hypot(a.1 - b.1)
+}
+fn toward(a: (f64, f64), b: (f64, f64)) -> f64 {
+    (b.1 - a.1).atan2(b.0 - a.0)
+}
+fn turned(a: f64) -> f64 {
+    a.sin().atan2(a.cos())
+}
+/// A new move, as the pages hear of it.
+fn act(me: &mut Live, what: &str) {
+    me.g = me.g.wrapping_add(1);
+    me.emo = what.into();
+}
+fn digits(mut n: u64, least: usize) -> String {
+    let mut s = Vec::new();
+    while n > 0 || s.len() < least {
+        s.push(char::from_digit((n % 36) as u32, 36).unwrap_or('0'));
+        n /= 36;
+    }
+    s.iter().rev().collect()
+}
+/// Where a move is aimed, in its name (static/draft-net.js: `spot`).
+fn at_spot(what: &str, (x, y): (f64, f64)) -> String {
+    let n = |v: f64| digits(((v + 500.0) * 10.0).round().clamp(0.0, 46655.0) as u64, 3);
+    format!("{what}_{}_{}", n(x), n(y))
+}
+/// Whom Yuna sends her string or her angel to, in its name (static/draft-net.js: `to`).
+fn at_who(what: &str, heal: bool, k: u32) -> String {
+    format!("{what}_{}_{}", if heal { 'h' } else { 's' }, digits(u64::from(k), 1))
+}
+
+/// A super that bursts where it comes down: how long until it leaves the hand, how long the whole move is, how long it flies that far, how wide it bursts there, how far it goes.
+struct Burst {
+    send: f64,
+    busy: f64,
+    fly: fn(f64) -> f64,
+    wide: fn(f64) -> f64,
+    far: f64,
+}
+fn burst_of(id: &str) -> Option<Burst> {
+    Some(match id {
+        "kaede" => Burst { send: 1.3, busy: 1.8, fly: |d| 0.95 * (d / 12.5).clamp(0.5, 1.7), wide: |d| 2.35 * (d / 6.5).clamp(1.15, 1.6) + 0.25, far: 20.0 },
+        "russguy" => Burst { send: 0.66, busy: 1.6, fly: |d| 0.6 + (d * 0.026).min(0.62), wide: |_| 2.05, far: 16.0 },
+        "taurion" => Burst { send: 1.3, busy: 1.9, fly: |d| 0.38 + (d * 0.032).min(0.8), wide: |_| 6.5, far: 16.0 },
+        "reaper" => Burst { send: 1.3, busy: 1.5, fly: |d| 1.25 * (d / 13.0).clamp(0.35, 1.7), wide: |_| 2.0, far: 17.0 },
+        _ => return None,
+    })
+}
+
+/// What it has to go by this moment, worked out once.
+struct Now<'a> {
+    kit: &'static Kit,
+    k: u32,
+    side: u8,
+    sides: bool,
+    foes: &'a [Foe],
+    /// Its own side, without itself, those who stand.
+    mates: &'a [Body],
+    /// How much harder than plain its basic blows, its second and its super are, how fast it strikes.
+    hits: [f64; 3],
+    quick: f64,
+    /// How far it can run this moment, and how long the moment is.
+    go: f64,
+    dt: f64,
+    free: &'a dyn Fn(usize) -> bool,
+}
+impl Now<'_> {
+    fn foe(&self, r: Ref) -> Option<&Foe> {
+        self.foes.iter().find(|f| f.m.who == r)
+    }
+    fn round(&self, at: (f64, f64), far: f64) -> usize {
+        self.foes.iter().filter(|f| f.person() && gap(f.at(), at) < far).count()
+    }
+    /// Can somebody go straight from one place to the other?
+    fn ok(&self, a: (f64, f64), b: (f64, f64)) -> bool {
+        let c = cell(b.0, b.1);
+        open(c) != 0 && (self.free)(c) && (high(a.0, a.1) - high(b.0, b.1)).abs() < 0.8
+    }
+    /// How far it gets on the way there.
+    fn till(&self, a: (f64, f64), b: (f64, f64)) -> (f64, f64) {
+        let n = (gap(a, b) / 0.4).ceil().max(1.0) as usize;
+        let mut at = a;
+        for i in 1..=n {
+            let u = i as f64 / n as f64;
+            let to = (a.0 + (b.0 - a.0) * u, a.1 + (b.1 - a.1) * u);
+            if !self.ok(at, to) {
+                break;
+            }
+            at = to;
+        }
+        at
+    }
+}
+
 impl Brain {
     pub fn new(owner: u32, k: u32) -> Brain {
         Brain {
             owner,
             hp: 100.0,
             hurt: 0.0,
+            shurt: [0.0; 4],
             slow: 0,
             push: 0,
-            slowed: None,
+            t: 0.0,
+            slowed: 0.0,
             thrown: (0.0, 0.0),
+            drag: (0.0, 1.0),
+            held: 0.0,
+            caught: None,
+            mending: 0.0,
+            haul: None,
+            fates: Vec::new(),
             down: None,
             weak: false,
             placed: false,
             last: None,
-            ready: None,
-            sup: None,
-            still: None,
+            ready: 0.0,
+            still: 0.0,
+            struck: -9.0,
             n: 0,
+            two: 0.0,
+            sup: 0.0,
+            heal: 0.0,
+            healing: (0.0, 0.0),
+            after: None,
+            look: 0.0,
+            think: 0.0,
+            doing: None,
+            cat: None,
+            grown: 0.0,
+            pin: None,
+            called: None,
+            shades: Vec::new(),
+            moved: Vec::new(),
             path: VecDeque::new(),
             goal: 0,
-            look: None,
+            search: 0.0,
             shots: Vec::new(),
             dice: k.wrapping_mul(2_654_435_761) | 1,
             turn: 1.0,
@@ -253,26 +585,44 @@ impl Brain {
         self.dice ^= self.dice << 5;
         f64::from(self.dice) / f64::from(u32::MAX)
     }
+    /// In so many seconds this happens to it (a power's other effects: `Fate`).
+    pub fn fate(&mut self, after: f64, what: Fate) {
+        self.fates.push((self.t + after, what));
+    }
+    /// Is it held fast, for the others to see?
+    pub fn held(&self) -> bool {
+        self.t < self.held || self.haul.is_some()
+    }
+    /// Nothing of what it was doing, or of what was done to it, goes on.
+    fn quiet(&mut self, me: &mut Live) {
+        (self.doing, self.cat, self.pin, self.called, self.haul, self.caught) = (None, None, None, None, None, None);
+        (self.thrown, self.grown, self.held, self.mending, self.healing, self.drag) = ((0.0, 0.0), 0.0, 0.0, 0.0, (0.0, 0.0), (0.0, 1.0));
+        self.shots.clear();
+        self.shades.clear();
+        self.fates.clear();
+        self.path.clear();
+        me.sh.clear();
+        (me.ct, me.z) = (0, 0.0);
+    }
     /// Back at its own base, whole.
     fn home(&mut self, me: &mut Live, k: u32, side: u8) {
         let (bx, by, way) = AT[usize::from(side.min(1))];
         let a = f64::from(k % 5) * 0.22 - 0.44;
         (me.x, me.y, me.f, me.m) = (bx + a.sin() * 9.3, by + way * a.cos() * 9.3, way * std::f64::consts::FRAC_PI_2, "stand".into());
-        (self.hp, self.weak, self.down, self.thrown) = (100.0, false, None, (0.0, 0.0));
-        self.path.clear();
-        self.shots.clear();
+        (self.hp, self.weak, self.down) = (100.0, false, None);
+        self.quiet(me);
     }
     /// The battle begins again: everybody from their own base.
     pub fn again(&mut self) {
         self.placed = false;
     }
     /// `d` further on the way to a square.
-    fn walk(&mut self, me: &mut Live, to: usize, d: f64, now: Instant, free: &dyn Fn(usize) -> bool) {
+    fn walk(&mut self, me: &mut Live, to: usize, d: f64, free: &dyn Fn(usize) -> bool) {
         let here = cell(me.x, me.y);
-        if here != to && (self.path.is_empty() || self.goal != to) && self.look.is_none_or(|t| now >= t) {
+        if here != to && (self.path.is_empty() || self.goal != to) && self.t >= self.search {
             self.path = way(here, to, free);
             self.goal = to;
-            self.look = Some(now + Duration::from_millis(700));
+            self.search = self.t + 0.7;
         }
         let mut left = d;
         while left > 1e-6 {
@@ -308,69 +658,264 @@ impl Brain {
             }
         }
     }
-    /// A moment goes by. `told`: how much it has been hurt, slowed and thrown back, all told (src/draft_live.rs Player).
-    pub fn step(&mut self, me: &mut Live, s: &Scene, told: (f64, u32, (u32, f64, f64)), now: Instant) -> Out {
+    /// A few steps that way over open ground; false: it can't.
+    fn side_step(&mut self, me: &mut Live, a: f64, d: f64, free: &dyn Fn(usize) -> bool) -> bool {
+        let (x, y) = (me.x + a.cos() * d, me.y + a.sin() * d);
+        let c = cell(x, y);
+        let good = open(c) == 255 && open(cell(me.x, me.y)) == 255 && free(c);
+        if good {
+            (me.x, me.y, me.f, me.m) = (x, y, a, "run".into());
+            self.path.clear();
+        }
+        good
+    }
+    /// How everybody has been moving, smoothed: whom a slow power would miss.
+    fn watch(&mut self, all: &[Body], dt: f64) {
+        self.moved.retain(|m| all.iter().any(|o| o.k == m.0));
+        for o in all {
+            match self.moved.iter_mut().find(|m| m.0 == o.k) {
+                Some(m) if dt > 0.001 => {
+                    let (vx, vy, u) = ((o.x - m.1) / dt, (o.y - m.2) / dt, (dt * 4.0).min(1.0));
+                    let v = if vx.hypot(vy) > 15.0 { (0.0, 0.0) } else { (m.3 + (vx - m.3) * u, m.4 + (vy - m.4) * u) };
+                    *m = (o.k, o.x, o.y, v.0, v.1);
+                }
+                Some(_) => {}
+                None => self.moved.push((o.k, o.x, o.y, 0.0, 0.0)),
+            }
+        }
+    }
+
+    /// A moment goes by.
+    pub fn step(&mut self, me: &mut Live, s: &Scene, told: &Told, now: Instant) -> Out {
         let mut out = Out::default();
-        let (k, side, all, stairs, sides) = (s.k, s.side.min(1), s.all, s.stairs, s.sides);
-        let kit = KITS.iter().find(|x| x.id == me.c).unwrap_or(&KITS[0]);
+        let (k, side, stairs, sides) = (s.k, s.side.min(1), s.stairs, s.sides);
+        let kit = kit(&me.c);
         let dt = self.last.map_or(0.0, |t| now.saturating_duration_since(t).as_secs_f64()).min(0.4);
         self.last = Some(now);
-        let hurt = (told.0 - self.hurt).max(0.0);
-        self.hurt = told.0;
+        self.t += dt;
+        let t = self.t;
+        let hurt = (told.hurt - self.hurt).max(0.0);
+        self.hurt = told.hurt;
+        for i in 0..4 {
+            let d = told.shurt[i] - self.shurt[i];
+            self.shurt[i] = told.shurt[i];
+            if let Some(q) = self.shades.iter_mut().find(|q| d > 0.0 && q.kind == i) {
+                q.hurt(d);
+            }
+        }
         if !self.placed {
             self.placed = true;
             self.home(me, k, side);
-            self.ready = Some(now + Duration::from_millis(1500));
-            self.sup = Some(now + Duration::from_secs(12 + u64::from(k % 5) * 2));
+            (self.ready, self.two, self.sup) = (t + 1.5, t + 3.0, t + 8.0 + f64::from(k % 5));
         }
-        if told.1 != self.slow {
-            self.slow = told.1;
-            self.slowed = Some(now + Duration::from_secs(3));
+        if told.slow != self.slow {
+            self.slow = told.slow;
+            self.slowed = t + tune::within("c.reaper.slow", 3.0, 0.0, 60.0);
         }
-        if told.2 .0 != self.push {
-            self.push = told.2 .0;
-            self.thrown = (told.2 .1, told.2 .2);
+        if told.push.0 != self.push {
+            self.push = told.push.0;
+            self.thrown = (told.push.1, told.push.2);
         }
+        self.watch(s.all, dt);
         me.m = "stand".into();
         // fallen: it lies there, and comes back at its own base
-        if let Some(t) = self.down {
+        if let Some(d) = self.down {
             me.h = Some(0.0);
-            if now.saturating_duration_since(t) >= Duration::from_secs_f64(tune::within("base.away", AWAY.as_secs_f64(), 0.0, 600.0)) {
+            self.fates.clear();
+            if now.saturating_duration_since(d) >= Duration::from_secs_f64(tune::within("base.away", AWAY.as_secs_f64(), 0.0, 600.0)) {
                 self.home(me, k, side);
                 me.h = Some(100.0);
             }
             return out;
         }
-        let (hard, frail, fast) = kit.levelled(s.plus);
-        let [_, _, soft, quick, _] = kit.set();
-        let (frail, fast) = (frail * soft, fast * quick);
-        self.hp -= hurt * kit.taken * frail;
-        let own = seen(usize::from(side), me.x, me.y).0;
-        if sides && own < FLOOR && self.hp > 0.0 {
-            self.hp = (self.hp + tune::get("base.mend", 10.0) * dt).min(100.0);
+        let grown = t < self.grown;
+        let (hard, frail, fast) = kit.levelled(s.plus + if grown { 1.0 } else { 0.0 });
+        let [basic, second, power, soft, quick_run, quick] = kit.set();
+        // (the samurai in his six slashes, and the Reaper with her scythe, let less through)
+        let shield = match &self.doing {
+            Some(d) if d.what == What::Omni => 1.5,
+            Some(d) if d.what == What::Scythe => 1.3,
+            _ => 1.0,
+        };
+        if hurt > 0.0 {
+            (self.struck, self.healing.0) = (t, 0.0);
+        }
+        self.hp -= hurt * kit.taken * frail * soft / shield;
+        if self.hp > 0.0 {
+            let mut more = 0.0;
+            if sides && seen(usize::from(side), me.x, me.y).0 < FLOOR {
+                more += tune::get("base.mend", 10.0);
+            }
+            if t < self.mending {
+                more += tune::get("c.yuna.heal", 12.0);
+            }
+            if t < self.healing.0 {
+                more += self.healing.1;
+            }
+            if self.cat.is_some_and(|c| t >= c.1) {
+                more += tune::get("c.felis.drain", 5.0);
+            }
+            self.hp = (self.hp + more * dt).min(100.0);
         }
         if self.hp <= 0.0 {
             self.down = Some(now);
             me.h = Some(0.0);
-            self.shots.clear();
+            let again = self.doing.is_some();
+            self.quiet(me);
+            // (what was cut short has been used)
+            if again {
+                (self.two, self.sup) = (self.two.max(t + AGAIN), self.sup.max(t + 8.0));
+            }
             return out;
         }
         me.h = Some(self.hp.ceil());
-        // what it has thrown lands, unless they are out of the way by then
-        let (landed, flying) = std::mem::take(&mut self.shots).into_iter().partition(|x| now >= x.at);
-        self.shots = flying;
-        let landed: Vec<Shot> = landed;
-        for x in landed {
-            match x.who {
-                Ok(q) if all.iter().any(|o| o.k == q && o.alive && (!sides || o.side != side) && (o.x - x.spot.0).hypot(o.y - x.spot.1) <= x.wide) => out.hits.push((q, x.d * hard)),
-                Err(p) => out.base.push((p, x.d * hard * tune::get("ai.base", ON_BASE * 100.0) / 100.0)),
-                _ => {}
-            }
-        }
         if !s.fight {
+            if self.doing.is_some() || !self.shades.is_empty() {
+                self.quiet(me);
+            }
             return out;
         }
         let free = move |c: usize| !sides || may(side, &stairs, c);
+        let foe = usize::from(1 - side);
+        let inside = stairs[foe].iter().any(|s| *s <= 0.0);
+        // whoever is safe in their own base, its stairs still shut, is let be
+        let there = |x: f64, y: f64| !sides || inside || seen(foe, x, y).0 > FOOT;
+        let moved = &self.moved;
+        let speed = |k: u32| moved.iter().find(|m| m.0 == k).map_or((0.0, 0.0), |m| (m.3, m.4));
+        let mut foes: Vec<Foe> = s
+            .all
+            .iter()
+            .filter(|o| o.k != k && o.alive && (!sides || o.side != side) && there(o.x, o.y))
+            .map(|o| Foe { m: Mark { who: Ref::P(o.k), x: o.x, y: o.y, left: o.hp / o.taken.max(0.05) }, v: speed(o.k), held: o.held })
+            .collect();
+        foes.extend(
+            s.dark
+                .iter()
+                .filter(|o| o.by != k && o.hp > 0.0 && (!sides || o.side != side) && there(o.x, o.y))
+                .map(|o| Foe { m: Mark { who: Ref::S(o.by, o.kind), x: o.x, y: o.y, left: o.hp }, v: (0.0, 0.0), held: false }),
+        );
+        let mates: Vec<Body> = s.all.iter().filter(|o| sides && o.k != k && o.side == side && o.alive).copied().collect();
+
+        // what it has thrown lands, unless they are out of the way by then
+        let (landed, flying): (Vec<Shot>, Vec<Shot>) = std::mem::take(&mut self.shots).into_iter().partition(|x| t >= x.at);
+        self.shots = flying;
+        for x in landed {
+            let d = x.d * hard;
+            let hit: Vec<Foe> = match x.to {
+                Aim::Part(p) => {
+                    out.base.push((p, d * tune::get("ai.base", ON_BASE * 100.0) / 100.0));
+                    Vec::new()
+                }
+                Aim::One(r) => foes.iter().filter(|f| f.m.who == r && gap(f.at(), x.spot) <= x.wide).copied().collect(),
+                Aim::Round => foes.iter().filter(|f| gap(f.at(), x.spot) <= x.wide + 0.35).copied().collect(),
+            };
+            for f in &hit {
+                out.hits.push((f.m.who, d));
+                let Ref::P(q) = f.m.who else { continue };
+                match x.extra {
+                    Extra::Push(far, from) => {
+                        let a = toward(from, f.at());
+                        out.push.push((q, a.cos() * far, a.sin() * far));
+                    }
+                    Extra::Stun(s) => out.fates.push((q, 0.0, Fate::Hold(s))),
+                    Extra::Crows => out.slow.push(q),
+                    Extra::None => {}
+                }
+            }
+            // the Reaper comes down where her crows do, a step short of it
+            if x.extra == Extra::Crows {
+                let a = toward((me.x, me.y), x.spot);
+                let to = (x.spot.0 - a.cos() * 0.8, x.spot.1 - a.sin() * 0.8);
+                if open(cell(to.0, to.1)) != 0 && free(cell(to.0, to.1)) {
+                    (me.x, me.y, me.f) = (to.0, to.1, a);
+                    self.path.clear();
+                }
+                self.think = t;
+            }
+            // the samurai's blade holds whoever it came down on for a second
+            if kit.id == "russguy" && x.to == Aim::Round {
+                if let Some(Ref::P(q)) = hit.iter().filter(|f| f.person()).min_by(|a, b| gap(a.at(), x.spot).total_cmp(&gap(b.at(), x.spot))).map(|f| f.m.who) {
+                    self.pin = Some((q, t + 1.0));
+                }
+            }
+        }
+
+        // Emisari's shadows go on by themselves
+        if !self.shades.is_empty() {
+            let (marks, mut hits) = (foes.iter().map(|f| f.m).collect::<Vec<_>>(), Vec::new());
+            let ok = |a: (f64, f64), b: (f64, f64)| open(cell(b.0, b.1)) != 0 && free(cell(b.0, b.1)) && (high(a.0, a.1) - high(b.0, b.1)).abs() < 0.8;
+            for q in &mut self.shades {
+                q.step((me.x, me.y), &marks, dt, &ok, &mut hits);
+            }
+            out.hits.extend(hits.into_iter().map(|(r, d)| (r, d * hard)));
+            self.shades.retain(|q| q.hp > 0.0 && q.left > 0.0);
+        }
+        me.sh = self.shades.iter().map(|q| (q.kind as u8, q.x, q.y, 0.0, q.f, u8::from(q.run), q.hp, q.n, q.act)).collect();
+        let (again, reload) = (kit.own("again", AGAIN), kit.own("reload", RELOAD));
+        if let Some(all) = self.called.filter(|_| self.shades.is_empty()) {
+            self.called = None;
+            if all {
+                self.sup = t + reload;
+            } else {
+                self.two = t + again;
+            }
+        }
+        // Sora's cat holds on to whom she sent it
+        me.ct = self.pin.filter(|p| t < p.1).map_or(0, |p| i64::from(p.0));
+        if let Some((q, from, next)) = self.cat {
+            let gone = !foes.iter().any(|f| f.m.who == Ref::P(q));
+            if gone || t - from >= 5.0 {
+                self.cat = None;
+                self.sup = t + reload;
+            } else if t >= from {
+                me.ct = i64::from(q);
+                if t >= next {
+                    out.hits.push((Ref::P(q), 10.0 * power * hard));
+                    self.cat = Some((q, from, next + 1.0));
+                }
+            }
+        }
+
+        // what others' powers do to it
+        let (due, later): (Vec<_>, Vec<_>) = std::mem::take(&mut self.fates).into_iter().partition(|f| t >= f.0);
+        self.fates = later;
+        for (_, f) in due {
+            match f {
+                Fate::Hold(s) => self.held = self.held.max(t + s),
+                Fate::Haul(x, y) => {
+                    let a = toward((x, y), (me.x, me.y));
+                    self.haul = Some(((me.x, me.y), (x + a.cos() * 0.75, y + a.sin() * 0.75), t));
+                }
+                Fate::Drag(s, left) => self.drag = (t + s, left),
+                Fate::Mend(s) => self.mending = t + s,
+            }
+        }
+        match (told.cat, self.caught) {
+            (true, None) => self.caught = Some(t),
+            (false, Some(_)) => self.caught = None,
+            _ => {}
+        }
+        let cat = self.caught.map(|c| t - c);
+        if cat.is_some_and(|c| (3.0..3.0 + tune::within("c.felis.stun", 2.0, 0.0, 60.0)).contains(&c)) || told.pin {
+            self.held = self.held.max(t + 0.15);
+        }
+        if let Some((a, b, from)) = self.haul {
+            let u = ((t - from) / 0.85).min(1.0);
+            let to = (a.0 + (b.0 - a.0) * u, a.1 + (b.1 - a.1) * u);
+            if open(cell(to.0, to.1)) != 0 && free(cell(to.0, to.1)) {
+                (me.x, me.y) = to;
+            }
+            self.path.clear();
+            if u >= 1.0 {
+                self.haul = None;
+            }
+            self.stop(me, again, reload);
+            return out;
+        }
+        if t < self.held {
+            self.stop(me, again, reload);
+            return out;
+        }
         // thrown back, as far as the land lets it
         if self.thrown.0.hypot(self.thrown.1) > 0.03 {
             let u = 1.0 - (-7.0 * dt).exp();
@@ -382,105 +927,653 @@ impl Brain {
             self.path.clear();
             return out;
         }
-        // in the middle of a blow it stands
-        if self.still.is_some_and(|t| now < t) {
+
+        let mut pace = kit.speed * fast * quick_run;
+        pace *= if t < self.slowed { 1.0 - tune::within("c.reaper.hold", 50.0, 0.0, 100.0) / 100.0 } else { 1.0 };
+        pace *= if t < self.drag.0 { self.drag.1 } else { 1.0 };
+        pace *= cat.map_or(1.0, |c| (0.5 - c * 0.07).max(0.3));
+        pace *= if self.doing.as_ref().is_some_and(|d| d.what == What::Storm && d.t > 0.78) { 1.8 } else { 1.0 };
+        let anger = if self.cat.is_some() { 1.0 + tune::get("c.felis.fury", 20.0) / 100.0 } else { 1.0 };
+        let dark = if self.called == Some(true) { 1.0 + tune::get("c.emissary.fan", 60.0) / 100.0 } else { 1.0 };
+        let n = Now { kit, k, side, sides, foes: &foes, mates: &mates, hits: [basic * anger * dark, second, power], quick, go: dt * pace, dt, free: &free };
+        if self.go_on(me, &n, &mut out, again, reload) || t < self.still {
             return out;
         }
-        let go = dt * kit.speed * fast * if self.slowed.is_some_and(|t| now < t) { 0.5 } else { 1.0 };
-        self.weak = if self.weak { self.hp < 90.0 } else { self.hp < WEAK && sides };
-        let foe = usize::from(1 - side);
-        let inside = stairs[foe].iter().any(|s| *s <= 0.0);
+        self.fight(me, &n, inside, &mut out);
+        out
+    }
+
+    /// A skill broken off: its wait begins.
+    fn stop(&mut self, me: &mut Live, again: f64, reload: f64) {
+        let Some(d) = self.doing.take() else { return };
+        me.z = 0.0;
+        if d.what == What::Storm {
+            act(me, "neutral");
+        }
+        self.over(&d, again, reload);
+    }
+    fn over(&mut self, d: &Doing, again: f64, reload: f64) {
+        if d.two {
+            self.two = self.t + again;
+        } else {
+            self.sup = self.t + reload;
+        }
+    }
+    fn begin(&mut self, me: &mut Live, what: What, two: bool, who: Ref, to: (f64, f64)) {
         let from = (me.x, me.y);
-        let far = |o: &One| (o.x - from.0).hypot(o.y - from.1);
-        // whoever is safe in their own base, its stairs still shut, is let be
-        let there = |o: &One| !sides || inside || seen(foe, o.x, o.y).0 > FOOT;
-        let nearest = |most: f64| all.iter().filter(|o| o.k != k && o.alive && (!sides || o.side != side) && far(o) < most && there(o)).min_by(|a, b| far(a).total_cmp(&far(b))).cloned();
-        let near = nearest(SEE);
-        if self.weak && near.as_ref().is_none_or(|o| own > 9.5 || far(o) > kit.far) {
-            let (x, y, _) = AT[usize::from(side)];
+        if gap(from, to) > 0.05 {
+            me.f = toward(from, to);
+        }
+        self.path.clear();
+        self.healing.0 = 0.0;
+        self.doing = Some(Doing { what, two, t: 0.0, who, was: from, from, to, f: me.f, n: 0, next: 0.0, on: false });
+    }
+
+    /// The skill it is in the middle of goes on. True: it does nothing else meanwhile.
+    fn go_on(&mut self, me: &mut Live, n: &Now, out: &mut Out, again: f64, reload: f64) -> bool {
+        let Some(mut d) = self.doing.take() else { return false };
+        let was = d.t;
+        d.t += n.dt;
+        let (t, at) = (d.t, (me.x, me.y));
+        let passed = |x: f64| was < x && t >= x;
+        let [_, second, power] = n.hits;
+        let (mut done, mut busy) = (false, true);
+        // turning to whom it is for, only so fast
+        let face = |me: &mut Live, to: (f64, f64), most: f64| me.f = turned(me.f + turned(toward((me.x, me.y), to) - me.f).clamp(-most, most));
+        // whoever a beam from it touches
+        let beam = |f: f64, far: f64, wide: f64| -> Vec<Foe> {
+            let (c, s) = (f.cos(), f.sin());
+            let on = |f: &&Foe| {
+                let (x, y) = (f.m.x - at.0, f.m.y - at.1);
+                let along = x * c + y * s;
+                along > 0.0 && along < far && (y * c - x * s).abs() < wide && clear(at, f.at())
+            };
+            n.foes.iter().filter(on).copied().collect()
+        };
+        // whom it is for, if it can be reached from here, or else whoever is nearest to where it is looking
+        let whom = |who: Ref, face: f64, far: f64| {
+            let can = |f: &&Foe| gap(at, f.at()) < far && clear(at, f.at());
+            let off = |f: &Foe| turned(toward(at, f.at()) - face).abs() * 6.0 + gap(at, f.at()) * 0.2 + if f.person() { 0.0 } else { 5.0 };
+            n.foe(who).filter(can).or_else(|| n.foes.iter().filter(can).min_by(|a, b| off(a).total_cmp(&off(b)))).copied()
+        };
+        match d.what {
+            What::Sign(end) => done = t >= end,
+            What::Call(kind) => {
+                let all = kind > 3;
+                if passed(if all { 0.75 } else { 0.5 }) {
+                    let secs = if all { tune::get("c.emissary.all", 10.0) } else { tune::get("c.emissary.secs", 7.0) };
+                    let more = if all { 1.0 + tune::get("c.emissary.more", 20.0) / 100.0 } else { 1.0 };
+                    for i in if all { 0..4 } else { kind..kind + 1 } {
+                        let a = me.f + 0.7 + if all { i as f64 * std::f64::consts::FRAC_PI_2 } else { 0.0 };
+                        let beside = (at.0 + a.cos() * 1.15, at.1 + a.sin() * 1.15);
+                        let to = n.till(at, if all || i == GREAT { beside } else { d.to });
+                        self.shades.retain(|q| q.kind != i);
+                        self.shades.push(Shadow::new(i, to, me.f, if all { TOGETHER } else { ALONE }, secs, more));
+                    }
+                    self.called = Some(all);
+                }
+                done = t >= if all { 1.35 } else { 0.85 };
+            }
+            What::Laser => {
+                let far = n.kit.reach("secondFar", 24.0);
+                if t < 0.62 {
+                    if let Some(f) = n.foe(d.who) {
+                        face(me, f.at(), 9.0 * n.dt);
+                    }
+                } else {
+                    let f = whom(d.who, me.f, far);
+                    if let Some(f) = f {
+                        d.who = f.m.who;
+                        face(me, f.at(), 1.3 * n.dt);
+                    }
+                    // right on the mark at first, and the burn once a second
+                    if t >= 0.75 && t >= d.next {
+                        let l = beam(me.f, far, 0.6);
+                        for f in &l {
+                            let dead = !d.on && f.m.who == d.who;
+                            out.hits.push((f.m.who, if dead { 32.0 } else { 6.4 } * second));
+                        }
+                        if !l.is_empty() {
+                            (d.on, d.next) = (true, t + 1.0);
+                        }
+                    }
+                    // (or nobody is left to burn)
+                    done = t >= 5.62 || (f.is_none() && t > 1.5);
+                }
+            }
+            What::Omni => {
+                // out through them, and home again, six times; `9`: home
+                const DASH: [(f64, f64); 6] = [(0.33, 0.0), (0.9, 9.0), (1.45, -1.2), (2.0, 9.0), (2.56, 1.2), (3.13, 9.0)];
+                const CUT: [f64; 6] = [0.47, 1.05, 1.58, 2.22, 2.7, 3.3];
+                for (i, (s, a)) in DASH.iter().enumerate() {
+                    if passed(*s) {
+                        let to = if *a > 8.0 {
+                            d.from
+                        } else {
+                            // through whom he is after, or else to that side of where he looked
+                            let a = n.foe(d.who).filter(|f| gap(d.from, f.at()) < 5.4).map_or(d.f + a, |f| toward(d.from, f.at()));
+                            (d.from.0 + a.cos() * 5.4, d.from.1 + a.sin() * 5.4)
+                        };
+                        let here = (me.x, me.y);
+                        let to = n.till(here, to);
+                        (d.was, d.to) = (here, to);
+                        if gap(here, to) > 0.05 {
+                            me.f = toward(here, to);
+                        }
+                        (me.x, me.y, me.m) = (to.0, to.1, "run".into());
+                    }
+                    if passed(CUT[i]) {
+                        for f in n.foes {
+                            let (a, b, p) = (d.was, d.to, f.at());
+                            let l = gap(a, b).max(0.01);
+                            let u = (((p.0 - a.0) * (b.0 - a.0) + (p.1 - a.1) * (b.1 - a.1)) / (l * l)).clamp(0.0, 1.0);
+                            if gap(p, (a.0 + (b.0 - a.0) * u, a.1 + (b.1 - a.1) * u)) < 1.3 {
+                                out.hits.push((f.m.who, 20.0 * second));
+                            }
+                        }
+                    }
+                }
+                done = t >= 4.0;
+            }
+            What::Orbs => {
+                if let Some(f) = n.foe(d.who) {
+                    face(me, f.at(), 6.0 * n.dt);
+                }
+                if t >= 1.0 && t >= d.next && d.n < 4 {
+                    match whom(d.who, me.f, n.kit.reach("secondFar", 20.0)) {
+                        Some(f) => {
+                            let (go, l) = ([0.411, 0.411, 0.309, 0.309][d.n], gap(at, f.at()));
+                            (d.who, me.f) = (f.m.who, toward(at, f.at()));
+                            d.n += 1;
+                            act(me, &format!("attack_orb{}", d.n));
+                            d.next = t + 0.62;
+                            let stun = Extra::Stun(tune::within("c.ray.stun", 0.5, 0.0, 60.0));
+                            self.shots.push(Shot { at: self.t + go + l / 24.0, to: Aim::One(f.m.who), d: 20.0 * second, spot: f.at(), wide: 1.6, extra: stun });
+                        }
+                        // they are behind something: after them
+                        None => busy = false,
+                    }
+                }
+                done = t >= 7.0 || (d.n >= 4 && t >= d.next);
+            }
+            What::Storm => {
+                let end = 0.78 + tune::get("c.ray.secs", 8.0);
+                if t < 1.5 {
+                    if let Some(f) = n.foe(d.who) {
+                        face(me, f.at(), 6.0 * n.dt);
+                    }
+                } else {
+                    let far = n.kit.reach("powerFar", 23.0);
+                    // (badly hurt, the lightning is for getting away)
+                    if let Some(f) = whom(d.who, me.f, far - 2.0).filter(|_| !self.weak) {
+                        d.who = f.m.who;
+                        if !d.on {
+                            me.f = toward(at, f.at());
+                            act(me, "attack_beam");
+                            (d.on, d.next) = (true, t + 0.3);
+                        }
+                        face(me, f.at(), 2.4 * n.dt);
+                        while t >= d.next {
+                            d.next += 0.25;
+                            out.hits.extend(beam(me.f, far, 0.7).iter().map(|f| (f.m.who, 3.0 * power)));
+                        }
+                    } else {
+                        if d.on {
+                            act(me, "neutral");
+                            d.on = false;
+                        }
+                        busy = false;
+                    }
+                }
+                if t >= end {
+                    // (a moment, for every page to hear that it is over)
+                    act(me, "neutral");
+                    self.still = self.t + 0.3;
+                    done = true;
+                }
+            }
+            What::Scythe => {
+                if t >= d.next {
+                    d.next = t + 0.5;
+                    d.n += 1;
+                    act(me, if d.n % 2 == 1 { "attack_reap1" } else { "attack_reap2" });
+                    let far = n.kit.reach("secondFar", 2.1) + 0.35;
+                    for f in n.foes.iter().filter(|f| gap(at, f.at()) < far) {
+                        out.hits.push((f.m.who, 9.0 * second));
+                        self.hp = (self.hp + tune::get("c.reaper.steal", 2.0)).min(100.0);
+                    }
+                }
+                done = t >= tune::get("c.reaper.reap", 5.0);
+                busy = false;
+            }
+            What::Pounce => {
+                const UP: f64 = 0.36;
+                const AIR: f64 = 1.067;
+                if passed(UP) {
+                    (d.from, d.to) = (at, at);
+                    if let Some(f) = n.foe(d.who) {
+                        let (l, a) = (gap(at, f.at()), toward(at, f.at()));
+                        let far = (l - 0.9).clamp(0.0, n.kit.reach("secondFar", 27.0));
+                        let to = (at.0 + a.cos() * far, at.1 + a.sin() * far);
+                        me.f = a;
+                        if open(cell(to.0, to.1)) != 0 && (n.free)(cell(to.0, to.1)) {
+                            d.to = to;
+                        }
+                    }
+                }
+                if t > UP {
+                    let s = (t - UP).min(AIR);
+                    let u = s / AIR;
+                    (me.x, me.y) = (d.from.0 + (d.to.0 - d.from.0) * u, d.from.1 + (d.to.1 - d.from.1) * u);
+                    (me.z, me.m) = ((12.8 * s - 12.0 * s * s).max(0.0), "jump".into());
+                    if u >= 1.0 {
+                        me.z = 0.0;
+                        act(me, "attack_scratch");
+                        (d.what, d.t) = (What::Claws, 0.0);
+                    }
+                }
+            }
+            What::Claws => {
+                if let Some(f) = n.foe(d.who) {
+                    face(me, f.at(), 8.0 * n.dt);
+                }
+                for x in [0.2, 0.46, 0.76] {
+                    if passed(x) {
+                        out.hits.extend(n.foes.iter().filter(|f| gap(at, f.at()) < 1.9).map(|f| (f.m.who, 10.0 * second)));
+                    }
+                }
+                done = t >= 0.95;
+            }
+            What::Thread => {
+                if passed(0.6) {
+                    let far = n.kit.reach("secondFar", 14.0) + 1.5;
+                    if let Some(f) = n.foe(d.who).filter(|f| gap(at, f.at()) < far && clear(at, f.at())) {
+                        me.f = toward(at, f.at());
+                        if let Ref::P(q) = f.m.who {
+                            out.fates.push((q, 0.0, Fate::Hold(1.3)));
+                            out.fates.push((q, 0.4, Fate::Haul(me.x, me.y)));
+                        }
+                    }
+                }
+                done = t >= 2.05;
+            }
+        }
+        if done {
+            // (the cat's and the shadows' waits begin when those are gone)
+            if !matches!(d.what, What::Call(_)) && !(n.kit.id == "felis" && !d.two) {
+                self.over(&d, again, reload);
+            }
+            self.think = self.t + 0.25;
+            return false;
+        }
+        self.doing = Some(d);
+        busy
+    }
+
+    /// Whom it goes for: near, with little health left, already fought by its own side, or at a weak teammate; and it doesn't change its mind every moment.
+    fn pick(&mut self, at: (f64, f64), n: &Now) -> Option<Foe> {
+        let old = self.after.and_then(|r| n.foe(r)).copied().filter(|f| gap(at, f.at()) < SEE + 3.0);
+        if self.t < self.look && old.is_some() {
+            return old;
+        }
+        let blade = n.kit.blade();
+        let score = |f: &Foe| {
+            let p = f.at();
+            let mut v = gap(at, p) * if blade { 1.1 } else { 0.7 } + f.m.left * 0.06;
+            v -= 1.5 * n.mates.iter().filter(|m| gap((m.x, m.y), p) < 6.0).count().min(3) as f64;
+            for (yes, d) in [
+                (f.held, 3.0),
+                (f.m.left < 20.0, 4.0),
+                (n.mates.iter().any(|m| m.hp < 45.0 && gap((m.x, m.y), p) < 5.0), 3.0),
+                (self.after == Some(f.m.who), 2.0),
+                (!f.person(), -6.0),
+                (!clear(at, p), -2.5),
+            ] {
+                v -= if yes { d } else { 0.0 };
+            }
+            v
+        };
+        let best = n.foes.iter().filter(|f| gap(at, f.at()) < if f.person() { SEE } else { 8.0 }).min_by(|a, b| score(a).total_cmp(&score(b))).copied();
+        self.after = best.map(|f| f.m.who);
+        self.look = self.t + 0.25 + 0.2 * self.chance();
+        best
+    }
+
+    /// The best place for a power that bursts, and what it is worth: how many it would catch (the share of its harm they would feel), more for whoever it would
+    /// finish or who is held fast, less for whoever runs; next to nothing for somebody a basic attack would finish. With it: the place, a little ahead of whoever runs.
+    fn worth(at: (f64, f64), n: &Now, b: &Burst, harm: f64) -> Option<(f64, Ref, (f64, f64))> {
+        let far = n.kit.reach("powerFar", b.far);
+        let mut best: Option<(f64, Ref, (f64, f64))> = None;
+        for f in n.foes.iter().filter(|f| f.person() && gap(at, f.at()) < far && clear(at, f.at())) {
+            let d = gap(at, f.at());
+            let (wide, secs, run) = ((b.wide)(d), b.send + (b.fly)(d), f.v.0.hypot(f.v.1));
+            // ahead of whoever runs, as far as the burst forgives it
+            let lead = if f.held || run < 1.0 { 0.0 } else { (run * secs * 0.6).min(wide + 1.5) / run };
+            let spot = (f.m.x + f.v.0 * lead, f.m.y + f.v.1 * lead);
+            let v: f64 = n
+                .foes
+                .iter()
+                .filter(|q| gap(q.at(), f.at()) < wide)
+                .map(|q| {
+                    if q.m.left < 10.0 || !q.person() {
+                        return 0.15;
+                    }
+                    let sure = if q.held { 1.3 } else { 1.0 - (q.v.0.hypot(q.v.1) * secs / (wide + 5.0)).min(0.6) };
+                    ((q.m.left / harm.max(1.0)).min(1.0) + if q.m.left <= harm { 0.6 } else { 0.0 }) * sure
+                })
+                .sum();
+            if best.is_none_or(|b| v > b.0) {
+                best = Some((v, f.m.who, spot));
+            }
+        }
+        best
+    }
+
+    /// Is it time for one of its skills? Then it begins.
+    fn choose(&mut self, me: &mut Live, n: &Now, target: Option<Foe>, out: &mut Out) -> bool {
+        let (t, at, id) = (self.t, (me.x, me.y), n.kit.id);
+        if t < self.think {
+            return false;
+        }
+        // it looks again in a moment: nobody presses a button the very instant it lights up
+        self.think = t + 0.25 + 0.25 * self.chance();
+        let (two, sup) = (t >= self.two, t >= self.sup);
+        if !two && !sup {
+            return false;
+        }
+        // the longer it has had it, the less it waits for a perfect moment
+        let long = |since: f64, secs: f64| ((t - since) / secs).clamp(0.0, 1.0);
+        let (tired_two, tired) = (long(self.two, 7.0), long(self.sup, 12.0));
+        let low = self.hp < 40.0;
+        let near = |far: f64| n.round(at, far);
+
+        // her team comes first for Yuna: her angel goes to whoever of them has the least health left
+        if id == "yuna" && sup {
+            let far = n.kit.reach("powerFar", 22.0);
+            let secs = tune::within("c.yuna.secs", 5.0, 0.0, 60.0);
+            let all = || n.mates.iter().map(|m| (m.k, m.hp, (m.x, m.y))).chain([(n.k, self.hp, at)]).filter(|m| gap(at, m.2) < far);
+            if let Some((q, hp, p)) = all().min_by(|a, b| a.1.total_cmp(&b.1)) {
+                if hp < if n.round(p, 12.0) > 0 { 60.0 + 12.0 * tired } else { 40.0 } {
+                    self.begin(me, What::Sign(1.35), false, Ref::P(q), p);
+                    act(me, &at_who("attack_power", true, q));
+                    let after = 1.52 + 0.025 * gap(at, p);
+                    if q == n.k {
+                        self.fate(after, Fate::Mend(secs));
+                    } else {
+                        out.fates.push((q, after, Fate::Mend(secs)));
+                    }
+                    return true;
+                }
+            }
+            // nobody needs it: an enemy is caught with it, when one of her team is there to finish them
+            let whole = all().all(|m| m.1 > 75.0);
+            let prey = target.filter(|f| whole && gap(at, f.at()) < far && clear(at, f.at()) && f.m.left > 12.0 && f.m.left < 60.0);
+            if let Some((f, Ref::P(q))) = prey.filter(|f| n.mates.iter().any(|m| gap((m.x, m.y), f.at()) < 9.0)).map(|f| (f, f.m.who)) {
+                self.begin(me, What::Sign(1.35), false, f.m.who, f.at());
+                act(me, &at_who("attack_power", false, q));
+                out.fates.push((q, 1.52 + 0.025 * gap(at, f.at()), Fate::Drag(secs, 1.0 - tune::within("c.yuna.slow", 80.0, 0.0, 100.0) / 100.0)));
+                return true;
+            }
+        }
+        // a power that bursts
+        if let Some(b) = burst_of(id).filter(|_| sup && !self.weak) {
+            let harm = n.kit.said[2] * n.hits[2];
+            if let Some((_, who, (x, y))) = Brain::worth(at, n, &b, harm).filter(|w| w.0 >= 1.25 - 0.65 * tired - if low { 0.3 } else { 0.0 }) {
+                let most = n.kit.reach("powerFar", b.far);
+                let l = gap(at, (x, y));
+                let u = if l > most { most / l } else { 1.0 };
+                let (l, spot) = (l.min(most), (at.0 + (x - at.0) * u, at.1 + (y - at.1) * u));
+                let extra = match id {
+                    "russguy" => Extra::Push(2.6, spot),
+                    "taurion" => Extra::Push(3.2, spot),
+                    "reaper" => Extra::Crows,
+                    _ => Extra::None,
+                };
+                let lands = b.send + (b.fly)(l);
+                self.begin(me, What::Sign(if id == "reaper" { lands + 0.1 } else { b.busy }), false, who, spot);
+                act(me, &at_spot("attack_power", spot));
+                self.shots.push(Shot { at: t + lands, to: Aim::Round, d: harm, spot, wide: (b.wide)(l), extra });
+                return true;
+            }
+        }
+        let Some(f) = target.filter(Foe::person) else { return false };
+        let Ref::P(q) = f.m.who else { return false };
+        let (d, see, left, held) = (gap(at, f.at()), clear(at, f.at()), f.m.left, f.held);
+        let far = n.kit.reach("secondFar", 24.0);
+        match id {
+            // the laser: from afar, at somebody worth five seconds of it, with nobody at her throat
+            "kaede" if two && see && d < far - 2.0 && (d > 4.0 || held || tired_two > 0.8) && left > 14.0 => {
+                self.begin(me, What::Laser, true, f.m.who, f.at());
+                act(me, "attack_laser");
+                return true;
+            }
+            // six slashes: into two or more, or into one who won't outlive them; they also shield him
+            "russguy" if two && see && d < 4.8 && (near(5.5) >= 2 || left < 80.0 || low || held || tired_two > 0.5) && left > 12.0 => {
+                self.begin(me, What::Omni, true, f.m.who, f.at());
+                act(me, "attack_omni");
+                return true;
+            }
+            // he grows as the fight begins, not on the way to it
+            "taurion" if two && d < 6.5 && !self.weak && (left > 22.0 || near(8.0) >= 2) => {
+                self.begin(me, What::Sign(0.9), true, f.m.who, f.at());
+                act(me, "attack_grow");
+                self.grown = t + 0.3 + tune::get("c.taurion.grow", 10.0);
+                return true;
+            }
+            "felis" => {
+                // the cat for somebody with health enough to be worth it: it holds them, and she gets her own health back
+                if sup && self.cat.is_none() && see && d < n.kit.reach("powerFar", 14.0) && left > 22.0 && (left > 45.0 || low || tired > 0.4) {
+                    self.begin(me, What::Sign(1.2), false, f.m.who, f.at());
+                    act(me, "attack_power");
+                    self.cat = Some((q, t + 1.2, t + 2.2));
+                    return true;
+                }
+                // the leap: on whoever the cat holds, or to finish somebody; not into a crowd, and not onto somebody beside her
+                let friends = n.mates.iter().filter(|m| gap((m.x, m.y), f.at()) < 8.0).count();
+                let alone = n.round(f.at(), 6.0) <= 1 + friends;
+                let cat = self.cat.is_some_and(|c| c.0 == q && t - c.1 > 1.6);
+                if two && !self.weak && d > 1.0 && d < 18.0 && (cat || held || left < 34.0 || (self.cat.is_none() && self.hp > 45.0 && ((alone && tired_two > 0.3) || tired_two >= 1.0))) {
+                    self.begin(me, What::Pounce, true, f.m.who, f.at());
+                    act(me, "attack_pounce");
+                    return true;
+                }
+            }
+            // her scythe when somebody is beside her: she lets less harm in with it, and gets her health back
+            "reaper" if two && d < 2.8 && (left > 14.0 || near(3.0) >= 2) => {
+                self.begin(me, What::Scythe, true, f.m.who, f.at());
+                return true;
+            }
+            // the string: to bring somebody to her team, or to finish them; or, with somebody at her for a while, because it holds them
+            "yuna" if two && see && (d > 3.5 || tired_two > 0.3) && d < n.kit.reach("secondFar", 14.0) - 0.5 && !held && (self.hp > 35.0 || d < 3.5) && (left < 35.0 || tired_two > 0.7 || n.mates.iter().any(|m| gap((m.x, m.y), at) < 9.0)) => {
+                self.begin(me, What::Thread, true, f.m.who, f.at());
+                act(me, &at_who("attack_string", false, q));
+                return true;
+            }
+            "ray" => {
+                if two && see && d < 16.0 && left > 18.0 && !self.weak {
+                    self.begin(me, What::Orbs, true, f.m.who, f.at());
+                    act(me, "attack_orbs");
+                    return true;
+                }
+                // the lightning: at two or more, after the big balls, or, badly hurt, to get away on it
+                let good = see && d < 19.0 && left > 15.0 && (near(16.0) >= 2 || held || left < 60.0 || !two || tired > 0.4);
+                if sup && (good || (self.weak && near(9.0) > 0)) {
+                    self.begin(me, What::Storm, false, f.m.who, f.at());
+                    act(me, "attack_power");
+                    return true;
+                }
+            }
+            "emissary" if d < 17.0 && self.shades.is_empty() => {
+                // all four when it matters: for more than one of them, or for her life, or for somebody still strong
+                if sup && d < 11.0 && (near(11.0) >= 2 || self.hp < 55.0 || left > 40.0 || tired > 0.5) {
+                    self.begin(me, What::Call(4), false, f.m.who, f.at());
+                    act(me, "attack_power");
+                    return true;
+                }
+                // or the one that suits: her guard when somebody is at her, the Monk to finish the weak, the Spearman after whoever is far or runs
+                if two && left > 10.0 {
+                    let kind = if self.hp < 45.0 || near(4.5) > 0 {
+                        GREAT
+                    } else if left < 40.0 && d < 10.0 {
+                        MONK
+                    } else if d > 10.0 || f.v.0.hypot(f.v.1) > 3.5 {
+                        SPEAR
+                    } else if self.chance() < 0.5 {
+                        WARLOCK
+                    } else {
+                        MONK
+                    };
+                    let u = ((d - if kind == WARLOCK { 5.0 } else { 1.6 }) / d.max(0.1)).clamp(0.05, 1.0);
+                    let spot = (at.0 + (f.m.x - at.0) * u, at.1 + (f.m.y - at.1) * u);
+                    self.begin(me, What::Call(kind), true, f.m.who, spot);
+                    act(me, &at_spot("attack_call", spot));
+                    return true;
+                }
+            }
+            _ => {}
+        }
+        false
+    }
+
+    /// Where it goes and whom it strikes, when no skill is going on that keeps it.
+    fn fight(&mut self, me: &mut Live, n: &Now, inside: bool, out: &mut Out) {
+        let (t, side, foe) = (self.t, usize::from(n.side), usize::from(1 - n.side));
+        let at = (me.x, me.y);
+        let own = seen(side, me.x, me.y).0;
+        let (friends, enemies) = (1 + n.mates.iter().filter(|m| gap((m.x, m.y), at) < 13.0).count(), n.round(at, 13.0));
+        // badly hurt, or hurt and outnumbered, it goes home to heal
+        self.weak = if self.weak { self.hp < 90.0 } else { n.sides && (self.hp < WEAK || (self.hp < 55.0 && enemies >= friends + 2)) };
+        let plain = self.doing.is_none();
+        // the Heal button, once nobody is at it
+        if plain && t >= self.heal && self.hp < 78.0 && t - self.struck > 1.5 && enemies == 0 && (!n.sides || own > FLOOR) {
+            let secs = tune::within("rule.healsecs", 5.0, 0.1, 60.0);
+            self.healing = (t + secs, (100.0 - self.hp) * tune::get("rule.heal", 30.0) / 100.0 / secs);
+            self.heal = t + secs + tune::get("rule.healwait", 30.0);
+            act(me, "heal");
+        }
+        let target = self.pick(at, n);
+        if plain && self.choose(me, n, target, out) {
+            return;
+        }
+        let near = target.map(|f| gap(at, f.at()));
+        // her Warlock takes her place when somebody is at her
+        if n.kit.id == "emissary" && plain && self.hp < 45.0 && near.is_some_and(|d| d < 3.0) {
+            if let Some(q) = self.shades.iter_mut().find(|q| q.kind == WARLOCK && gap((q.x, q.y), at) > 4.0) {
+                ((me.x, me.y), (q.x, q.y)) = ((q.x, q.y), at);
+                act(me, "swap");
+                self.path.clear();
+                if self.called == Some(false) {
+                    self.shades.clear();
+                }
+                return;
+            }
+        }
+        if self.weak && near.is_none_or(|d| own > 9.5 || d > n.kit.far) {
+            let (x, y, _) = AT[side];
             let a = (me.y - y).atan2(me.x - x);
             if own > 9.0 {
-                self.walk(me, cell(x + a.cos() * 8.5, y + a.sin() * 8.5), go, now, &free);
+                self.walk(me, cell(x + a.cos() * 8.5, y + a.sin() * 8.5), n.go, n.free);
             }
-            return out;
+            return;
         }
-        if let Some(o) = near {
-            let (d, at) = (far(&o), (o.x, o.y));
-            if d <= kit.far + 0.3 && (kit.far < 3.0 || clear(from, at)) {
-                me.f = (at.1 - me.y).atan2(at.0 - me.x);
-                self.strike(me, kit, Ok(o.k), at, d, now);
-                // between its throws it doesn't stand still to be hit
-                if kit.far > 3.0 && self.still.is_none_or(|t| now >= t) {
-                    if self.chance() < dt * 0.8 {
+        if let Some(f) = target {
+            let (d, to) = (gap(at, f.at()), f.at());
+            let blade = n.kit.blade();
+            let far = n.kit.far * if t < self.grown { 1.5 } else { 1.0 };
+            if d <= far + 0.3 && (blade || clear(at, to)) {
+                if plain {
+                    me.f = toward(at, to);
+                    self.strike(me, n, Aim::One(f.m.who), to, d);
+                }
+                // between its throws it doesn't stand still to be hit, and it keeps whoever has come close off
+                if !blade && t >= self.still {
+                    if self.chance() < n.dt * 0.8 {
                         self.turn = -self.turn;
                     }
-                    let a = me.f + self.turn * if d < 5.0 { 2.3 } else { 1.5 };
-                    let (x, y) = (me.x + a.cos() * go * 0.8, me.y + a.sin() * go * 0.8);
-                    let c = cell(x, y);
-                    if open(c) == 255 && open(cell(me.x, me.y)) == 255 && free(c) {
-                        (me.x, me.y, me.f, me.m) = (x, y, a, "run".into());
-                    } else {
+                    let close = n.foes.iter().map(|q| gap(at, q.at())).fold(f64::MAX, f64::min);
+                    let off = if close < 4.0 { 2.8 } else if d < far * 0.5 { 2.1 } else { 1.5 };
+                    if !self.side_step(me, toward(at, to) + self.turn * off, n.go * 0.85, n.free) {
                         self.turn = -self.turn;
                     }
-                    self.path.clear();
                 }
             } else {
-                self.walk(me, cell(o.x, o.y), go, now, &free);
+                self.walk(me, cell(to.0, to.1), n.go, n.free);
             }
-            return out;
+            return;
         }
-        if !sides {
+        if !n.sides {
             // everybody for themselves: to whoever is nearest, however far
-            if let Some(o) = nearest(f64::MAX) {
-                self.walk(me, cell(o.x, o.y), go, now, &free);
+            if let Some(f) = n.foes.iter().filter(|f| f.person()).min_by(|a, b| gap(at, a.at()).total_cmp(&gap(at, b.at()))) {
+                self.walk(me, cell(f.m.x, f.m.y), n.go, n.free);
             }
-            return out;
+            return;
+        }
+        // a teammate in a fight, or a hurt one when Yuna's angel is ready: there
+        let angel = n.kit.id == "yuna" && t >= self.sup;
+        let needs = |m: &&Body| {
+            let hurt = angel && m.hp < 55.0 && seen(side, m.x, m.y).0 > FOOT;
+            let l = gap((m.x, m.y), at);
+            l > 3.0 && l < HELP + if hurt { 12.0 } else { 0.0 } && (hurt || n.round((m.x, m.y), 11.0) > 0) && (n.free)(cell(m.x, m.y))
+        };
+        let how = |m: &Body| m.hp * 0.2 + gap((m.x, m.y), at);
+        if let Some(m) = n.mates.iter().filter(needs).min_by(|a, b| how(a).total_cmp(&how(b))) {
+            self.walk(me, cell(m.x, m.y), n.go, n.free);
+            return;
         }
         // the enemy's base: in by a broken stair to the fountain, or else a stair's shield, each AI its own
         let (bx, by, way) = AT[foe];
-        let part = if inside { 3 } else { (k % 3) as usize };
+        let part = if inside { 3 } else { (n.k % 3) as usize };
         let (x, y) = if inside {
-            let a = f64::from(k % 5) * 0.5 - 1.0;
+            let a = f64::from(n.k % 5) * 0.5 - 1.0;
             (bx + a.sin() * 7.3, by + way * a.cos() * 7.3)
         } else {
             let (p, q) = STAIRS[foe][part];
-            let (a, r) = (((p + q) / 2.0 + f64::from(k % 3) * 4.0 - 4.0).to_radians(), FOOT + kit.far.clamp(1.6, 5.0));
+            let (a, r) = (((p + q) / 2.0 + f64::from(n.k % 3) * 4.0 - 4.0).to_radians(), FOOT + n.kit.far.clamp(1.6, 5.0));
             (bx + way * a.cos() * r, by - way * a.sin() * r)
         };
         if (x - me.x).hypot(y - me.y) < 1.6 {
-            me.f = (by - me.y).atan2(bx - me.x);
-            self.strike(me, kit, Err(part as u8), (bx, by), 4.0, now);
+            if plain {
+                me.f = (by - me.y).atan2(bx - me.x);
+                self.strike(me, n, Aim::Part(part as u8), (bx, by), 4.0);
+            }
         } else {
-            self.walk(me, cell(x, y), go, now, &free);
+            self.walk(me, cell(x, y), n.go, n.free);
         }
-        out
     }
-    fn strike(&mut self, me: &mut Live, kit: &Kit, who: Result<u32, u8>, at: (f64, f64), d: f64, now: Instant) {
-        if self.ready.is_some_and(|t| now < t) {
+    /// Its basic attack, if it is ready.
+    fn strike(&mut self, me: &mut Live, n: &Now, to: Aim, spot: (f64, f64), d: f64) {
+        let (t, l) = (self.t, n.kit.basic);
+        if t < self.ready {
             return;
         }
-        let after = |s: f64| now + Duration::from_secs_f64(s);
-        let [basic, power, _, _, quick] = kit.set();
-        me.g = me.g.wrapping_add(1);
-        if let Some((hit, _)) = kit.sup.filter(|s| who.is_ok() && d <= s.1 && self.sup.is_none_or(|t| now >= t)) {
-            me.emo = "attack_power".into();
-            self.shots.push(Shot { at: after(1.1), who, d: hit * power, spot: at, wide: 2.6 });
-            (self.sup, self.still, self.ready) = (Some(after(24.0)), Some(after(1.3)), Some(after(1.9)));
-            return;
+        // (a chain of cuts begins again after a pause)
+        if t - self.ready > 1.2 {
+            self.n = 0;
         }
-        me.emo = kit.basic[self.n % kit.basic.len()].into();
+        let i = self.n % l.len();
+        let (mv, hit, rest) = l[i];
         self.n += 1;
-        let melee = kit.far < 3.0;
-        self.shots.push(Shot { at: after(if melee { 0.28 } else { 0.22 + d * 0.03 }), who, d: kit.hit * basic, spot: at, wide: if melee { 1.1 } else { 1.5 } });
+        self.healing.0 = 0.0;
+        act(me, mv);
+        let (blade, quick) = (n.kit.blade(), n.quick.max(1.0));
+        let after = if !blade { 0.25 + d * 0.03 } else if n.kit.id == "taurion" { 0.45 / quick } else { 0.28 / quick };
+        let extra = if l.len() > 2 && i + 1 == l.len() { Extra::Push(1.8, (me.x, me.y)) } else { Extra::None };
+        self.shots.push(Shot { at: t + after, to, d: hit * n.hits[0], spot, wide: if blade { 1.1 } else { 1.5 }, extra });
         let more = 1.0 + 0.5 * self.chance();
-        (self.still, self.ready) = (Some(after(if melee { 0.45 } else { 0.3 } / quick.max(1.0))), Some(after(kit.rest * more / quick)));
+        (self.still, self.ready) = (t + if blade { 0.45 } else { 0.3 } / quick, t + rest * more / n.quick);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    const QUIET: (f64, u32, (u32, f64, f64)) = (0.0, 0, (0, 0.0, 0.0));
+    const SHUT: [[f64; 3]; 2] = [[1000.0; 3]; 2];
+    fn body(k: u32, side: u8, x: f64, y: f64, hp: f64) -> Body {
+        Body { k, side, x, y, alive: true, hp, taken: 1.0, held: false }
+    }
+    fn scene(k: u32, all: &[Body]) -> Scene<'_> {
+        Scene { k, side: 0, all, dark: &[], stairs: SHUT, sides: true, fight: true, plus: 0.0 }
+    }
 
     #[test]
     fn a_level_counts_for_them_as_for_everybody() {
@@ -495,11 +1588,10 @@ mod tests {
 
     #[test]
     fn the_way_goes_through_a_broken_stair_only() {
-        let shut = [[1000.0; 3]; 2];
         let (from, to) = (cell(28.0, 137.7), cell(28.0, -83.0));
-        assert!(way(from, to, &|c| may(0, &shut, c)).is_empty(), "the enemy's base is shut");
+        assert!(way(from, to, &|c| may(0, &SHUT, c)).is_empty(), "the enemy's base is shut");
         for i in 0..3 {
-            let mut one = shut;
+            let mut one = SHUT;
             one[1][i] = 0.0;
             let l = way(from, to, &|c| may(0, &one, c));
             assert!(l.len() > 200, "stair {i}");
@@ -516,10 +1608,10 @@ mod tests {
             let k = AI + 1 + i as u32;
             let (mut now, mut b, mut base) = (Instant::now(), Brain::new(1, k), [0.0; 4]);
             let mut me = Live { c: c.into(), ..Default::default() };
-            let mut s = Scene { k, side: 0, all: &[], stairs: [[1000.0; 3]; 2], sides: true, fight: true, plus: 0.0 };
+            let mut s = scene(k, &[]);
             for _ in 0..5000 {
                 now += Duration::from_millis(100);
-                for (p, d) in b.step(&mut me, &s, QUIET, now).base {
+                for (p, d) in b.step(&mut me, &s, &Told::default(), now).base {
                     base[usize::from(p)] += d;
                     if p < 3 {
                         s.stairs[1][usize::from(p)] -= d;
@@ -529,25 +1621,143 @@ mod tests {
             assert!(s.stairs[1].iter().any(|s| *s <= 0.0) && base[3] > 100.0, "{c} {:?} {base:?}", s.stairs);
             assert!(seen(1, me.x, me.y).0 < FLOOR);
             // somebody near: it fights them, not its own
-            let there = [One { k: 1, side: 1, x: me.x + 1.0, y: me.y, alive: true }, One { k: 2, side: 0, x: me.x + 0.5, y: me.y, alive: true }];
+            let there = [body(1, 1, me.x + 1.0, me.y, 100.0), body(2, 0, me.x + 0.5, me.y, 100.0)];
             s.all = &there;
             let mut hit = 0.0;
             for _ in 0..60 {
                 now += Duration::from_millis(100);
-                for (q, d) in b.step(&mut me, &s, QUIET, now).hits {
-                    assert_eq!(q, 1);
+                let o = b.step(&mut me, &s, &Told::default(), now);
+                for (q, d) in o.hits {
+                    assert_eq!(q, Ref::P(1));
                     hit += d;
                 }
+                assert!(o.slow.iter().chain(o.push.iter().map(|p| &p.0)).all(|q| *q == 1));
+                assert!(o.fates.iter().all(|f| (f.0 == 2) == matches!(f.2, Fate::Mend(_))));
             }
             assert!(hit > 10.0, "{c} {hit}");
-            let (dead, none) = ((500.0, 0, (0, 0.0, 0.0)), Scene { all: &[], ..s });
-            b.step(&mut me, &none, dead, now);
+            let (dead, none) = (Told { hurt: 5000.0, ..Default::default() }, Scene { all: &[], ..s });
+            b.step(&mut me, &none, &dead, now);
             assert_eq!(me.h, Some(0.0));
+            assert!(me.sh.is_empty() && me.ct == 0);
             for _ in 0..101 {
                 now += Duration::from_millis(100);
-                b.step(&mut me, &none, dead, now);
+                b.step(&mut me, &none, &dead, now);
             }
             assert!(me.h == Some(100.0) && seen(0, me.x, me.y).0 < FLOOR);
         }
+    }
+
+    /// One against two who come at it, for a minute: what it did, and what it did to them.
+    fn minute(c: &str, left: f64) -> (Vec<String>, f64, Vec<Fate>) {
+        let k = AI + 1;
+        let (mut now, mut b) = (Instant::now(), Brain::new(1, k));
+        let mut me = Live { c: c.into(), ..Default::default() };
+        let mut all = [body(1, 1, 0.0, 0.0, left), body(2, 1, 0.0, 0.0, left), body(3, 0, 0.0, 0.0, 100.0)];
+        let s = scene(k, &[]);
+        b.step(&mut me, &s, &Told::default(), now);
+        // (in the middle of the field, where the land is open)
+        let spot = (0..W * 278).map(middle).filter(|p| p.0 > 10.0 && p.0 < 46.0 && p.1 > 10.0 && p.1 < 46.0 && (-8..9).all(|i| (-8..9).all(|j| open(cell(p.0 + f64::from(i), p.1 + f64::from(j))) == 255))).next().unwrap_or((28.0, 28.0));
+        (me.x, me.y) = spot;
+        let (mut moves, mut harm, mut fates, mut g) = (Vec::new(), 0.0, Vec::new(), me.g);
+        for i in 0..600 {
+            now += Duration::from_millis(100);
+            for (j, o) in all.iter_mut().enumerate().take(2) {
+                let (dx, dy) = (me.x - o.x, me.y - o.y);
+                let l = dx.hypot(dy);
+                if i == 0 {
+                    (o.x, o.y) = (spot.0 + 7.0, spot.1 + 3.0 * j as f64);
+                } else if l > 2.0 + j as f64 {
+                    (o.x, o.y) = (o.x + dx / l * 0.3, o.y + dy / l * 0.3);
+                }
+            }
+            (all[2].x, all[2].y) = (spot.0 - 3.0, spot.1);
+            let o = b.step(&mut me, &scene(k, &all), &Told::default(), now);
+            assert!(o.hits.iter().all(|h| h.0 == Ref::P(1) || h.0 == Ref::P(2)), "{c} never its own");
+            harm += o.hits.iter().map(|h| h.1).sum::<f64>();
+            fates.extend(o.fates.iter().map(|f| f.2));
+            if me.g != g {
+                g = me.g;
+                moves.push(me.emo.clone());
+            }
+        }
+        (moves, harm, fates)
+    }
+
+    #[test]
+    fn each_uses_all_three_of_its_attacks() {
+        for (c, two) in [("kaede", "attack_laser"), ("russguy", "attack_omni"), ("felis", "attack_pounce"), ("reaper", "attack_reap1"), ("taurion", "attack_grow"), ("yuna", "attack_string_s_"), ("ray", "attack_orb4"), ("emissary", "attack_call_")] {
+            let (moves, harm, fates) = minute(c, 90.0);
+            let n = |s: &str| moves.iter().filter(|m| m.starts_with(s)).count();
+            println!("{c}: {harm:.0} {moves:?}");
+            assert!((2..=4).contains(&n(two).min(if c == "reaper" { 4 } else { 9 })), "{c} its second, each time it is back: {moves:?}");
+            // (Yuna's is for the hurt: nobody is, here; those two are nearly whole)
+            if c != "yuna" {
+                assert!((1..=3).contains(&n("attack_power")), "{c} its super: {moves:?}");
+            }
+            assert!(n(KITS.iter().find(|k| k.id == c).unwrap().basic[0].0) >= 4, "{c} its basic: {moves:?}");
+            assert!(harm > 150.0 && harm < 1700.0, "{c} {harm}");
+            assert!(c != "ray" || fates.iter().any(|f| matches!(f, Fate::Hold(_))));
+            assert!(moves.iter().all(|m| m.len() <= 24), "{moves:?}");
+        }
+    }
+
+    #[test]
+    fn yuna_heals_whoever_of_her_team_has_the_least_health_left() {
+        let k = AI + 1;
+        let (mut now, mut b) = (Instant::now(), Brain::new(1, k));
+        let mut me = Live { c: "yuna".into(), ..Default::default() };
+        let mut healed = Vec::new();
+        for i in 0..900 {
+            now += Duration::from_millis(100);
+            let at = (me.x, me.y);
+            // two are hurt, one of them worse; somebody is at them; an enemy is worse off still
+            let all = [body(k, 0, at.0, at.1, 100.0), body(2, 0, at.0 + 3.0, at.1, 55.0), body(3, 0, at.0 - 3.0, at.1, if i < 450 { 22.0 } else { 100.0 }), body(4, 1, at.0 + 5.0, at.1, 9.0), body(5, 0, at.0, at.1 - 60.0, 1.0)];
+            for f in b.step(&mut me, &scene(k, if i == 0 { &[] } else { &all }), &Told::default(), now).fates {
+                if matches!(f.2, Fate::Mend(_)) {
+                    healed.push((i, f.0));
+                    assert_eq!(me.emo, format!("attack_power_h_{}", f.0));
+                }
+            }
+        }
+        assert!(healed.len() >= 3, "{healed:?}");
+        assert!(healed.iter().all(|h| h.1 == if h.0 < 450 { 3 } else { 2 }), "{healed:?}");
+    }
+
+    #[test]
+    fn what_others_do_to_it_holds_it_pulls_it_and_heals_it() {
+        let k = AI + 1;
+        let (mut now, mut b) = (Instant::now(), Brain::new(1, k));
+        let mut me = Live { c: "kaede".into(), ..Default::default() };
+        let s = scene(k, &[]);
+        let mut go = |b: &mut Brain, me: &mut Live, n: usize, told: Told| {
+            for _ in 0..n {
+                now += Duration::from_millis(100);
+                b.step(me, &s, &told, now);
+            }
+        };
+        go(&mut b, &mut me, 80, Told::default());
+        let at = (me.x, me.y);
+        b.fate(0.0, Fate::Hold(1.0));
+        go(&mut b, &mut me, 8, Told::default());
+        assert!(gap(at, (me.x, me.y)) < 0.8, "held");
+        go(&mut b, &mut me, 10, Told::default());
+        assert!(gap(at, (me.x, me.y)) > 1.0, "and free again");
+        let her = (me.x, me.y);
+        go(&mut b, &mut me, 12, Told::default());
+        b.fate(0.0, Fate::Haul(her.0, her.1));
+        go(&mut b, &mut me, 10, Told::default());
+        assert!(gap(her, (me.x, me.y)) < 1.4, "pulled to her");
+        let hurt = Told { hurt: 60.0, ..Default::default() };
+        go(&mut b, &mut me, 1, hurt);
+        let low = me.h.unwrap();
+        b.fate(0.0, Fate::Mend(2.0));
+        go(&mut b, &mut me, 10, hurt);
+        assert!(me.h.unwrap() > low + 8.0, "{low} {:?}", me.h);
+        // Sora's cat: slower, and after three seconds it can't move at all
+        let cat = Told { cat: true, ..hurt };
+        go(&mut b, &mut me, 33, cat);
+        let at = (me.x, me.y);
+        go(&mut b, &mut me, 10, cat);
+        assert!(gap(at, (me.x, me.y)) < 0.01);
     }
 }
