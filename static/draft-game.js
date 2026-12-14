@@ -321,9 +321,10 @@
   // second skill do it too, each its own; `grip` is the button held just now
   let powT = 0; const atk = { id: null, el: null, what: '', x: 0, y: 0, far: 0, px: 0, py: 0, dx: 0, dy: 0, no: false, k: 1 }, SLACK = 6;
   // (the owner, 13 Dec 2026: "When press holding any attack button for may be aiming - dragging it upwards cancels it from being casted") while a button aims, a cross shows over it: dragged up to there and let go,
-  // nothing happens; dragged back down it is armed again. ("Further up as other attack button shows additional selection buttons. No cancel on basic attack") The super and the second skill have it, over the
+  // nothing happens; dragged back down it is armed again. ("Further up as other attack button shows additional selection buttons") The super and the second skill have it, over the
   // four shadows to choose from: how far over the button's middle it is (points of the buttons' own measure), from how much under it on it counts, and where it is armed again
-  const DROP = { skill: 138, power: 118, on: 30, off: 44, from: 14 }, dropEl = el('div', 'dg-drop'); dropEl.hidden = true; dropEl.setAttribute('aria-hidden', 'true'); dropEl.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Cancel</span>'; root.append(dropEl);
+  // (the owner, 14 Dec 2026: "Also add drag to cancel for basic attack just like the 2nd and super") the basic attack too, its cross clear of the super's button; a cut held ready (P.poise) is put away with it
+  const DROP = { basic: 130, skill: 138, power: 118, on: 30, off: 44, from: 14 }, dropEl = el('div', 'dg-drop'); dropEl.hidden = true; dropEl.setAttribute('aria-hidden', 'true'); dropEl.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Cancel</span>'; root.append(dropEl);
   function showDrop(on) {
     const show = on && atk.id != null && !!DROP[atk.what] && !atk.spent && !P.down && atk.far >= DROP.from;      /* ("X only appears when the attack button is being dragged": a finger that only rests on it, or opens the four shadows, strays less than `from`) */ if (!show) { if (!dropEl.hidden) { dropEl.hidden = true; dropEl.classList.remove('on'); } return; }
     if (dropEl.hidden) { dropEl.hidden = false; dropEl.style.setProperty('--k', `${atk.k}px`); } dropEl.style.left = `${atk.mx}px`; dropEl.style.top = `${Math.max(34, atk.my - DROP[atk.what] * atk.k)}px`; if (dropEl.classList.contains('on') !== atk.no) { dropEl.classList.toggle('on', atk.no); if (atk.el) atk.el.classList.toggle('no', atk.no); hear('ui_tap', { vol: 0.5 }); }
@@ -588,7 +589,7 @@
     const b = el('button', 'dg-card'); b.type = 'button'; b.dataset.id = c.id; b.setAttribute('aria-label', `Edit ${c.name}`); b.append(portrait(c)); b.addEventListener('click', () => editChar(c)); return b;
   }
   let editing = null, ADJ = null;      // (static/draft-adjust.js: the titans, the shadows, the bases, the rules; what else there is to a character)
-  const adjusting = () => ADJ ? Promise.resolve(ADJ) : import('/static/draft-adjust.js?v=202').then((m) => (ADJ = m));
+  const adjusting = () => ADJ ? Promise.resolve(ADJ) : import('/static/draft-adjust.js?v=203').then((m) => (ADJ = m));
   // the list of characters; `back`: the one just edited, so the list comes back where it was
   function showChars(back) {
     editing = null; $('dgMenu').classList.remove('editing'); $('dgMenuT').textContent = 'Menu';
@@ -851,7 +852,7 @@
   // Release 67: the 3D World is the game (the 2D Map, Side View and Showroom were removed with their pictures)
   // (the owner, 13 Dec 2026: "I have a message ... that says 3d could not start on this device. Fix that") it is nearly always a file that didn't come, as when the site is just being brought up to date: the page is
   // loaded again by itself, up to four times, a little later each time. Only then does it say so, with why, and a button
-  const ROOT3 = '/static/draft-3d.js?v=362';
+  const ROOT3 = '/static/draft-3d.js?v=363';
   // which of the game's files don't come: the 3D's own, and all that each of them asks for
   async function missing(root, how = 'default') {
     const seen = new Set(), bad = [], look = async (u) => { if (seen.has(u)) return; seen.add(u); let t = ''; try { const r = await fetch(u, { cache: how, signal: AbortSignal.timeout(12000) }); if (!r.ok) throw new Error(String(r.status)); t = await r.text(); } catch (e) { bad.push(`${u.split('/').pop().split('?')[0]} (${String(e.message).slice(0, 40)})`); return; } await Promise.all([...t.matchAll(/^import [^\n]*?from '(\/static\/[^']+)'/gm)].map((m) => look(m[1]))); };

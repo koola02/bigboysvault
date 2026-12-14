@@ -5,7 +5,7 @@
 //   a character's pictures are together no more than a phone can show (`BUDGET`, in picture dots);   a character nobody has seen for a while leaves the chip and the page, and is read again, from this device's own store, when picked;
 //   one character's file is opened at a time.
 // `light` (0 to 3, static/draft-safe.js): smaller still, for a phone that has had to close the game before.
-export function createSlim({ THREE, light = 0 }) {
+export function createSlim({ THREE, light = 0, inner = () => null }) {
   const MOST = [2048, 1280, 1024, 640][light], PEOPLE = [1536, 1024, 768, 512][light], BUDGET = [7.5e6, 4e6, 2.2e6, 1.2e6][light], SMALL = 100000, AWAY = 12000;
   const size = (i) => [i.naturalWidth || i.width || 0, i.naturalHeight || i.height || 0], is = (i, n) => typeof window[n] === 'function' && i instanceof window[n];
   const smaller = (i, most) => { const [w, h] = size(i), k = most / Math.max(w, h); if (!(k < 1)) return i; const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k)); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, c.width, c.height); c.way = wayOf(i, most); c.once = true; return c; };
@@ -39,7 +39,9 @@ export function createSlim({ THREE, light = 0 }) {
     const p = (g.way.blob ? unpack(g.way) : image(g.way)).then((i) => { s.data = i; coming.delete(s); }, () => { setTimeout(() => coming.delete(s), 3000); }); coming.set(s, p); return p;
   }
   const letOff = (t) => { const i = t.image; if (i && (i.gone ? i.way : wayOf(i))) { t.dispose(); off.set(t.source, t); seen.delete(t); } };
-  const texturesOf = (group, f = () => {}) => { const had = new Set(), one = (t) => { if (t && t.isTexture && !t.isRenderTargetTexture && !had.has(t)) { had.add(t); f(t); } }; group.traverse((o) => { for (const m of o.material ? [].concat(o.material) : []) { for (const k of Object.keys(m)) one(m[k]); if (m.uniforms) for (const u of Object.values(m.uniforms)) one(u && u.value); } }); return had; };
+  // (14 Dec 2026: `inner`, what a paint's own drawing program is handed, the renderer knows: the paving round the bases and the tall titan's hair are only there. Not counted, the paving left the chip every sixteen seconds and came
+  // straight back, and the game stood still for it each time)
+  const texturesOf = (group, f = () => {}) => { const had = new Set(), one = (t) => { if (t && t.isTexture && !t.isRenderTargetTexture && !had.has(t)) { had.add(t); f(t); } }; group.traverse((o) => { for (const m of o.material ? [].concat(o.material) : []) { for (const k of Object.keys(m)) one(m[k]); for (const l of [m.uniforms, inner(m)]) if (l) for (const u of Object.values(l)) one(u && u.value); } }); return had; };
   // are all of these on the chip, or on their way there with nothing missing? What is missing is sent for
   const sent = new Set(); function ready(list, renderer) {
     let all = true; for (const t of list) { const s = t.source; if (!off.has(s)) continue; all = false; if (sent.has(s)) continue; sent.add(s); back(s).then(() => { sent.delete(s); if (s.data && !s.data.gone) { off.delete(s); renderer.initTexture(t); } }); } return all;
