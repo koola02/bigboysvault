@@ -5,5 +5,4 @@
 @keyframes lv-rise { 0% { opacity: 0; transform: translateY(14px); } 12% { opacity: 1; transform: none; } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-14px); } }
 .lv-up { top: 25%; z-index: 6; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; text-shadow: 0 2px 6px rgba(0, 0, 0, .85), 0 0 26px rgba(160, 120, 255, .95); animation: lv-pop 2.2s cubic-bezier(.2, 1.3, .4, 1) both; } .lv-up span { font-size: 27px; font-weight: 800; letter-spacing: .06em; color: #ffe7ab; } .lv-up b { font-size: 62px; line-height: 1; font-weight: 800; } .lv-up small { font-size: 16px; font-weight: 700; color: #cfe9ff; }
 @keyframes lv-pop { 0% { opacity: 0; scale: .5; } 14% { opacity: 1; scale: 1.08; } 22% { scale: 1; } 80% { opacity: 1; } 100% { opacity: 0; translate: 0 -18px; } }
-.dg-name i.lv { margin-right: .45em; padding: 0 .4em; border-radius: 5px; background: #3a2c6c; color: #ffe7ab; font-style: normal; font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { .lv-gain p, .lv-up { animation-duration: .01s; } }

@@ -136,7 +136,16 @@ html.dg-short .dg-menu.adjusting .dg-menu-top h1 { display: none; } html.dg-shor
 html.dg-short .dg-emos { max-height: 84%; }
 /* (release 108) the other players' names over their heads, and how many are here */
 .dg-names { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-.dg-name { position: absolute; left: 0; top: 0; max-width: 180px; padding: 3px 10px; border-radius: 999px; background: rgba(13,18,32,.62); color: #fff; font: 700 .875rem/1.25 system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transform-origin: 50% 100%; will-change: transform; }
+/* (the owner, 14 Dec 2026, with a picture) the name without a box, the level in a black circle, the health in its black frame with its marks, the mana under it */
+.dg-plate { --hp: linear-gradient(#b9c4d4, #8d99ad 55%, #5d6880); position: absolute; left: 0; top: 0; width: 108px; height: 41px; transform-origin: 50% 100%; will-change: transform; }
+.dg-plate.foe { --hp: linear-gradient(#f0685a, #dc382c 45%, #a82118); } .dg-plate.mate { --hp: linear-gradient(#7fe57c, #35bf45 45%, #1c8430); }
+.dg-name { position: absolute; left: 64px; bottom: 21px; transform: translateX(-50%); color: #fff; font: 600 12.5px/1.2 "Roboto", "Segoe UI", system-ui, sans-serif; white-space: nowrap; text-shadow: 0 0 2px #000, 0 1px 2px #000, 1px 0 1px rgba(0,0,0,.8), -1px 0 1px rgba(0,0,0,.8); }
+.dg-frame { position: absolute; left: 20px; right: 0; bottom: 4px; height: 16px; background: #05060a; }
+.dg-frame i { position: absolute; left: 3px; right: 2.5px; transform-origin: 0 50%; }
+.dg-frame .hp { top: 1.5px; height: 8px; background: var(--hp); transition: transform .18s ease-out; }
+.dg-frame .mp { bottom: 1.5px; height: 4px; background: linear-gradient(#5b7cf0, #2743cf 55%, #101c86); }
+.dg-frame::after { content: ""; position: absolute; left: 3px; right: 2.5px; top: 1.5px; height: 5px; background: linear-gradient(#05060a 0 0) 22.5% 0 / 2px 100% no-repeat, linear-gradient(#05060a 0 0) 45.5% 0 / 2px 100% no-repeat, linear-gradient(#05060a 0 0) 68.5% 0 / 2px 100% no-repeat, linear-gradient(#05060a 0 0) 92% 0 / 2px 100% no-repeat; }
+.dg-plate .lv { position: absolute; left: 0; bottom: 0; width: 24px; height: 24px; border-radius: 50%; background: #05060a; color: #fff; font: 700 12.5px/24px "Roboto", "Segoe UI", system-ui, sans-serif; text-align: center; font-variant-numeric: tabular-nums; }
 .dg-online { position: absolute; left: calc(12px + var(--sal)); top: calc(78px + var(--sat)); padding: 6px 14px; border-radius: 999px; background: rgba(13,18,32,.72); color: #fff; font: 700 .9375rem/1.2 system-ui, sans-serif; pointer-events: none; }
 .dg-online::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; background: #4ade80; }
 /* (release 121) health: small, this player's own under the top row, anybody else's over their head when hit; and the aiming mark */
@@ -222,8 +231,6 @@ html.dg-short .dg-emos { max-height: 84%; }
 .dg-heal .c { fill: none; stroke: #24935a; stroke-width: 2.6; stroke-linecap: round; }
 .dg-heal.off { filter: grayscale(.75) brightness(.8); }
 .dg-heal .dg-wait { background: conic-gradient(rgba(95,217,139,.55) calc(var(--p, 0) * 360deg), transparent 0), rgba(13,18,32,.55); }
-.dg-name.foe { background: rgba(150,28,34,.72); }
-.dg-name.mate { background: rgba(22,112,66,.75); }
 /* (release 119) the Mourning Reaper's power is her crows */
 .felis .dg-lotus { background-image: url(/static/draft-cats/icon.webp?v=2); width: 100%; height: 100%; }
 .volt .dg-lotus { background-image: url(/static/draft-volt/super.webp?v=1); width: 100%; height: 100%; }

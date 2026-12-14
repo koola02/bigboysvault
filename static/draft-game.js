@@ -645,7 +645,7 @@
     endOmni(); endVolt(); P.ox = P.oy = 0; place = where; opt.lobby = inLobby(); const sp = inMatch() && ui ? ui.spot() : null, ring = sp && !sp.sides ? -Math.PI / 2 + (sp.i / Math.max(1, sp.of)) * Math.PI * 2 : 0;      // (release 172) a match: the two sides face one another; without sides, all in a ring
     const home = where === 'lobby' || (sp && !sp.sides) ? null : view3d.spot(sp ? sp.t : 0, sp ? sp.i : Math.floor(Math.random() * 5));      // (13 Dec 2026) each side sets out from its own base; the casual game's teams: onWar
     const a = where === 'lobby' ? LOBBY_AT : home || [28.5 + Math.cos(ring) * 9, 30 + Math.sin(ring) * 9], f = home ? home[2] : !sp ? -Math.PI / 2 : Math.atan2(30 - a[1], 28.5 - a[0]); Object.assign(P, { x: a[0], y: a[1], z: 0, vz: 0, face: f, move: 'stand', hp: FULL, down: false, busy: 0, stun: 0, slow: 0, caught: 0, heavy: 0, poise: false, warp: null, pounce: null, leap: null, push: null, step: null, lunge: null, iai: null, slam: null, hop: null, claw: null, cast: null, haul: null, drag: 0, jumped: false, dead: false, seized: false, laid: false, lift: 0, grow: 1, charge: null, beam: null, orbs: 0, commit: 0 });
-    for (const m of [tags, bars]) { for (const x of m.values()) x.remove(); m.clear(); }
+    for (const x of tags.values()) x.remove(); tags.clear();
     askFor = 0; jumpQueued = false; keys.clear(); land(); view3d.cam.yaw = -Math.PI / 2 - f; view3d.cam.dist = where === 'lobby' ? LOBBY_FAR : 2.4; view3d.calm(); arms(); if (!inLobby() && !inMatch() && !enemy) startEnemy(); camp = 0; if (net) net.moved(); if (where === 'field' && net && war) { const t0 = performance.now(); while (war.side() == null && performance.now() - t0 < 1500) await new Promise((ok) => setTimeout(ok, 40)); }      /* (which team: known before the screen opens) */ if (ui) ui.place(where);
     /* (the owner, 14 Dec 2026: "make sure that the arena is full ready") everybody in it, their pictures, and the game running smoothly: only then does the screen open */ far(0.6); await view3d.settled((f, text) => far(0.6 + 0.4 * f, text), { many: where !== 'lobby' && inMatch() && ui ? ui.many() : 1, most: inMatch() ? 40000 : 12000 }).catch((err) => console.error(err)); keys.clear(); jumpQueued = false; askFor = 0; worldLoading = false; if (boot && !own) boot.close(); if (more) more.where();
   }
@@ -683,7 +683,7 @@
   // (release 121) health: this player's own along the top; anybody else's over their head for a few seconds after a hit. The
   // target's and the enemy's come back by themselves; this player's own only with Heal (release 123), or all of it after the last
   // of it is gone (until the next patch, when that is the end of them)
-  const FULL = 100, foe = { hp: FULL, hurtT: 99, show: 0 }, bars = new Map(), myBar = $('dgHealth'), aimEl = $('dgAim');
+  const FULL = 100, foe = { hp: FULL, hurtT: 99, show: 0 }, myBar = $('dgHealth'), aimEl = $('dgAim');
   P.hp = FULL; P.hurtT = 99; P.down = false;
   // (release 159, the owner) while Kurohime's scythe is out her defense is 30% higher: what reaches her is divided by 1.3
   const guard = (u) => (u === P && P.c.id === 'reaper' && view3d && view3d.reaping() > 0 ? 1 / (1 + T('c.reaper.guard', 30) / 100) : u === P && P.omni ? 1 / OMNI.guard : 1);      // (release 178, the owner) and the samurai's half as much again, as long as his second skill goes on
@@ -739,48 +739,41 @@
     foe.wait = Math.max(0, foe.wait - dt); if (foe.wait > 0) return;
     const dx = foe.home[0] - t.x, dy = foe.home[1] - t.y, l = Math.hypot(dx, dy); if (l > 0.01) { const m = Math.min(l, 1.2 * dt); t.x += (dx / l) * m; t.y += (dy / l) * m; }
   }
-  const TITAN = { far: 48, big: 0.7 }, GIANT = { far: 130, big: 0.8 };      // (the owner, 13 Dec 2026: their names and health always over their heads, and smaller)
-  function bar(k, u, at, e, dt, own) {
-    u.show = Math.max(0, u.show - dt); let b = bars.get(k);
-    if (!u.show || !at || Math.hypot(e.x - P.x, e.y - P.y) > (own ? own.far : 34)) { if (b) b.style.opacity = '0'; return; }
-    if (!b) { b = el('span', 'dg-hp'); b.append(el('i')); $('dgNames').append(b); bars.set(k, b); }
-    fill(b, u.hp); b.style.opacity = u.show < 0.4 ? (u.show / 0.4).toFixed(2) : '1';
-    const far = Math.hypot(e.x - P.x, e.y - P.y); b.style.transform = `translate(${(at[0] * VW).toFixed(1)}px, ${(at[1] * VH).toFixed(1)}px) translate(-50%, 0) scale(${own ? own.big : Math.max(0.7, Math.min(1, 1.15 - far * 0.03)).toFixed(2)})`;
+  const TITAN = { far: 48, big: 0.75 }, GIANT = { far: 130, big: 0.85 };      // (the owner, 13 Dec 2026: their names and health always over their heads, and smaller)
+  // (the owner, 14 Dec 2026, with a picture) over everybody's head: the name, small and white, with no box; the level in a black circle; the health, red for an enemy and green for a team mate; a thin blue line of mana
+  // under it (u.mana, always full until there is one). near: shown always; far: for a moment after a blow. u: whose health it is, hundredths. Gives back whether it stands there
+  function plate(k, name, u, e, at, side, lv, dt, own) {
+    u.show = Math.max(0, (u.show || 0) - dt); const far = Math.hypot(e.x - P.x, e.y - P.y), near = far <= (own ? own.far : 17); let t = tags.get(k);
+    if (!at || !(near || (u.show && far <= 34))) { if (t) { t.remove(); tags.delete(k); } return false; }
+    if (!t) { t = el('span', 'dg-plate'); t.lv = el('i', 'lv'); t.nm = el('b', 'dg-name'); t.hp = el('i', 'hp'); t.mp = el('i', 'mp'); const f = el('span', 'dg-frame'); f.append(t.hp, t.mp); t.append(t.nm, f, t.lv); $('dgNames').append(t); tags.set(k, t); }
+    if (t.was !== `${lv}|${side}|${name}`) { t.was = `${lv}|${side}|${name}`; t.className = `dg-plate ${side}`; t.nm.textContent = name; t.lv.textContent = lv; t.lv.setAttribute('aria-label', `Level ${lv}`); }
+    const hp = Math.max(0, Math.min(FULL, Math.ceil(u.hp))), mp = u.mana ?? FULL; if (t.h !== hp) { t.h = hp; t.hp.style.transform = `scaleX(${hp / FULL})`; } if (t.m !== mp) { t.m = mp; t.mp.style.transform = `scaleX(${mp / FULL})`; }
+    const o = near || u.show > 0.4 ? '1' : (u.show / 0.4).toFixed(2); if (t.o !== o) t.style.opacity = t.o = o;
+    t.style.transform = `translate(${(at[0] * VW).toFixed(1)}px, ${(at[1] * VH + (own ? 5 : 0)).toFixed(1)}px) translate(-50%, -100%) scale(${own ? own.big : Math.max(0.75, Math.min(1, 1.15 - far * 0.03)).toFixed(2)})`; return true;
   }
   // (release 175) nobody there any more: no name or bar left floating
-  function gone(k) { for (const l of [tags, bars]) { const x = l.get(k); if (x) { x.remove(); l.delete(k); } } }
+  function gone(k) { const x = tags.get(k); if (x) { x.remove(); tags.delete(k); } }
   function stepHealth(dt) {
     if (!view3d.target()) gone('target'); if (!view3d.mate()) gone('mate'); if (!view3d.enemy()) gone('enemy');
     mendMine(dt); stepHeal(dt); mend(foe, dt); if (enemy && !enemy.e.dead) mend(enemy.st, dt); fill(myBar, P.hp); myBar.setAttribute('aria-valuenow', String(Math.ceil(P.hp)));
-    const t = view3d.target(); if (t) stepFoe(t, dt); if (t) bar('target', foe, view3d.over(t), t, dt);
-    const m = view3d.mate(); if (m) { stepPal(dt); const at = view3d.over(m); bar('mate', pal, at, m, dt); tagOf('mate', m.c.name, m, at, 'mate'); }
-    const q = view3d.enemy(); if (q && q.done) { const at = view3d.over(q.e); bar('enemy', enemy.st, at, q.e, dt); tagOf('enemy', q.e.c.name, q.e, at, 'foe'); }
+    const t = view3d.target(); if (t) stepFoe(t, dt); if (t) plate('target', t.c.name, foe, t, view3d.over(t), 'foe', 1, dt);
+    const m = view3d.mate(); if (m) { stepPal(dt); plate('mate', m.c.name, pal, m, view3d.over(m), 'mate', 1, dt); }
+    const q = view3d.enemy(); if (q && q.done) { plate('enemy', q.e.c.name, enemy.st, q.e, view3d.over(q.e), 'foe', 1, dt); }
     // the mark everything flies at, while something that flies is in hand
     opt.hands = padId != null || atk.id != null; const holds = atk.id != null && ready1(atk.what) ? atk.what : ''; opt.leap = P.c.id === 'felis' && (holds === 'skill' || (mode === 'skill' && askFor > 0));
     opt.part = holds === 'power' || (mode === 'power' && askFor > 0) || (P.c.id === 'ray' && hot()) ? 'power' : holds === 'skill' || (mode === 'skill' && askFor > 0) || P.orbs || (view3d && view3d.lasing()) ? 'second' : 'basic';      // whose distance the mark goes by
     opt.aiming = armed && !P.down && !atk.no && !worldLoading && $('dgMenu').hidden && (holds === 'power' || !!FLIES[P.c.id]);
     aimEl.hidden = !opt.aiming; if (opt.aiming) { aimEl.style.top = `${(VH * 0.35).toFixed(1)}px`; aimEl.classList.toggle('on', view3d.onMark()); aimEl.classList.toggle('pal', view3d.onPal()); aimEl.classList.toggle('out', view3d.outOfReach()); }
   }
-  // a name over somebody's head, unless they are too far off or out of sight
-  function tagOf(k, name, e, at, more, own, lv = 0) {
-    const far = Math.hypot(e.x - P.x, e.y - P.y); let t = tags.get(k); if (!at || far > (own ? own.far : 17)) { if (t) { t.remove(); tags.delete(k); } return false; }
-    if (!t) { t = el('span', more ? `dg-name ${more}` : 'dg-name'); $('dgNames').append(t); tags.set(k, t); }
-    if (t.was !== `${lv}|${name}`) { t.was = `${lv}|${name}`; t.textContent = name; if (lv) { const b = el('i', 'lv', String(lv)); b.setAttribute('aria-label', `Level ${lv}`); t.prepend(b); } }
-    t.style.transform = `translate(${(at[0] * VW).toFixed(1)}px, ${(at[1] * VH).toFixed(1)}px) translate(-50%, -100%) scale(${own ? own.big : Math.max(0.7, Math.min(1, 1.15 - far * 0.03)).toFixed(2)})`; return true;
-  }
   function stepOthers(dt) {
     if (!net || !view3d) return;
     net.update(dt); const list = net.others(); view3d.showOthers(list);
-    for (const o of list) bar(o.k, o, o.shown && view3d.over(o.e), o.e, dt);
-    for (const [k, b] of bars) if (k !== 'target' && k !== 'enemy' && k !== 'mate' && !/^[st]\d/.test(k) && !list.some((o) => o.k === k)) { b.remove(); bars.delete(k); }
-    const seen = new Set(), dark = inLobby() ? [] : view3d.shadeList();      // (12 Dec 2026) the Emissary's shadows: their names, and how much each has left
-    for (const s of dark) { const at = view3d.over(s.e); s.u.show = 9; bar(s.k, s.u, at, s.e, dt); if (tagOf(s.k, s.name, s.e, at, s.side)) seen.add(s.k); }
-    const wild = inLobby() ? [] : view3d.titanList(); for (const s of wild) { const at = view3d.titanAt(s); s.u.show = 9; const T = s.big > 1 ? GIANT : TITAN; bar(s.k, s.u, at, s.e, dt, T); if (tagOf(s.k, s.name, s.e, at && [at[0], at[1] - 3 / VH], 'foe', T, view3d.titans().level())) seen.add(s.k); } for (const k of [...bars.keys()]) if (/^t\d/.test(k) && !wild.some((s) => s.k === k)) { bars.get(k).remove(); bars.delete(k); }      // (13 Dec 2026) the jungle's titans
-    for (const k of [...bars.keys()]) if (/^s\d/.test(k) && !dark.some((s) => s.k === k)) { bars.get(k).remove(); bars.delete(k); }
-    for (const o of list) {
-      if (o.shown && tagOf(o.k, o.name, o.e, view3d.over(o.e), sideOf(o.k), null, levels ? levels.level(o.k) : 0)) seen.add(o.k);
-    }
-    for (const [k, t] of tags) if (k !== 'enemy' && k !== 'mate' && !seen.has(k)) { t.remove(); tags.delete(k); }
+    const seen = new Set(), dark = inLobby() ? [] : view3d.shadeList(), wild = inLobby() ? [] : view3d.titanList(), lvOf = (k) => (levels && levels.level(k)) || 1;
+    for (const o of list) if (plate(o.k, o.name, o, o.e, o.shown && view3d.over(o.e), sideOf(o.k), lvOf(o.k), dt)) seen.add(o.k);
+    // (12 Dec 2026) the Emissary's shadows: their names, how much each has left, and their owner's level
+    for (const s of dark) { const by = /^s(\d+)_/.exec(s.k), k = by && +by[1]; if (plate(s.k, s.name, s.u, s.e, view3d.over(s.e), s.side, lvOf(k || (levels && levels.info().me)), dt)) seen.add(s.k); }
+    for (const s of wild) if (plate(s.k, s.name, s.u, s.e, view3d.titanAt(s), 'foe', view3d.titans().level() || 1, dt, s.big > 1 ? GIANT : TITAN)) seen.add(s.k);      // (13 Dec 2026) the jungle's titans
+    for (const [k, t] of tags) if (k !== 'target' && k !== 'enemy' && k !== 'mate' && !seen.has(k)) { t.remove(); tags.delete(k); }
   }
   function onFail(c) { $('dgFailT').textContent = `${c.name} Didn't Load`; $('dgFail').hidden = false; }
   $('dgRetry').addEventListener('click', () => { if (!view3d) { try { sessionStorage.removeItem('dgTries'); } catch (_) { /* no matter */ } location.reload(); return; } $('dgFail').hidden = true; const im = me.img; if (im && im.complete && !im.naturalWidth) pics.delete(me.asset.url); if (view3d) view3d.retry(); });
