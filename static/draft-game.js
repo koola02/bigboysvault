@@ -584,7 +584,7 @@
     return cvs;
   }
   // (the owner, 14 Dec 2026: "maybe instead of per character make it per stat ... So it would be easier to compare") everything the admins can set, a list for each stat with everybody in it: static/draft-adjust.js
-  let ADJ = null; const adjusting = () => (ADJ ? Promise.resolve(ADJ) : import('/static/draft-adjust.js?v=204').then((m) => (ADJ = m)));
+  let ADJ = null; const adjusting = () => (ADJ ? Promise.resolve(ADJ) : import('/static/draft-adjust.js?v=205').then((m) => (ADJ = m)));
   function showAdjust() {
     const ch = $('dgChars'); if (ADJ && ADJ.unsaved(ch)) return;      // (typed and not saved yet: it is still there when the menu is opened again)
     ch.textContent = ''; adjusting().then((m) => { if (!STATS || !adjusts() || ch.firstChild) return; m.compare(el, ch, { CHARS, STATS, portrait, cmOf, CM, MIN_CM, MAX_CM, kept: (c, j) => {
@@ -676,8 +676,8 @@
   const tags = new Map();
   function emote(id) { if (P.busy > 0) return; if (view3d) view3d.greet(id); if (net) net.emote(id); }
   function startTogether() {
-    import('/static/draft-net.js?v=223').then((m) => {
-      net = m.startNet({ shades: () => (view3d && !inLobby() ? view3d.shadeWire() : []), onShadeHurt: (i, d) => { if (view3d) view3d.shadeHurt(i, d); }, room: () => place, onChat: (l) => { if (ui) ui.chat(l); }, onNews: (n) => { if (n.name && n.name !== myName) { myName = n.name; showWho(); } if (ui) ui.news(n); }, want: () => !!ui && ui.wants(), onTune: (v) => { if (STATS) STATS.heard(v); }, onWar: (w, k) => { if (w && w.lv && view3d && view3d.titans()) { view3d.titans().war(w.lv.t, w.lv.seed); } if (view3d && view3d.titans()) view3d.titans().share((w && w.ti) || null, k); if (levels) levels.take(w && w.lv, k); onWar(w, k); if (surrender) surrender.take(w && w.sur, k, !!w && w.won != null); }, quick: () => !!war && war.quick(), ground: (x, y) => WORLD.heightAt(x, y), wild: () => (view3d && view3d.titans() ? view3d.titans().send() : {}), P, CHARS, stepCycle, onHurt: (d) => hurt(P, d, P.c.id), onPush: (x, y) => { if (inLobby()) return; const l = Math.hypot(x, y); if (l > 0) P.push = [(x / l) * Math.min(3, l), (y / l) * Math.min(3, l)]; }, onSlow: () => { if (inLobby()) return; const s = STATS ? STATS.slowing('reaper') : 3; P.slow = s; if (view3d) view3d.slowed(s); }, taken: takes, setPlace: (x, y) => { P.x = x; P.y = y; collide(P); land(); }, onCount: (n) => { $('dgOnline').hidden = !n; $('dgOnline').textContent = `${n + 1} Online`; } });
+    import('/static/draft-net.js?v=224').then((m) => {
+      net = m.startNet({ shades: () => (view3d && !inLobby() ? view3d.shadeWire() : []), onShadeHurt: (i, d) => { if (view3d) view3d.shadeHurt(i, d); }, room: () => place, onChat: (l) => { if (ui) ui.chat(l); }, onNews: (n) => { if (n.name && n.name !== myName) { myName = n.name; showWho(); } if (ui) ui.news(n); }, want: () => !!ui && ui.wants(), onTune: (v) => { if (STATS) STATS.heard(v); }, onWar: (w, k) => { if (w && w.lv && view3d && view3d.titans()) { view3d.titans().war(w.lv.t, w.lv.seed); } if (view3d && view3d.titans()) { view3d.titans().share((w && w.ti) || null, k); view3d.creeps().take(w); } if (levels) levels.take(w && w.lv, k); onWar(w, k); if (surrender) surrender.take(w && w.sur, k, !!w && w.won != null); }, quick: () => (!!war && war.quick()) || (!!view3d && !inLobby() && view3d.creeps().all().length > 0), ground: (x, y) => WORLD.heightAt(x, y), wild: () => (view3d && view3d.titans() ? view3d.titans().send() : {}), P, CHARS, stepCycle, onHurt: (d) => hurt(P, d, P.c.id), onPush: (x, y) => { if (inLobby()) return; const l = Math.hypot(x, y); if (l > 0) P.push = [(x / l) * Math.min(3, l), (y / l) * Math.min(3, l)]; }, onSlow: () => { if (inLobby()) return; const s = STATS ? STATS.slowing('reaper') : 3; P.slow = s; if (view3d) view3d.slowed(s); }, taken: takes, setPlace: (x, y) => { P.x = x; P.y = y; collide(P); land(); }, onCount: (n) => { $('dgOnline').hidden = !n; $('dgOnline').textContent = `${n + 1} Online`; } });
     }).catch((err) => console.error(err));
   }
   // (release 121) health: this player's own along the top; anybody else's over their head for a few seconds after a hit. The
@@ -723,7 +723,8 @@
   // (the owner, 13 Dec 2026: "Remove emisari as npc") nobody stands there to practise on any more; for a check that needs somebody: ?npc
   const NPC = /[?&]npc\b/.test(location.search);
   function startEnemy() { const c = NPC && CHARS.find((x) => x.id === 'emissary'); if (c) import('/static/draft-enemy.js?v=213').then((m) => { enemy = m.createEnemy({ c, P, W: WORLD, speedOf, stepCycle, AWAY: AWAY(), back: () => ({ x: 28.5, y: 112, f: Math.PI / 2 }) }); }).catch((err) => console.error(err)); }
-  function onHit(k, d, slow, away) { if (STATS && lvPlus()) d *= STATS.harder(P.c.id, lvPlus()); if (/^b\d$/.test(k)) { const e = view3d && view3d.post(+k[1]); if (war && e) war.hit(+k[1], d, e.x, e.z + 0.95, e.y); return; } const was = k === 'enemy' ? enemy.st.hp : 0; if (k === 'enemy') { hurt(enemy.st, d, enemy.e.c.id); if (was > 0 && enemy.st.hp <= 0 && war) war.beat(); enemy.st.show = 4; if (slow) enemy.st.slow = slow; if (away) enemy.st.push = [...away]; } else if (k === 'target') { hurt(foe, d); foe.show = 4; if (away) foe.push = [...away]; } else if (/^t\d$/.test(k)) { if (view3d) { view3d.titanHurt(k, d, slow, away); if (net) net.poke(); }      /* (whose blow was the last, the server says: src/draft_titan.rs) */ } else if (/^s\d+_\d$/.test(k)) { const [a, b] = k.slice(1).split('_').map(Number); if (view3d && view3d.hersHurt(a, b, d)) return; if (net && a && sideOf(a) !== 'mate') net.hitShade(a, b, d); } else if (net && sideOf(k) !== 'mate') net.hit(k, d, slow, away); }
+  function onHit(k, d, slow, away) { if (STATS && lvPlus()) d *= STATS.harder(P.c.id, lvPlus()); if (/^b\d$/.test(k)) { const e = view3d && view3d.post(+k[1]); if (war && e) war.hit(+k[1], d, e.x, e.z + 0.95, e.y); return; } if (isCreep(k)) { if (net) net.wild(k, d, slow, away); if (view3d) view3d.creeps().struck(k); return; }      /* (static/draft-creeps.js: what is left of it, and whose blow was the last, the server says) */
+    const was = k === 'enemy' ? enemy.st.hp : 0; if (k === 'enemy') { hurt(enemy.st, d, enemy.e.c.id); if (was > 0 && enemy.st.hp <= 0 && war) war.beat(); enemy.st.show = 4; if (slow) enemy.st.slow = slow; if (away) enemy.st.push = [...away]; } else if (k === 'target') { hurt(foe, d); foe.show = 4; if (away) foe.push = [...away]; } else if (/^t\d$/.test(k)) { if (view3d) { view3d.titanHurt(k, d, slow, away); if (net) net.poke(); }      /* (whose blow was the last, the server says: src/draft_titan.rs) */ } else if (/^s\d+_\d$/.test(k)) { const [a, b] = k.slice(1).split('_').map(Number); if (view3d && view3d.hersHurt(a, b, d)) return; if (net && a && sideOf(a) !== 'mate') net.hitShade(a, b, d); } else if (net && sideOf(k) !== 'mate') net.hit(k, d, slow, away); }
   // (release 169, the owner) Sora's black cat: whoever it holds loses ten health a second, and five a second come back to her; `left`: how much of their speed they have left
   const pal = { hp: 30, show: 9, calm: 0 }, DRAIN = { get back() { return T('c.felis.back', 5); }, each: 0.5 }; let drain = 0;
   function onCat(k, left, dt) {
@@ -739,14 +740,17 @@
     foe.wait = Math.max(0, foe.wait - dt); if (foe.wait > 0) return;
     const dx = foe.home[0] - t.x, dy = foe.home[1] - t.y, l = Math.hypot(dx, dy); if (l > 0.01) { const m = Math.min(l, 1.2 * dt); t.x += (dx / l) * m; t.y += (dy / l) * m; }
   }
-  const TITAN = { far: 48, big: 0.75 }, GIANT = { far: 130, big: 0.85 };      // (the owner, 13 Dec 2026: their names and health always over their heads, and smaller)
+  const isCreep = (k) => k > 2900000000 && k < 3000000000;      // (src/draft_creep.rs)
+  // (the owner, 14 Dec 2026) whoever isn't a player has a thin bar of health and nothing else, no name, level or mana: shadows blue, creeps and titans red
+  const CREEP = { far: 17, big: 0.8, bare: true }, SHADOW = { far: 17, big: 1, bare: true };
+  const TITAN = { far: 48, big: 1.15, bare: true }, GIANT = { far: 130, big: 1.6, bare: true };      // (the owner, 13 Dec 2026: always over their heads)
   // (the owner, 14 Dec 2026, with a picture) over everybody's head: the name, small and white, with no box; the level in a black circle; the health, red for an enemy and green for a team mate; a thin blue line of mana
   // under it (u.mana, always full until there is one). near: shown always; far: for a moment after a blow. u: whose health it is, hundredths. Gives back whether it stands there
   function plate(k, name, u, e, at, side, lv, dt, own) {
     u.show = Math.max(0, (u.show || 0) - dt); const far = Math.hypot(e.x - P.x, e.y - P.y), near = far <= (own ? own.far : 17); let t = tags.get(k);
     if (!at || !(near || (u.show && far <= 34))) { if (t) { t.remove(); tags.delete(k); } return false; }
     if (!t) { t = el('span', 'dg-plate'); t.lv = el('i', 'lv'); t.nm = el('b', 'dg-name'); t.hp = el('i', 'hp'); t.mp = el('i', 'mp'); const f = el('span', 'dg-frame'); f.append(t.hp, t.mp); t.append(t.nm, f, t.lv); $('dgNames').append(t); tags.set(k, t); }
-    if (t.was !== `${lv}|${side}|${name}`) { t.was = `${lv}|${side}|${name}`; t.className = `dg-plate ${side}`; t.nm.textContent = name; t.lv.textContent = lv; t.lv.setAttribute('aria-label', `Level ${lv}`); }
+    if (t.was !== `${lv}|${side}|${name}`) { t.was = `${lv}|${side}|${name}`; t.className = `dg-plate ${side}${own && own.bare ? ' bare' : ''}`; t.nm.textContent = name; t.lv.textContent = lv; t.lv.setAttribute('aria-label', `Level ${lv}`); }
     const hp = Math.max(0, Math.min(FULL, Math.ceil(u.hp))), mp = u.mana ?? FULL; if (t.h !== hp) { t.h = hp; t.hp.style.transform = `scaleX(${hp / FULL})`; } if (t.m !== mp) { t.m = mp; t.mp.style.transform = `scaleX(${mp / FULL})`; }
     const o = near || u.show > 0.4 ? '1' : (u.show / 0.4).toFixed(2); if (t.o !== o) t.style.opacity = t.o = o;
     t.style.transform = `translate(${(at[0] * VW).toFixed(1)}px, ${(at[1] * VH + (own ? 5 : 0)).toFixed(1)}px) translate(-50%, -100%) scale(${own ? own.big : Math.max(0.75, Math.min(1, 1.15 - far * 0.03)).toFixed(2)})`; return true;
@@ -771,8 +775,9 @@
     const seen = new Set(), dark = inLobby() ? [] : view3d.shadeList(), wild = inLobby() ? [] : view3d.titanList(), lvOf = (k) => (levels && levels.level(k)) || 1;
     for (const o of list) if (plate(o.k, o.name, o, o.e, o.shown && view3d.over(o.e), sideOf(o.k), lvOf(o.k), dt)) seen.add(o.k);
     // (12 Dec 2026) the Emissary's shadows: their names, how much each has left, and their owner's level
-    for (const s of dark) { const by = /^s(\d+)_/.exec(s.k), k = by && +by[1]; if (plate(s.k, s.name, s.u, s.e, view3d.over(s.e), s.side, lvOf(k || (levels && levels.info().me)), dt)) seen.add(s.k); }
-    for (const s of wild) if (plate(s.k, s.name, s.u, s.e, view3d.titanAt(s), 'foe', view3d.titans().level() || 1, dt, s.big > 1 ? GIANT : TITAN)) seen.add(s.k);      // (13 Dec 2026) the jungle's titans
+    for (const s of dark) if (plate(s.k, s.name, s.u, s.e, view3d.over(s.e), 'shade', 1, dt, SHADOW)) seen.add(s.k);
+    for (const s of wild) if (plate(s.k, s.name, s.u, s.e, view3d.titanAt(s), 'foe', 1, dt, s.big > 1 ? GIANT : TITAN)) seen.add(s.k);      // (13 Dec 2026) the jungle's titans
+    if (!inLobby()) for (const s of view3d.creeps().list()) if (plate(s.k, s.name, s.u, s.e, view3d.over(s.e), 'foe', 1, dt, CREEP)) seen.add(s.k);
     for (const [k, t] of tags) if (k !== 'target' && k !== 'enemy' && k !== 'mate' && !seen.has(k)) { t.remove(); tags.delete(k); }
   }
   function onFail(c) { $('dgFailT').textContent = `${c.name} Didn't Load`; $('dgFail').hidden = false; }
@@ -780,7 +785,7 @@
   // Release 67: the 3D World is the game (the 2D Map, Side View and Showroom were removed with their pictures)
   // (the owner, 13 Dec 2026: "I have a message ... that says 3d could not start on this device. Fix that") it is nearly always a file that didn't come, as when the site is just being brought up to date: the page is
   // loaded again by itself, up to four times, a little later each time. Only then does it say so, with why, and a button
-  const ROOT3 = '/static/draft-3d.js?v=366';
+  const ROOT3 = '/static/draft-3d.js?v=367';
   // which of the game's files don't come: the 3D's own, and all that each of them asks for
   async function missing(root, how = 'default') {
     const seen = new Set(), bad = [], look = async (u) => { if (seen.has(u)) return; seen.add(u); let t = ''; try { const r = await fetch(u, { cache: how, signal: AbortSignal.timeout(12000) }); if (!r.ok) throw new Error(String(r.status)); t = await r.text(); } catch (e) { bad.push(`${u.split('/').pop().split('?')[0]} (${String(e.message).slice(0, 40)})`); return; } await Promise.all([...t.matchAll(/^import [^\n]*?from '(\/static\/[^']+)'/gm)].map((m) => look(m[1]))); };
@@ -803,7 +808,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? (inLobby() ? 'Drag The Camera Button To Look Around · Pinch To Zoom' : 'Drag To Turn The Camera · Pinch To Zoom') : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const [mod, f] = await Promise.all([import(ROOT3), import('/static/draft-fetch.js?v=220').catch((err) => { console.error(err); return null; })]); fetcher = f;
+      const [mod, f] = await Promise.all([import(ROOT3), import('/static/draft-fetch.js?v=221').catch((err) => { console.error(err); return null; })]); fetcher = f;
       view3d = mod.start({ npc: NPC, bases: [], war: () => war, mySide: ownSide, host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onSteal: (n) => { if (!P.down) P.hp = Math.min(FULL, P.hp + n); }, onMine, onSeize: (on) => { if (on) { stopHeal(); P.push = P.leap = null; askFor = 0; jumpQueued = false; } else land(); }, onDrain: (h) => { P.hp = Math.max(0, Math.min(P.hp, h)); P.hurtT = 0; }, onShove: (x, y) => { if (!P.down) P.push = [x, y]; }, onCat, onMend, onDrag, onHaul: (way, go, t) => { P.haul = { way, go, t }; P.push = P.leap = null; }, onHauled: (k) => { if (k === 'target') foe.wait = 3; }, stepCycle, side: (k) => sideOf(k), sides: () => (window.__dg.sided ? true : place === 'field' ? !!war && war.side() != null : !!(ui && ui.sides && ui.sides())), onWarp, onCaught: (left) => { P.caught = 0.2; P.left = left; }, onStun: (k, secs = 1) => { if (k === 'me') { P.stun = secs; stopHeal(); } else if (k === 'enemy' && enemy) enemy.st.stun = secs; }, me: () => (net ? net.me() : 0), enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS }, place, version: (/[?&]v=(\w+)/.exec((CHARS.find((c) => c.id === 'emissary') || {}).model || '') || [])[1] || 1 });
       view3d.resize(VW, VH);
     } catch (err) { console.error(err); cantStart(hint, err); return; }
@@ -851,7 +856,7 @@
   let camp = 0; const sideOf = (k) => { if (window.__dg.sided) return window.__dg.sided(k);      /* (a check's own) */ if (place !== 'field') return (ui && ui.side(k)) || (inMatch() && typeof k === 'number' ? 'mate' : ''); const w = war && war.info().w, q = w && w.kd.find((x) => x[0] === k); return !q ? (typeof k === 'number' ? 'mate' : '') : q[3] === w.side ? 'mate' : 'foe'; };      /* (a player of whom it isn't known yet is left alone, for the moment it takes) */
   const onWar = (w, k) => { if (!war) return; war.take(w, k); if (w && place === 'field' && w.side !== camp && view3d) { camp = w.side; homeward(); } };
   let war = null; const homeward = (whole) => { if (!view3d) return; const sp = inMatch() && ui ? ui.spot() : null, a = placeAt(WORLD, ownSide(), sp ? sp.i : net ? Math.abs(net.me() || 0) % 5 : 0); if (whole) Object.assign(P, WHOLE()); Object.assign(P, { x: a.x, y: a.y, face: a.f, z: 0, vz: 0, push: null, leap: null, jumped: false }); P.ox = P.oy = 0; land(); view3d.cam.yaw = -Math.PI / 2 - a.f; };
-  import('/static/draft-level.js?v=202').then((m) => { levels = m.createLevel({ root: dgEl, hear, onUp: () => { if (view3d && !P.down) view3d.heal(1.1); } }); }).catch((err) => console.error(err));
+  import('/static/draft-level.js?v=203').then((m) => { levels = m.createLevel({ root: dgEl, hear, onUp: () => { if (view3d && !P.down) view3d.heal(1.1); } }); }).catch((err) => console.error(err));
   import('/static/draft-war.js?v=215').then((m) => {
     war = m.createWar({ root: dgEl, P, W: WORLD, CHARS, place: () => place, view3d: () => (view3d && !worldLoading ? view3d : null), hear, sendHit: (i, d) => { if (net) net.fort(i, d); }, sendKill: (n) => { if (net) net.beat(n); }, emote: (g) => { if (net) net.emote(g); }, where: (k) => { const o = net && net.others().find((q) => q.k === k); return o ? o.e : null; }, leave: goHome, again: homeward });
   }).catch((err) => console.error(err));

@@ -343,22 +343,22 @@ pub struct Brain {
     turn: f64,
 }
 
-fn cell(x: f64, y: f64) -> usize {
+pub(crate) fn cell(x: f64, y: f64) -> usize {
     let i = ((x - X0).floor().clamp(1.0, W as f64 - 2.0)) as usize;
     let j = ((y - Y0).floor().clamp(1.0, 278.0)) as usize;
     j * W + i
 }
-fn middle(c: usize) -> (f64, f64) {
+pub(crate) fn middle(c: usize) -> (f64, f64) {
     ((c % W) as f64 + X0 + 0.5, (c / W) as f64 + Y0 + 0.5)
 }
-fn high(x: f64, y: f64) -> f64 {
+pub(crate) fn high(x: f64, y: f64) -> f64 {
     f64::from(WALK[cell(x, y)]) / 10.0
 }
-fn open(c: usize) -> u8 {
+pub(crate) fn open(c: usize) -> u8 {
     WALK[N + c]
 }
 /// Is there nothing tall between the two?
-fn clear(a: (f64, f64), b: (f64, f64)) -> bool {
+pub(crate) fn clear(a: (f64, f64), b: (f64, f64)) -> bool {
     let (from, to, l) = (high(a.0, a.1) + 1.1, high(b.0, b.1) + 0.9, (b.0 - a.0).hypot(b.1 - a.1));
     let n = l.ceil().max(1.0) as usize;
     (1..n).all(|i| {
@@ -368,7 +368,7 @@ fn clear(a: (f64, f64), b: (f64, f64)) -> bool {
 }
 
 /// May somebody of `side` stand there? Not in the other side's base but by a stair whose shield is broken.
-fn may(side: u8, stairs: &[[f64; 3]; 2], c: usize) -> bool {
+pub(crate) fn may(side: u8, stairs: &[[f64; 3]; 2], c: usize) -> bool {
     let (b, (x, y)) = (usize::from(1 - side.min(1)), middle(c));
     let (r, _) = seen(b, x, y);
     if r > FOOT + 0.8 {
@@ -382,7 +382,7 @@ fn may(side: u8, stairs: &[[f64; 3]; 2], c: usize) -> bool {
 }
 
 /// The shortest way from one square to another, without the first. Empty: there is none.
-fn way(from: usize, to: usize, free: &dyn Fn(usize) -> bool) -> VecDeque<usize> {
+pub(crate) fn way(from: usize, to: usize, free: &dyn Fn(usize) -> bool) -> VecDeque<usize> {
     let mut back = vec![u32::MAX; N];
     let mut cost = vec![u32::MAX; N];
     let mut heap = std::collections::BinaryHeap::new();
@@ -432,14 +432,15 @@ impl Foe {
     fn at(&self) -> (f64, f64) {
         (self.m.x, self.m.y)
     }
+    /// A player. (The other side's creeps, src/draft_creep.rs, are told to it as bodies like theirs: it strikes those that are near, and keeps its skills for people.)
     fn person(&self) -> bool {
-        matches!(self.m.who, Ref::P(_))
+        matches!(self.m.who, Ref::P(k) if !crate::draft_creep::is(k))
     }
 }
-fn gap(a: (f64, f64), b: (f64, f64)) -> f64 {
+pub(crate) fn gap(a: (f64, f64), b: (f64, f64)) -> f64 {
     (a.0 - b.0).hypot(a.1 - b.1)
 }
-fn toward(a: (f64, f64), b: (f64, f64)) -> f64 {
+pub(crate) fn toward(a: (f64, f64), b: (f64, f64)) -> f64 {
     (b.1 - a.1).atan2(b.0 - a.0)
 }
 fn turned(a: f64) -> f64 {

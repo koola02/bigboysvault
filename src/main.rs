@@ -4,6 +4,7 @@ mod community;
 mod draft;
 mod draft_bot;
 mod draft_bot_shades;
+mod draft_creep;
 mod draft_level;
 mod draft_live;
 mod draft_titan;

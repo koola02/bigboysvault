@@ -146,6 +146,9 @@ html.dg-short .dg-emos { max-height: 84%; }
 .dg-frame .mp { bottom: 1.5px; height: 4px; background: linear-gradient(#5b7cf0, #2743cf 55%, #101c86); }
 .dg-frame::after { content: ""; position: absolute; left: 3px; right: 2.5px; top: 1.5px; height: 5px; background: linear-gradient(#05060a 0 0) 22.5% 0 / 2px 100% no-repeat, linear-gradient(#05060a 0 0) 45.5% 0 / 2px 100% no-repeat, linear-gradient(#05060a 0 0) 68.5% 0 / 2px 100% no-repeat, linear-gradient(#05060a 0 0) 92% 0 / 2px 100% no-repeat; }
 .dg-plate .lv { position: absolute; left: 0; bottom: 0; width: 24px; height: 24px; border-radius: 50%; background: #05060a; color: #fff; font: 700 12.5px/24px "Roboto", "Segoe UI", system-ui, sans-serif; text-align: center; font-variant-numeric: tabular-nums; }
+/* (the creeps: a thin bar of health and nothing else) */
+.dg-plate.shade { --hp: linear-gradient(#8fb2ff, #3f6fe8 45%, #2346b0); }
+.dg-plate.bare { width: 62px; height: 14px; } .dg-plate.bare .dg-name, .dg-plate.bare .lv, .dg-plate.bare .mp, .dg-plate.bare .dg-frame::after { display: none; } .dg-plate.bare .dg-frame { left: 0; height: 8px; } .dg-plate.bare .dg-frame .hp { top: 1.5px; height: 5px; }
 .dg-online { position: absolute; left: calc(12px + var(--sal)); top: calc(78px + var(--sat)); padding: 6px 14px; border-radius: 999px; background: rgba(13,18,32,.72); color: #fff; font: 700 .9375rem/1.2 system-ui, sans-serif; pointer-events: none; }
 .dg-online::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; background: #4ade80; }
 /* (release 121) health: small, this player's own under the top row, anybody else's over their head when hit; and the aiming mark */

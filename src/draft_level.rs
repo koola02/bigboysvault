@@ -34,7 +34,7 @@ struct Lv {
     into: f64,
     since: Instant,
     marks: u32,
-    /// The last things that gave something: their number, what (0 a kill, 1 help, 2 a titan, 3 the five minutes, 4 somebody who isn't a player), how much.
+    /// The last things that gave something: their number, what (0 a kill, 1 help, 2 a titan, 3 the five minutes, 4 somebody who isn't a player, 5 a creep), how much.
     gains: VecDeque<(u32, u8, u32)>,
 }
 
@@ -92,6 +92,11 @@ impl Levels {
     /// Somebody who isn't a player (the practice enemy).
     pub fn other(&mut self, by: u32) {
         self.gain(by, get("rule.kill", KILL), 4);
+    }
+
+    /// A creep (src/draft_creep.rs says how much).
+    pub fn creep(&mut self, by: u32, xp: f64) {
+        self.gain(by, xp, 5);
     }
 
     /// A titan: a great deal from the start, twice that from ten minutes on.

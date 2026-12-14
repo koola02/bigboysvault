@@ -42,7 +42,7 @@ try {
       if (was && t.cur && was.n === t.now && dt > 0.004) { const g = t.cur.time - was.t; if (g > 0) (/^attack/.test(t.now) ? r.hit : /^(run|crawl|walk|stalk)/.test(t.now) ? r.run : []).push(g / dt); } was = t.cur ? { n: t.now, t: t.cur.time } : null; if (now < end) requestAnimationFrame(look); else { const mid = (l) => (l.sort((a, b) => a - b)[l.length >> 1] || 0); r.run = +mid(r.run).toFixed(2); r.hit = +mid(r.hit).toFixed(2); ok(r); } }; requestAnimationFrame(look);
   }), [secs, meal]);
   // (kept by the server like the menu's: what a game only told itself would be put right again at the server's next word)
-  const mine = (s) => E(async (s) => { const now = (await (await fetch('/arcade/draft-game/tune')).json()).set; await M.tune.save({ ...Object.fromEntries(Object.keys(now).map((k) => [k, null])), 'titan.l3': 100, ...s }); }, s);
+  const mine = (s) => E(async (s) => { const now = (await (await fetch('/arcade/draft-game/tune')).json()).set; await M.tune.save({ ...Object.fromEntries(Object.keys(now).map((k) => [k, null])), 'titan.l3': 100, 'creep.melee.hit': 0, 'creep.caster.hit': 0, 'creep.siege.hit': 0, ...s }); }, s);
   const quick = await fight(16); await mine({}); const usual = await fight(16); console.log('     ', JSON.stringify(quick), JSON.stringify(usual));
   say(Math.abs(quick.run / usual.run - 2) < 0.3, 'it goes twice as fast', `${usual.run} -> ${quick.run}`); say(Math.abs(quick.hit / usual.hit - 2) < 0.3, 'and strikes twice as fast', `${usual.hit} -> ${quick.hit}`);
   const harm = (n) => Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((k) => [`titan.bigeye.attack${k}`, n])); 

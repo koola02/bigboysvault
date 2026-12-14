@@ -7,6 +7,7 @@
 //! Anybody signed in may play (release 174), as with the game's page. The page's side is static/draft-net.js.
 
 use crate::draft_bot::{self, Brain};
+use crate::draft_creep;
 use crate::admin::{power, Power};
 use crate::community::{fail, ok};
 use crate::draft_war::{One, War};
@@ -109,6 +110,13 @@ const SPEAK: Duration = Duration::from_millis(900);
 fn line(s: &str) -> String {
     let plain: String = s.chars().map(|c| if c.is_whitespace() { ' ' } else { c }).filter(|c| !c.is_control() && !matches!(*c as u32, 0x200B..=0x200F | 0x202A..=0x202E | 0x2060..=0x2069 | 0xFEFF)).collect();
     plain.split(' ').filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ").chars().take(LINE).collect()
+}
+
+/// What a player has just done to the creeps: how hard, slowed, thrown back.
+struct Struck {
+    hits: Vec<(u32, f64)>,
+    slow: Vec<u32>,
+    push: Vec<(u32, f64, f64)>,
 }
 
 /// What somebody does about a match: `what` is make, invite, join, no, leave, team, start or set (my character is chosen).
@@ -626,13 +634,16 @@ impl Stage {
             k: p.k, side: side_of(p.k), x: p.s.x, y: p.s.y, alive: p.s.h.unwrap_or(100.0) > 0.0, hp: p.s.h.unwrap_or(100.0),
             taken: draft_bot::taken(&p.s.c, plus(p.k)), held: ties.iter().any(|t| t.0 == p.k) || p.bot.as_ref().is_some_and(Brain::held),
         }).collect();
+        // (the other side's creeps are there for an AI to strike as they are for a person; its own are nobody to heal)
+        let wild: Vec<draft_bot::Body> = self.wars.get(room).filter(|_| sides).map(|w| w.creeps.bodies().map(|(k, side, x, y, hp, taken)| draft_bot::Body { k, side, x, y, alive: true, hp, taken, held: false }).collect()).unwrap_or_default();
         let dark: Vec<draft_bot::Dark> = self.players.values().filter(|p| p.s.r == room).flat_map(|p| p.s.sh.iter().map(|q| draft_bot::Dark { by: p.k, kind: q.0, side: side_of(p.k), x: q.1, y: q.2, hp: q.6 })).collect();
         let mut did = Vec::new();
         for p in self.players.values_mut().filter(|p| p.s.r == room) {
             let Some(b) = p.bot.as_mut() else { continue };
             p.at = now;
             let told = draft_bot::Told { hurt: p.hurt, slow: p.slow, push: p.push, shurt: p.shurt, cat: ties.iter().any(|t| *t == (p.k, true)), pin: ties.iter().any(|t| *t == (p.k, false)) };
-            let out = b.step(&mut p.s, &draft_bot::Scene { k: p.k, side: side_of(p.k), all: &people, dark: &dark, stairs, sides, fight, plus: plus(p.k) }, &told, now);
+            let there: Vec<draft_bot::Body> = people.iter().chain(wild.iter().filter(|c| c.side != side_of(p.k))).copied().collect();
+            let out = b.step(&mut p.s, &draft_bot::Scene { k: p.k, side: side_of(p.k), all: &there, dark: &dark, stairs, sides, fight, plus: plus(p.k) }, &told, now);
             did.push((p.k, out));
         }
         for (k, out) in did {
@@ -656,10 +667,18 @@ impl Stage {
             if let (Some(w), Some(o)) = (self.wars.get_mut(room), all.iter().find(|o| o.k == k)) {
                 for (q, d) in &out.hits {
                     if let draft_bot::Ref::P(q) = q {
-                        if foes(k, *q) {
+                        if draft_creep::is(*q) {
+                            w.strike_creep(o, *q, *d);
+                        } else if foes(k, *q) {
                             w.hurt(k, *q, *d, now);
                         }
                     }
+                }
+                for q in &out.slow {
+                    w.creeps.slow(o.side, *q);
+                }
+                for (q, x, y) in &out.push {
+                    w.creeps.push(o.side, *q, *x, *y);
                 }
                 for (part, d) in &out.base {
                     w.strike(o, *part, *d, now);
@@ -730,7 +749,7 @@ impl Stage {
         match_room(room).and_then(|n| self.matches.get(&n)).and_then(|m| m.mem.iter().find(|x| x.0 == k)).map_or(0, |x| x.1)
     }
     /// The battle goes on a moment: what `me` did to the enemy's base and to others, what the bases' powers do, who has fallen. Gives what the page is told of it.
-    fn war(&mut self, me: u32, room: &str, struck: &[(u8, f64)], beaten: u32, wild: crate::draft_titan::Told, hurt: &[(u32, f64)], now: Instant) -> Option<Value> {
+    fn war(&mut self, me: u32, room: &str, struck: &[(u8, f64)], beaten: u32, wild: crate::draft_titan::Told, hurt: &[(u32, f64)], creeps: &Struck, now: Instant) -> Option<Value> {
         if room == "lobby" || room == "training" {
             return None;
         }
@@ -757,6 +776,15 @@ impl Stage {
             for (part, d) in struck {
                 w.strike(o, *part, *d, now);
             }
+            for (k, d) in &creeps.hits {
+                w.strike_creep(o, *k, *d);
+            }
+            for k in &creeps.slow {
+                w.creeps.slow(o.side, *k);
+            }
+            for (k, x, y) in &creeps.push {
+                w.creeps.push(o.side, *k, *x, *y);
+            }
             if beaten > 0 {
                 w.beat(o, beaten, 0, now);
             }
@@ -768,7 +796,10 @@ impl Stage {
                 }
             }
         }
-        let blows = if open { w.step(&all, casual, now) } else { Vec::new() };
+        let mut blows = if open { w.step(&all, casual, now) } else { Vec::new() };
+        if open && sides {
+            blows.extend(w.creeps(&all, now));
+        }
         if let Some(n) = match_room(room).filter(|_| open && sides) {
             let team = |t: u8| self.matches.get(&n).map(|m| m.mem.iter().filter(|x| x.1 == t).map(|x| x.0).collect::<Vec<_>>()).unwrap_or_default();
             let both = [team(0), team(1)];
@@ -806,6 +837,7 @@ impl Stage {
             w.titans.step(&people, w.levels.secs(now), now);
         }
         told["ti"] = w.titans.told(me, now);
+        told["cr"] = w.creeps.told();
         let count = |k: u32| w.counts.get(&k).copied().unwrap_or_default();
         let kd: Vec<Value> = all.iter().filter_map(|o| self.players.values().find(|p| p.k == o.k).map(|p| { let c = count(o.k); json!([o.k, p.name, p.s.c, o.side, c.kills, c.deaths, c.assists, c.dealt.round()]) })).collect();
         told["kd"] = json!(kd);
@@ -872,6 +904,11 @@ impl Stage {
         }
         let p = self.players.get_mut(id)?;
         let (hits, slowed, thrown) = (std::mem::take(&mut s.hits), std::mem::take(&mut s.slow), std::mem::take(&mut s.push));
+        // (what is for the creeps goes to them: src/draft_creep.rs)
+        let (wild_hits, hits): (Vec<_>, Vec<_>) = hits.into_iter().partition(|x: &(u32, f64)| draft_creep::is(x.0));
+        let (wild_slow, slowed): (Vec<_>, Vec<_>) = slowed.into_iter().partition(|k: &u32| draft_creep::is(*k));
+        let (wild_push, thrown): (Vec<_>, Vec<_>) = thrown.into_iter().partition(|x: &(u32, f64, f64)| draft_creep::is(x.0));
+        let creeps = Struck { hits: wild_hits, slow: wild_slow, push: wild_push };
         let shits = std::mem::take(&mut s.shits);
         let (struck, beaten) = (std::mem::take(&mut s.bh), std::mem::take(&mut s.nk));
         let wild = crate::draft_titan::Told { blows: std::mem::take(&mut s.tt), seen: std::mem::take(&mut s.ts), claims: std::mem::take(&mut s.tc), gives: std::mem::take(&mut s.tg) };
@@ -917,7 +954,7 @@ impl Stage {
             }
         }
         self.fates(me, &room, fresh, &met, &safe);
-        let war = self.war(me, &room, &struck, beaten, wild, &met, now);
+        let war = self.war(me, &room, &struck, beaten, wild, &met, &creeps, now);
         let hurt = self.players.get(id).map_or(0.0, |p| p.hurt);
         let mut others: Vec<&Player> = self.players.values().filter(|p| p.k != me && !p.s.c.is_empty() && p.s.r == room && room != "training" && p.heard(now)).collect();
         others.sort_by_key(|p| p.k);

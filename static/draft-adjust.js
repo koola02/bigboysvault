@@ -4,6 +4,7 @@
 import { tune, save } from '/static/draft-tune.js?v=201';
 import { SHADES, KEYS, holds } from '/static/draft-shades.js?v=214';
 import { TITANS, LEVELS, CHASE, healthOwn, harmOwn, sightOwn } from '/static/draft-titans.js?v=219';
+import { CREEPS } from '/static/draft-creeps.js?v=201';
 import { SHADOWS, LEAST, shadowFarOwn, shadowHits, shadowFar, shadowMost, shadowWas, pushOwn } from '/static/draft-stats.js?v=228';
 
 // a box: [what the server calls it, what it says, the game's own number, the least, the most]
@@ -40,11 +41,13 @@ function lists({ CHARS, STATS, portrait, cmOf, MIN_CM, MAX_CM }) {
   const speeds = (k) => [F([`${k}.run`, 'Movement', 100, ...FAST]), F([`${k}.fast`, 'Attack Speed', 100, ...FAST])];
   const titans = (cells) => TITANS.map((K) => ({ id: `titan.${K.id}`, pic: `/static/draft-titans/${K.id}-face.webp?v=1`, name: K.name, cells: cells(K, `titan.${K.id}`) }));
   const shadows = (cells) => SHADES.map((S, i) => ({ id: `shade.${KEYS[i]}`, pic: `/static/draft-shades/${S.id}.webp?v=1`, name: S.name, cells: cells(`shade.${KEYS[i]}`, KEYS[i], i) }));
+  const creeps = (cells) => CREEPS.map((K) => ({ id: `creep.${K.id}`, pic: `/static/draft-creeps/${K.id}-face.webp?v=1`, name: K.name, cells: cells(K, `creep.${K.id}`) }));
   const rows = (...l) => l.map((x) => ({ name: x[1], cells: [F(x)] })), three = ['Basic', 'Second', 'Super'], HERS = "Emisari's Shadows";
   return [
     ['health', 'Health', [
       { title: 'Characters', note: '1 To 10', cols: ['Health', 'Defense'], rows: people((c) => [stat(c, 'health', 'Health'), stat(c, 'defense', 'Defense')], has) },
       { title: 'Titans', note: 'Damage They Can Take, At Level 2', cols: ['Health'], rows: titans((K, k) => [F([`${k}.health`, 'Health', healthOwn(K), 1, 100000])]) },
+      { title: 'Creeps', note: 'In The First Wave. Defense 1 To 10', cols: ['Health', 'Defense', 'Size (Metres)'], rows: creeps((K, k) => [F([`${k}.health`, 'Health', K.health, 1, 100000]), F([`${k}.defense`, 'Defense', K.defense, 0, 25]), F([`${k}.size`, 'Size', K.size, 0.3, 8])]) },
       { title: HERS, note: 'Damage They Can Take', cols: ['Health'], rows: shadows((k, _, i) => [F([`${k}.health`, 'Health', holds(i), 1, 9999])]) },
       { title: 'Bases', note: 'Damage They Can Take', cols: ['Health'], rows: rows(['base.fountain', 'Fountain', 2000, 1, 100000], ['base.stair', 'Each Stair Shield', 1000, 1, 100000]) },
       { title: 'AI Players', note: 'Beside The Character They Play', cols: ['Health (%)'], rows: rows(['ai.health', 'AI Players', 100, 10, 1000]) },
@@ -52,11 +55,13 @@ function lists({ CHARS, STATS, portrait, cmOf, MIN_CM, MAX_CM }) {
     ['speed', 'Speed', [
       { title: 'Characters', note: 'Speed 1 To 10. 100% Is The Game’s Own', cols: ['Speed', 'Movement (%)', 'Basic Attack (%)'], rows: people((c) => [has(c) ? stat(c, 'speed', 'Speed') : null, ...speeds(`c.${c.id}`)]) },
       { title: 'Titans', note: '100% Is The Game’s Own', cols: ['Movement (%)', 'Attack (%)'], rows: titans((_, k) => speeds(k)) },
+      { title: 'Creeps', note: '100% Is The Game’s Own', cols: ['Movement (%)', 'Attack (%)'], rows: creeps((_, k) => speeds(k)) },
       { title: HERS, note: '100% Is The Game’s Own', cols: ['Movement (%)', 'Attack (%)'], rows: shadows((k) => speeds(k)) },
       { title: 'AI Players', note: 'Beside The Character They Play', cols: ['Movement (%)', 'Attack (%)'], rows: [{ name: 'AI Players', cells: speeds('ai') }] },
     ]],
     ['damage', 'Damage', [
       { title: 'Characters', note: 'Damage A Hit', cols: three, rows: people((c) => PARTS.map((k) => harm(c, k)), has) },
+      { title: 'Creeps', note: 'Damage A Hit, In The First Wave', cols: ['Damage'], rows: creeps((K, k) => [F([`${k}.hit`, 'Damage', K.hit, 0, 999])]) },
       { title: HERS, note: 'Damage A Hit', cols: ['Damage'], rows: shadows((k, s, i) => [F([`${k}.hit`, 'Damage', SHADOWS[i][2], 0, 999, () => shadowHits(s), () => shadowWas(s)], SHADOWS[i][4])]) },
       { title: 'Fountain', note: 'Strikes Whoever Enters The Base', cols: ['Damage'], rows: rows(['base.blow', 'Fountain', 24, 0, 999]) },
       { title: 'AI Players', note: 'Beside The Character They Play', cols: ['To Others (%)', 'To A Base (%)'], rows: [{ name: 'AI Players', cells: [F(['ai.hit', 'To Others', 100, 0, 1000]), F(['ai.base', 'To A Base', 80, 0, 1000])] }] },
@@ -64,6 +69,8 @@ function lists({ CHARS, STATS, portrait, cmOf, MIN_CM, MAX_CM }) {
     ]],
     ['distance', 'Distance', [
       { title: 'Characters', note: 'Metres', cols: three, rows: people((c) => PARTS.map((k) => far(c, k)), has) },
+      { title: 'Creeps', note: 'Metres', cols: ['Distance', 'Sees You From'], rows: creeps((K, k) => [F([`${k}.far`, 'Distance', K.far, 0.5, 60]), F([`${k}.see`, 'Sees You From', K.see, 1, 60])]) },
+      { title: 'All Creeps', note: 'Metres', cols: ['Metres'], rows: rows(['creep.chase', 'Leave Their Path After You For', 6, 0, 200]) },
       { title: HERS, note: 'Metres', cols: ['Distance'], rows: shadows((k, s) => [F([`${k}.far`, 'Distance', shadowFarOwn(s), LEAST, shadowMost(s), () => shadowFar(s), () => shadowWas(`${s}Far`)])]) },
       { title: 'Titans', note: 'Metres', cols: ['Sees You From'], rows: titans((K, k) => [F([`${k}.see`, 'Sees You From', one(sightOwn(K) * 1.36), 1, 200])]) },
       { title: 'All Titans', note: 'Metres From Their Place', cols: ['Chases Up To'], rows: rows(...CHASE.map((n, i) => [`titan.far${i + 1}`, `Level ${i + 1}`, one(n * 1.36), 5, 200])) },
@@ -82,6 +89,8 @@ function lists({ CHARS, STATS, portrait, cmOf, MIN_CM, MAX_CM }) {
     ['rules', 'Rules', [
       { title: 'Healing', note: 'Heal Button And Own Base', cols: ['Number'], rows: rows(['rule.heal', 'Heal Button (% Of What Is Missing)', 30, 0, 100], ['rule.healsecs', 'Heal Button Takes (Seconds)', 5, 0.2, 60], ['base.mend', 'At Your Own Base (Health A Second)', 10, 0, 100]) },
       { title: 'XP', note: 'What Gives How Much', cols: ['XP'], rows: rows(['rule.kill', 'A Kill', 60, 0, 10000], ['rule.help', 'An Assist (% Of The Kill)', 40, 0, 100], ['rule.titan', 'A Titan, Before 10 Minutes', 300, 0, 10000], ['rule.titanlate', 'A Titan, After 10 Minutes', 600, 0, 10000]) },
+      { title: 'Creeps', note: 'In Each Wave, Each Side', cols: ['How Many', 'XP'], rows: creeps((K, k) => [F([`${k}.many`, 'How Many', K.many, 0, 12]), F([`${k}.xp`, 'XP', K.xp, 0, 10000])]) },
+      { title: 'Creep Waves', note: 'Both Sides', cols: ['Number'], rows: rows(['creep.every', 'A Wave Every (Minutes)', 5, 0.2, 120], ['creep.star', 'Stars More Each Wave', 1, 0, 100], ['creep.xpmore', 'More XP Each Wave (%)', 50, 0, 10000]) },
       { title: 'Player Levels', note: 'What A Level Takes', cols: ['XP'], rows: rows(['rule.need', 'XP For Level 2', 100, 1, 10000], ['rule.needmore', 'More XP For Each Next Level', 50, 0, 10000]) },
       { title: 'Titan Levels', note: 'Health And Damage, Beside Level 2', cols: ['Strength (%)'], rows: rows(...LEVELS.map((n, i) => [`titan.l${i + 1}`, `Level ${i + 1}`, n, 1, 1000])) },
     ]],

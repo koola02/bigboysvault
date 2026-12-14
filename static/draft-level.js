@@ -2,7 +2,7 @@
 // The server keeps them (src/draft_level.rs): XP for beating somebody (the more, the better their KDA), for helping, for the practice enemy, a great deal for a titan and twice that from ten minutes on, and a level every five
 // minutes. Level 4 is the character as they are; `plus` is how much every stat is above or below that, for draft-stats.js.
 // Here: the badge and the bar of XP under the health, what has just given XP, and Level Up.
-const START = 3, WHY = ['Kill', 'Assist', 'Titan', '5 Minutes', 'Kill'];
+const START = 3, WHY = ['Kill', 'Assist', 'Titan', '5 Minutes', 'Kill', 'Creep'];
 
 export function createLevel({ root, hear, onUp = () => {} }) {
   const el = (cls, html) => { const e = document.createElement('div'); e.className = cls; e.innerHTML = html; e.hidden = true; root.append(e); return e; };

@@ -94,6 +94,8 @@ pub struct War {
     pub levels: crate::draft_level::Levels,
     /// The jungle's titans (src/draft_titan.rs), the same for everybody in it.
     pub titans: crate::draft_titan::Titans,
+    /// Each side's creeps (src/draft_creep.rs).
+    pub creeps: crate::draft_creep::Creeps,
     /// When anybody was last in it.
     pub heard: Instant,
     /// Who wants to give up (src/draft_surrender.rs); and how it ended, when nobody's fountain fell: "gave" (the beaten side gave up), "left" (there was nobody left in it).
@@ -148,6 +150,7 @@ impl War {
             down: Vec::new(),
             levels: crate::draft_level::Levels::default(),
             titans: crate::draft_titan::Titans::new(Instant::now()),
+            creeps: Default::default(),
             heard: Instant::now(),
             polls: Default::default(),
             why: "",
@@ -179,6 +182,39 @@ impl War {
         self.counts.entry(by.k).or_default().dealt += d;
         let w = &mut self.blows[b][i];
         *w = (w.0.wrapping_add(1), by.k);
+    }
+
+    /// `by` strikes a creep of the other side. Beaten, it gives whoever struck last its XP, and no kill to anybody (the owner, 14 Dec 2026).
+    pub fn strike_creep(&mut self, by: &One, k: u32, d: f64) {
+        if self.won.is_some() {
+            return;
+        }
+        if let Some(xp) = self.creeps.hit(by, k, d) {
+            self.levels.creep(by.k, xp);
+        }
+    }
+
+    /// The creeps go on a moment. Gives the players they have struck, and how hard: that is never told to `hurt`, so a fall by them alone is a death and nobody's kill.
+    pub fn creeps(&mut self, all: &[One], now: Instant) -> Vec<(u32, f64)> {
+        if !self.bases || self.won.is_some() {
+            return Vec::new();
+        }
+        let did = self.creeps.step(all, self.levels.secs(now), &self.stairs, now);
+        for (side, part, d) in did.base {
+            let (b, i) = (usize::from(1 - side.min(1)), usize::from(part).min(3));
+            let left = if i < 3 { &mut self.stairs[b][i] } else { &mut self.fountain[b] };
+            if *left <= 0.0 {
+                continue;
+            }
+            *left = (*left - d).max(0.0);
+            let w = &mut self.blows[b][i];
+            *w = (w.0.wrapping_add(1), 0);
+            if i == 3 && self.fountain[b] <= 0.0 {
+                self.won = Some((side.min(1), now));
+                self.flying.clear();
+            }
+        }
+        did.hurt
     }
 
     /// `side` gives up, or there is nobody left in it: the other one has won.
