@@ -76,7 +76,7 @@ impl Kit {
             part("basic", 0),
             part("second", 1),
             part("power", 2),
-            taken(of("defense", d), of("health", h)) / taken(d, h) / health,
+            taken(of("defense", d), of("health", h)) / taken(d, h) / health / self.bar(),
             pace(of("speed", s)) / pace(s) * tune::part("ai.run") * tune::part(&format!("c.{}.run", self.id)),
             (tune::part("ai.fast") * tune::part(&format!("c.{}.fast", self.id))).max(0.05),
         ]
@@ -98,6 +98,10 @@ impl Kit {
     /// How far one of its attacks reaches, in map squares: the admins' number, or the game's own.
     fn reach(&self, key: &str, own: f64) -> f64 {
         tune::stat(self.id, key).map_or(own, |m| (m / METRE).max(1.0))
+    }
+    /// How much longer its health bar is than the game's own (the page's `bar`, static/draft-stats.js).
+    fn bar(&self) -> f64 {
+        tune::within(&format!("c.{}.hp", self.id), 100.0, 1.0, 1e6) / 100.0
     }
     fn own(&self, key: &str, own: f64) -> f64 {
         tune::within(&format!("c.{}.{key}", self.id), own, 0.0, 10_000.0)
@@ -148,7 +152,7 @@ pub fn name(id: &str) -> &'static str {
 /// How much of a full bar somebody as `id` loses by one point of damage, `plus` stats above its own.
 pub fn taken(id: &str, plus: f64) -> f64 {
     let k = kit(id);
-    k.taken * k.levelled(plus).1
+    k.taken * k.levelled(plus).1 / k.bar()
 }
 
 /// Whom a blow is for: a player, or one of somebody's shadows.

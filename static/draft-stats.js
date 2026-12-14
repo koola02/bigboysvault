@@ -105,7 +105,9 @@ export const shadowFarOwn = (k) => metres(shadow(k)[3]), shadowHits = (k) => sha
 // beside the game's own (1): how much harder, and how much further
 export const shadowOf = (i) => { const [k, , , r] = SHADOWS[i], S = SHADES[i], f = shadowSet(`${k}Far`); return { hit: shadowHits(k) / (S.acts[0].hits[0][1] * (S.hard || 1)), far: f == null ? 1 : f / METRE / r }; };
 // how much of a full bar (100) one point of damage takes from somebody: their defense, and how much health a full bar is
-export const taken = (id, plus = 0) => { const s = STATS[id]; return s ? (Math.max(0.2, 1.2 - 0.04 * (s.defense + plus)) * 100) / (70 + 6 * (s.health + plus)) : 1; };
+// `bar`: the number on a full one, 100 unless the admins say otherwise (the owner, 15 Dec 2026: "add the characters health bar ... in adjustable menu"): twice that takes twice as many blows
+export const bar = (id) => Math.max(1, tune(`c.${id}.hp`, 100));
+export const taken = (id, plus = 0) => { const s = STATS[id]; return ((s ? (Math.max(0.2, 1.2 - 0.04 * (s.defense + plus)) * 100) / (70 + 6 * (s.health + plus)) : 1) * 100) / bar(id); };
 // the Mourning Reaper's crows also hold back whoever they strike: how many seconds, and how much of their speed is left
 export const slowing = (id) => (id === 'reaper' ? tune('c.reaper.slow', 3) : 0); export let SLOWED = 0.5;
 // the samurai's swords throw back whoever they strike (release 134): how far, in map squares

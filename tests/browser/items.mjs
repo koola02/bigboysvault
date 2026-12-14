@@ -6,7 +6,7 @@ if (!/^(localhost|127\.0\.0\.1)$/.test(host)) { console.error('Only for a local 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), errs = []; let bad = 0; const say = (ok, what, got = '') => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}: ${typeof got === 'string' ? got : JSON.stringify(got)}`); };
 const b = await puppeteer.launch({ executablePath: process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: 'new', args: ['--ignore-gpu-blocklist', '--enable-gpu', '--mute-audio', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows'] });
 let p; const tune = (set) => p.evaluate((set) => fetch('/arcade/draft-game/tune', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ set }) }).then((r) => r.status), set);
-const KEYS = ['item.storm.cost', 'item.storm.spd', 'item.storm.every', 'item.sword.steal', 'spell.aegis.more', 'gold.second'];
+const KEYS = ['c.kaede.hp', 'item.storm.cost', 'item.storm.spd', 'item.storm.every', 'item.sword.steal', 'spell.aegis.more', 'gold.second'];
 try {
   p = await b.newPage(); p.on('pageerror', (e) => errs.push(e.message)); await p.setCookie({ name: 'marcuru_admin', value: process.env.DRAFT_ADMIN || '', domain: host, path: '/' }); await p.setViewport({ width: 844, height: 390, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
   const E = (f, x) => p.evaluate(f, x), shot = async (n) => { if (OUT) { await sleep(400); await p.screenshot({ path: `${OUT}/items_${n}.png` }); } };
@@ -25,6 +25,8 @@ try {
   const now = await E(() => [__dg.shop.haste(), __dg.shop.stats().steal]); say(Math.abs(now[0] - 1.6) < 1e-6 && now[1] === 12, 'what is in the bag goes by it at once', now);
   await E(() => { __dg.shop.open(); [...document.querySelectorAll('.sh [data-k]')].find((x) => x.dataset.k === 'attack').click(); document.querySelector('.sh-it[data-i][aria-label^="Storm Bow"]').click(); }); await sleep(400); const said = await E(() => document.querySelector('.sh aside').innerText); say(/900 Gold/i.test(said) && /\+60%/.test(said) && /Every 2 basic hits/i.test(said), 'the shop says the new numbers', said.replace(/\n/g, '|').slice(0, 200)); await shot('shop'); await E(() => __dg.shop.close());
   const g0 = await E(() => __dg.shop.info().gold); await E(() => __dg.shop.sell(0)); await sleep(1800); const g1 = await E(() => __dg.shop.info().gold); say(g1 - g0 >= 540 && g1 - g0 < 570, 'and the server sells it back at the new price', g1 - g0);
+  // ---- a character's health bar: the number on it, and how much it takes
+  { const c = await E(() => __dg.P.c.id), hp = () => E(async () => { const m = await import([...performance.getEntriesByType('resource')].map((r) => r.name).find((n) => /draft-stats\.js/.test(n))); return [m.taken(__dg.P.c.id), document.getElementById('dgHealth').getAttribute('aria-valuenow')]; }); KEYS.push(`c.${c}.hp`); const a = await hp(); await tune({ [`c.${c}.hp`]: 250 }); await sleep(2500); const z = await hp(); say(a[1] === '100' && z[1] === '250' && Math.abs(a[0] / z[0] - 2.5) < 1e-6, 'a health bar of 250: says so, and takes two and a half times as much', [a, z]); await shot('bar'); }
   say(!errs.length, 'no script broke', errs.slice(0, 3).join(' | ') || 'none');
 } finally { if (p) await tune(Object.fromEntries(KEYS.map((k) => [k, null]))).catch(() => {}); await b.close(); }
 console.log(bad ? `${bad} WRONG` : 'ALL GOOD'); process.exit(bad ? 1 : 0);

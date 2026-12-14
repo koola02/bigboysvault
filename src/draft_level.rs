@@ -82,7 +82,7 @@ impl Levels {
 
     /// Somebody has fallen, who had this KDA: the one who beat them, and whoever helped.
     pub fn kill(&mut self, by: u32, helped: &[u32], kda: f64) {
-        let xp = get("rule.kill", KILL) * (1.0 + KDA * kda.clamp(0.0, KDA_MOST));
+        let xp = get("rule.kill", KILL) * (1.0 + within("rule.killkda", KDA * 100.0, 0.0, 10_000.0) / 100.0 * kda.clamp(0.0, KDA_MOST));
         self.gain(by, xp, 0);
         for h in helped {
             self.gain(*h, xp * get("rule.help", HELP * 100.0) / 100.0, 1);
@@ -101,7 +101,7 @@ impl Levels {
 
     /// A titan: a great deal from the start, twice that from ten minutes on.
     pub fn titan(&mut self, by: u32, now: Instant) {
-        let late = self.began.is_some_and(|b| now.saturating_duration_since(b) >= LATE);
+        let late = self.began.is_some_and(|b| now.saturating_duration_since(b) >= Duration::from_secs_f64(within("rule.late", LATE.as_secs_f64() / 60.0, 0.0, 600.0) * 60.0));
         self.gain(by, if late { get("rule.titanlate", TITAN_LATE) } else { get("rule.titan", TITAN) }, 2);
     }
 

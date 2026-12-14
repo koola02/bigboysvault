@@ -766,7 +766,7 @@
   function gone(k) { const x = tags.get(k); if (x) { x.remove(); tags.delete(k); } }
   function stepHealth(dt) {
     if (!view3d.target()) gone('target'); if (!view3d.mate()) gone('mate'); if (!view3d.enemy()) gone('enemy');
-    if (mana) mana.step(dt, inLobby()); if (shop) shop.step(dt); if (spells) spells.step(dt, !inLobby(), !!shop && shop.covered()); mendMine(dt); stepHeal(dt); mend(foe, dt); if (enemy && !enemy.e.dead) mend(enemy.st, dt); fill(myBar, P.hp); myBar.setAttribute('aria-valuenow', String(Math.ceil(P.hp)));
+    if (mana) mana.step(dt, inLobby()); if (shop) shop.step(dt); if (spells) spells.step(dt, !inLobby(), !!shop && shop.covered()); mendMine(dt); stepHeal(dt); mend(foe, dt); if (enemy && !enemy.e.dead) mend(enemy.st, dt); fill(myBar, P.hp); { const all = STATS ? STATS.bar(P.c.id) : FULL; myBar.setAttribute('aria-valuemax', String(all)); myBar.setAttribute('aria-valuenow', String(Math.ceil((P.hp * all) / FULL))); }
     const t = view3d.target(); if (t) stepFoe(t, dt); if (t) plate('target', t.c.name, foe, t, view3d.over(t), 'foe', 1, dt);
     const m = view3d.mate(); if (m) { stepPal(dt); plate('mate', m.c.name, pal, m, view3d.over(m), 'mate', 1, dt); }
     const q = view3d.enemy(); if (q && q.done) { plate('enemy', q.e.c.name, enemy.st, q.e, view3d.over(q.e), 'foe', 1, dt); }
