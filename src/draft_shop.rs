@@ -3,7 +3,8 @@
 //!
 //! As in League of Legends, Dota 2 and Mobile Legends: gold comes by itself all the time, and more of it for creeps, players, titans and
 //! shields, all of it whoever's blow was the last (the owner, 15 Dec 2026: "last hit only get the gold coins", and "shadow characters also
-//! give small gold coins if killed before vanish"); whoever is on a streak is worth more, whoever keeps falling less; an item is an
+//! give small gold coins if killed before vanish"); but a creep's (the owner, later the same day) is shared evenly by everybody of that
+//! side who stands near it, all of it if one of them struck last, 80% if one of their creeps did; whoever is on a streak is worth more, whoever keeps falling less; an item is an
 //! upgrade of smaller ones, and takes off what those in the bag cost. The shop is open anywhere, as Mobile Legends' is. The server keeps the gold and the
 //! bags and works out every blow with them, for people and AI players alike; what is sold is in static/draft-items.js, one list for both.
 
@@ -29,6 +30,13 @@ const SHIELD: f64 = 150.0;
 /// The three kinds of creep, in the first wave; and so much more with each wave (%).
 const CREEP: [f64; 3] = [35.0, 45.0, 90.0];
 const CREEP_MORE: f64 = 15.0;
+/// How near to a falling creep one must stand for a share of its gold, in metres, and how much of it there is when a creep strikes last.
+const NEAR: f64 = 14.0;
+const NOT_LAST: f64 = 80.0;
+/// The same in map squares, as everybody's places are.
+pub fn near() -> f64 {
+    within("gold.near", NEAR, 0.0, 400.0) / 1.36
+}
 const BACK: f64 = 60.0;
 
 #[derive(Deserialize, Clone, Copy, Default, Debug, PartialEq)]
@@ -152,7 +160,7 @@ struct Purse {
     /// Kills since the last fall; falls since the last kill.
     streak: u32,
     falls: u32,
-    /// The last things that gave gold: their number, what (0 a kill, 1 a shadow, 2 a titan, 3 a shield, 4 somebody who isn't a player, 5 a creep, 6 something sold), how much.
+    /// The last things that gave gold: their number, what (0 a kill, 1 a shadow, 2 a titan, 3 a shield, 4 somebody who isn't a player, 5 a creep, 6 something sold, 7 a creep somebody else beat), how much.
     gains: VecDeque<(u32, u8, u32)>,
     /// The Storm Bow's count, the Sage Blade's next blow, the Thunder Rod's last, the last skill that hit them.
     hits: u32,
@@ -229,11 +237,15 @@ impl Shop {
     pub fn shadow(&mut self, by: u32) {
         self.gain(by, get("gold.shadow", SHADOW), 1);
     }
-    /// The last blow on a creep. Demon Boots' mana is the page's.
-    pub fn creep(&mut self, by: u32, kind: usize, wave: u32) {
+    /// A creep is beaten, `near` it are these of the other side (whoever struck last with them, if it was a player): its gold is split among them. Demon Boots' mana, for the last blow, is the page's.
+    pub fn creep(&mut self, near: &[u32], last: Option<u32>, kind: usize, wave: u32) {
         let own = CREEP[kind.min(2)];
         let first = get(["gold.melee", "gold.caster", "gold.siege"][kind.min(2)], own);
-        self.gain(by, first * (1.0 + f64::from(wave.saturating_sub(1)) * get("gold.creepmore", CREEP_MORE) / 100.0), 5);
+        let part = if last.is_some() { 1.0 } else { within("gold.notlast", NOT_LAST, 0.0, 100.0) / 100.0 };
+        let all = first * (1.0 + f64::from(wave.saturating_sub(1)) * get("gold.creepmore", CREEP_MORE) / 100.0) * part;
+        for k in near {
+            self.gain(*k, all / near.len() as f64, if last == Some(*k) { 5 } else { 7 });
+        }
     }
 
     // ------------------------------------------------------------ buying and selling
@@ -533,9 +545,18 @@ mod tests {
         s.kill(1, 3);
         s.kill(1, 3);
         assert_eq!(s.of[&3].falls, 2);
-        s.creep(2, 2, 1);
-        s.creep(2, 2, 3);
+        s.creep(&[2], Some(2), 2, 1);
+        s.creep(&[2], Some(2), 2, 3);
         assert_eq!(s.of[&2].gold, 340.0 + 90.0 + 117.0);
+        // a creep of theirs struck last: 80%; two of them near: half each, whoever struck; nobody near: nobody gets it
+        s.creep(&[2], None, 2, 1);
+        assert_eq!(s.of[&2].gold, 547.0 + 72.0);
+        let was = s.of[&3].gold;
+        s.creep(&[3, 2], Some(2), 2, 1);
+        assert_eq!((s.of[&2].gold, s.of[&3].gold), (619.0 + 45.0, was + 45.0));
+        assert_eq!((s.of[&2].gains.back().map(|g| g.1), s.of[&3].gains.back().map(|g| g.1)), (Some(5), Some(7)));
+        s.creep(&[], None, 2, 1);
+        assert_eq!(s.of[&2].gold, 664.0);
     }
 
     #[test]

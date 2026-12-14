@@ -100,6 +100,8 @@ pub struct War {
     pub shop: crate::draft_shop::Shop,
     /// Who is on which side, as of the last moment.
     who: Vec<(u32, u8)>,
+    /// Everybody as they stood a moment ago.
+    there: Vec<One>,
     /// When anybody was last in it.
     pub heard: Instant,
     /// Who wants to give up (src/draft_surrender.rs); and how it ended, when nobody's fountain fell: "gave" (the beaten side gave up), "left" (there was nobody left in it).
@@ -157,6 +159,7 @@ impl War {
             creeps: Default::default(),
             shop: Default::default(),
             who: Vec::new(),
+            there: Vec::new(),
             heard: Instant::now(),
             polls: Default::default(),
             why: "",
@@ -198,10 +201,18 @@ impl War {
         if self.won.is_some() {
             return;
         }
-        if let Some((xp, kind, wave)) = self.creeps.hit(by, k, d) {
+        if let Some((xp, kind, wave, at)) = self.creeps.hit(by, k, d) {
             self.levels.creep(by.k, xp);
-            self.shop.creep(by.k, kind, wave + 1);
+            let near = self.near(by.side, at, Some(by.k));
+            self.shop.creep(&near, Some(by.k), kind, wave + 1);
         }
+    }
+    /// Those of a side who stand near a creep as it falls, and whoever struck it last, from wherever that was.
+    fn near(&self, side: u8, at: (f64, f64), last: Option<u32>) -> Vec<u32> {
+        let far = crate::draft_shop::near();
+        let mut l: Vec<u32> = self.there.iter().filter(|o| o.side == side && o.alive && Some(o.k) != last && (o.x - at.0).hypot(o.y - at.1) <= far).map(|o| o.k).collect();
+        l.extend(last);
+        l
     }
 
     /// The creeps go on a moment. Gives the players they have struck, and how hard: that is never told to `hurt`, so a fall by them alone is a death and nobody's kill.
@@ -209,7 +220,12 @@ impl War {
         if !self.bases || self.won.is_some() {
             return Vec::new();
         }
+        self.there = all.to_vec();
         let did = self.creeps.step(all, self.levels.secs(now), &self.stairs, now);
+        for (side, kind, wave, at) in did.beaten {
+            let near = self.near(1 - side.min(1), at, None);
+            self.shop.creep(&near, None, kind, wave + 1);
+        }
         for (side, part, d) in did.base {
             let (b, i) = (usize::from(1 - side.min(1)), usize::from(part).min(3));
             let left = if i < 3 { &mut self.stairs[b][i] } else { &mut self.fountain[b] };

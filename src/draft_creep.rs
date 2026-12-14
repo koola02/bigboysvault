@@ -140,6 +140,8 @@ pub struct Creeps {
 pub struct Did {
     pub hurt: Vec<(u32, f64)>,
     pub base: Vec<(u8, u8, f64)>,
+    /// Creeps beaten by the other side's creeps: whose they were, which kind, which wave, where.
+    pub beaten: Vec<(u8, usize, u32, (f64, f64))>,
 }
 
 /// A place on a stair of a base, or before it, so far from the base's middle.
@@ -219,8 +221,8 @@ impl Creeps {
         }
     }
 
-    /// `by` strikes one: how hard. Gives its XP, if that was the last blow on it.
-    pub fn hit(&mut self, by: &One, k: u32, d: f64) -> Option<(f64, usize, u32)> {
+    /// `by` strikes one: how hard. Gives its XP, its kind, its wave and where it was, if that was the last blow on it.
+    pub fn hit(&mut self, by: &One, k: u32, d: f64) -> Option<(f64, usize, u32, (f64, f64))> {
         let now = self.t;
         let c = self.all.iter_mut().find(|c| c.k == k && c.up() && c.side != by.side && c.from <= now)?;
         if d <= 0.0 {
@@ -232,7 +234,7 @@ impl Creeps {
         }
         c.down(now);
         let k = c.kind();
-        Some((k.own("xp", k.xp, 0.0, 10_000.0) * (1.0 + f64::from(c.wave) * tune::within("creep.xpmore", 50.0, 0.0, 10_000.0) / 100.0), usize::from(c.kind), c.wave))
+        Some((k.own("xp", k.xp, 0.0, 10_000.0) * (1.0 + f64::from(c.wave) * tune::within("creep.xpmore", 50.0, 0.0, 10_000.0) / 100.0), usize::from(c.kind), c.wave, c.at()))
     }
     /// Thrown back, or slowed, by somebody of `side`.
     pub fn push(&mut self, side: u8, k: u32, x: f64, y: f64) {
@@ -289,6 +291,7 @@ impl Creeps {
                         c.hp -= d * c.taken();
                         if c.hp <= 0.0 {
                             c.down(t);
+                            did.beaten.push((c.side, c.kind, c.wave, c.at()));
                         }
                     }
                 }
@@ -690,6 +693,38 @@ mod tests {
             }
         });
         assert!(n > 20, "{n}");
+    }
+
+    #[test]
+    fn a_creeps_gold_goes_to_everybody_of_that_side_near_it() {
+        let t0 = Instant::now();
+        let mut w = War::new(0, true);
+        // two of side 0 near, one of them far off, one of side 1 near
+        let l = [p(1, 0, 28.0, 30.0), p(2, 0, 30.0, 30.0), p(3, 0, 28.0, 100.0), p(4, 1, 28.0, 31.0)];
+        w.step(&l, false, t0);
+        w.creeps(&l, t0);
+        let gold = |w: &War| [1, 2, 3, 4].map(|k| w.shop.told([k].into_iter(), k)["g"].as_f64().unwrap());
+        let start = gold(&w);
+        let put = |w: &mut War, side: u8, kind: usize, at: (f64, f64)| {
+            let c = w.creeps.all.iter_mut().find(|c| c.side == side && c.kind == kind && c.up()).unwrap();
+            (c.from, c.x, c.y) = (0.0, at.0, at.1);
+            c.k
+        };
+        // a player strikes last: all of its 90, in two halves
+        let k = put(&mut w, 1, 2, (28.0, 32.0));
+        w.strike_creep(&l[0], k, 9999.0);
+        assert_eq!(gold(&w), [start[0] + 45.0, start[1] + 45.0, start[2], start[3]]);
+        // from far off: they have their share all the same, with the two who stand there
+        let k = put(&mut w, 1, 1, (28.0, 32.0));
+        w.strike_creep(&l[2], k, 9999.0);
+        assert_eq!(gold(&w), [start[0] + 60.0, start[1] + 60.0, start[2] + 15.0, start[3]]);
+        // one of their own creeps strikes last: 80% of its 35, in two halves
+        let foe = put(&mut w, 1, 0, (28.0, 32.0));
+        let own = put(&mut w, 0, 0, (28.0, 32.5));
+        let hit = w.creeps.t;
+        w.creeps.all.iter_mut().for_each(|c| if c.k == foe { c.hp = 0.1 } else if c.k == own { c.blow = Some((hit, To::Creep(foe), 50.0)) });
+        w.creeps(&l, t0 + Duration::from_millis(50));
+        assert_eq!(gold(&w), [start[0] + 74.0, start[1] + 74.0, start[2] + 15.0, start[3]]);
     }
 
     #[test]
