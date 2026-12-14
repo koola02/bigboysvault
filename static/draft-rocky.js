@@ -6,26 +6,29 @@
 // (14 Dec 2026, the owner: "Reduced the number of rocks greatly. I want just the same amount and variation as the previous ones. I dont like those elevated rock floors as well") as many rocks to the square, of the same kinds and
 // sizes, as on the map before this one, and no raised ground at all: the plates and the great flat-topped ones are gone (GPTcode/3d/out/rocky_sides: edit.py).
 import { CLEAR } from '/static/draft-border.js?v=202';
-const DIR = '/static/draft-rocky/', V = 4, LO = -70.5, SP = 200, ZLO = -140.5, ZSP = 340, STRIPS = 7;
-// where the rocks are (the owner's drawing, 14 Dec 2026: GPTcode/docs/MAP-LAYOUT-14DEC.jpg; GPTcode/3d/out/rocky_sides): along the two long sides, two bulges each and a waist between them where a titan stands, a green lane in the middle with a winding path of bare earth from one base's paving to the other's ("like a bit wide curvy ground pathway from base a to base b"). Under 0 among the rocks, over 0 out on the grass
-export const bd = (x, y) => { let e = 70 - Math.abs(x - 28); if (e < 0) e *= -1.7; const t = Math.abs(y - 28), a = (Math.hypot(e / 45, (t - 33) / 30) - 1) * 36, b = (Math.hypot(e / 33.5, t / 34) - 1) * 33, h = Math.max(0, Math.min(1, 0.5 + (b - a) / 12)); const u = (y + 49) * 0.0590891, way = Math.max((Math.abs(x - 28 - 9 * Math.sin(u)) / Math.hypot(1, 0.531802 * Math.cos(u)) - 5.2 + 0.5 * Math.sin(0.9 * y + 0.5 * x)) * 1.8, Math.max(-53 - y, y - 114) * 3); return Math.min(way, b + (a - b) * h - 6 * h * (1 - h) + 1.5 * Math.sin(0.31 * y + 0.12 * x + 1) + 1.1 * Math.sin(0.23 * x - 0.47 * y + 0.6)); };
-export const BD = `float bd(vec2 p) { float e = 70.0 - abs(p.x - 28.0); if (e < 0.0) e *= -1.7; float t = abs(p.y - 28.0), a = (length(vec2(e / 45.0, (t - 33.0) / 30.0)) - 1.0) * 36.0, b = (length(vec2(e / 33.5, t / 34.0)) - 1.0) * 33.0, h = clamp(0.5 + (b - a) / 12.0, 0.0, 1.0); float u = (p.y + 49.0) * 0.0590891, way = max((abs(p.x - 28.0 - 9.0 * sin(u)) / length(vec2(1.0, 0.531802 * cos(u))) - 5.2 + 0.5 * sin(0.9 * p.y + 0.5 * p.x)) * 1.8, max(-53.0 - p.y, p.y - 114.0) * 3.0); return min(way, b + (a - b) * h - 6.0 * h * (1.0 - h) + 1.5 * sin(0.31 * p.y + 0.12 * p.x + 1.0) + 1.1 * sin(0.23 * p.x - 0.47 * p.y + 0.6)); }`;
+const DIR = '/static/draft-rocky/', V = 5, LO = -70.5, SP = 200, ZLO = -140.5, ZSP = 340, STRIPS = 7;
+// where the bare earth is: static/draft-land.js (15 Dec 2026, the two-lane map: the rocky field in the middle with its bowed walls of rock, a lane on either side, the safe crossing)
+export { bd } from '/static/draft-land.js?v=201'; import { LAND, landPicture } from '/static/draft-land.js?v=201';
 
+// (a rock between the eye and one's own character is thinned out just there, so that nobody is lost behind the tall ones; the view itself never moves by that)
+export const SEEN = `float gone(vec3 q) { vec3 a = cameraPosition, d = uMe - a; float l = dot(d, d), t = clamp(dot(q - a, d) / l, 0.0, 1.0), r = length(q - a - d * t), far = sqrt(l) * (1.0 - t); return (1.0 - smoothstep(0.55, 1.05, r)) * smoothstep(0.35, 0.8, far); } bool holed(vec3 q) { float k = gone(q); if (k <= 0.0) return false; vec2 f = mod(floor(gl_FragCoord.xy), 4.0); float z = mod(f.x * 5.0 + f.y * 7.0 + floor(f.y * 0.5) * 3.0, 16.0); return k * 16.0 > z + 0.5; }`;
 export function createRocky({ THREE, scene, ground, maxAniso, small = false }) {
   const less = (t, most) => { const i = t.image, w = i.naturalWidth || i.width, h = i.naturalHeight || i.height, k = most / Math.max(w, h); if (k >= 1) return t; const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, c.width, c.height); c.way = i.way ? { src: i.way.src, most } : /^https?:/.test(i.src) ? { src: i.src, most } : null; c.once = !!c.way; t.image = c; return t; };      // (a phone's pictures: smaller, to keep within what it can hold)
-  const SH = 10, u = { uSh: { value: Array.from({ length: SH }, () => new THREE.Vector4(0, 0, 1, 0)) }, uFt: { value: new Float32Array(SH) }, uEye: { value: new THREE.Vector2(28.5, 33) }, uFwd: { value: new THREE.Vector2(0, -1) }, uCodex: { value: null }, uMine: { value: null }, uCracks: { value: null }, uMap: { value: null }, uGrass: { value: null } };
+  const SH = 10, u = { uSh: { value: Array.from({ length: SH }, () => new THREE.Vector4(0, 0, 1, 0)) }, uFt: { value: new Float32Array(SH) }, uEye: { value: new THREE.Vector2(28.5, 33) }, uFwd: { value: new THREE.Vector2(0, -1) }, uCodex: { value: null }, uMine: { value: null }, uCracks: { value: null }, uMap: { value: null }, uGrass: { value: null }, uLand: { value: landPicture(THREE) }, uMe: { value: new THREE.Vector3(0, -99, 0) } };
   let on = false, tris = 0;
   const picture = (name, o = {}) => new Promise((ok, no) => new THREE.TextureLoader().load(`${DIR}${name}.webp?v=${V}`, (t) => { if (small && name === 'map') less(t, 1536); t.colorSpace = THREE.NoColorSpace; t.anisotropy = maxAniso; t.wrapS = t.wrapT = o.clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping; ok(t); }, undefined, no));
   const got = (r) => { if (!r.ok) throw new Error('rocky floor'); return r; };
   const mat = new THREE.ShaderMaterial({ uniforms: u, side: THREE.DoubleSide,
     vertexShader: `attribute vec3 aN; attribute vec4 aC; varying vec3 vP, vN; varying vec4 vC; varying float vD; uniform vec2 uEye, uFwd;
       void main() { vP = position; vN = aN; vC = aC; vec4 m = viewMatrix * vec4(position, 1.0); vD = -m.z; gl_Position = projectionMatrix * m; }`,
-    fragmentShader: `varying vec3 vP, vN; varying vec4 vC; varying float vD; uniform sampler2D uCodex, uMine, uCracks, uMap, uGrass; ${BD} ${CLEAR} uniform vec4 uSh[${SH}]; uniform float uFt[${SH}]; uniform vec2 uEye;
+    fragmentShader: `varying vec3 vP, vN; varying vec4 vC; varying float vD; uniform sampler2D uCodex, uMine, uCracks, uMap, uGrass; ${LAND} ${CLEAR} uniform vec4 uSh[${SH}]; uniform float uFt[${SH}]; uniform vec2 uEye;
       vec2 h2(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
       // (release 116, the owner: "They are overpowering the character") rock and bare ground are toned down: less colour, less contrast
       vec3 soft(vec3 c) { float l = dot(c, vec3(0.30, 0.59, 0.11)); c = mix(vec3(l), c, 0.78); return mix(c, vec3(0.870, 0.775, 0.665), 0.25); }
+      uniform vec3 uMe; ${SEEN}
       void main() {
         vec3 c; float kind = vC.a * 2.55, green = 0.0;
+        if (kind > 0.5 && holed(vP)) discard;
         vec2 p = vP.xz; float out_ = bd(p); if (kind < 0.5 && (out_ > 9.5 || clearOf(p) < 0.0)) discard;
         vec4 m = texture2D(uMap, (p + vec2(70.0, 140.0)) / vec2(196.0, 336.0));
         if (kind > 1.5) c = mix(vC.rgb, vec3(0.66, 0.50, 0.42), 0.62);
@@ -40,7 +43,7 @@ export function createRocky({ THREE, scene, ground, maxAniso, small = false }) {
           vec2 X = dFdx(p), Y = dFdy(p);
           float grain = textureGrad(uCodex, p / 2.3, X / 2.3, Y / 2.3).g;
           float e = smoothstep(-0.012, 0.012, (d2 - d1) * 0.5 + (grain - 0.54) * 0.16), far = smoothstep(16.0, 30.0, vD);
-          float crk = 1.0 - smoothstep(-9.0, -3.0, out_ + (m.g - 0.5) * 6.0), a = kind > 0.15 ? 1.0 : step(vP.y, 0.08);      // low ground is Claude's, the plates a step higher are Codex's
+          float crk = (1.0 - smoothstep(-9.0, -3.0, out_ + (m.g - 0.5) * 6.0)) * smoothstep(0.5, 3.0, land(p).b), a = kind > 0.15 ? 1.0 : step(vP.y, 0.08);      // low ground is Claude's, the plates a step higher are Codex's
           vec3 A = vec3(0.0), B = vec3(0.0);
           if (a < 1.0) { const float S = 6.6; A = textureGrad(uCodex, p / S + h2(c1 + 7.0), X / S, Y / S).rgb; if (e < 1.0) A = mix(textureGrad(uCodex, p / S + h2(c2 + 7.0), X / S, Y / S).rgb, A, e); }
           else {
@@ -50,6 +53,7 @@ export function createRocky({ THREE, scene, ground, maxAniso, small = false }) {
             B = mix(B, vec3(0.70, 0.50, 0.37), crk * (1.0 - smoothstep(-px, px, f))); B = mix(B, vec3(0.44, 0.32, 0.27), crk * (1.0 - smoothstep(-px, px, d)) * (1.0 - 0.35 * far));
           }
           c = mix(A, B, a);
+          { float w = land(p).b, on = 1.0 - smoothstep(-0.5, 0.9, w + (grain - 0.54) * 2.4 + (m.b - 0.5) * 1.6); c = mix(c * vec3(0.955, 0.93, 0.915), mix(c, vec3(0.865, 0.715, 0.560), 0.46), on); }
           if (out_ > -9.0 && vP.y < 0.08) {      // where the rocks end: bare earth first in tufts, then the meadow itself, over some fifteen steps
             vec2 gu = vec2((28.5 - p.x) / 3.088235 + 0.46, (p.y - 33.0) / 3.088235 + 0.5); vec3 gr = texture2D(uGrass, gu).rgb;
             float edge = out_ + (m.g - 0.5) * 8.0 + (m.b - 0.5) * 6.0 + (grain - 0.54) * 7.0, leaf = (0.62 - gr.g) * 5.0;      // the dark drawn tufts reach furthest into the bare earth
@@ -64,8 +68,8 @@ export function createRocky({ THREE, scene, ground, maxAniso, small = false }) {
         gl_FragColor = vec4(c, 1.0);
       }` });
   const ink = new THREE.ShaderMaterial({ uniforms: u, side: THREE.BackSide,
-    vertexShader: `attribute vec3 aN; uniform vec2 uEye, uFwd; void main() { vec4 m = viewMatrix * vec4(position, 1.0); float w = clamp(-m.z * 0.0007, 0.0016, 0.010); gl_Position = projectionMatrix * viewMatrix * vec4(position + aN * w, 1.0); }`,
-    fragmentShader: `void main() { gl_FragColor = vec4(0.63, 0.51, 0.45, 1.0); }` });
+    vertexShader: `attribute vec3 aN; varying vec3 vP; uniform vec2 uEye, uFwd; void main() { vP = position; vec4 m = viewMatrix * vec4(position, 1.0); float w = clamp(-m.z * 0.0007, 0.0016, 0.010); gl_Position = projectionMatrix * viewMatrix * vec4(position + aN * w, 1.0); }`,
+    fragmentShader: `varying vec3 vP; uniform vec3 uMe; ${SEEN} void main() { if (holed(vP)) discard; gl_FragColor = vec4(0.63, 0.51, 0.45, 1.0); }` });
   const ready = Promise.all([picture('codex'), picture('mine'), picture('cracks'), picture('map', { clamp: 1 }), new Promise((ok, no) => new THREE.TextureLoader().load('/static/draft-grass/ground.webp?v=1', (t) => { t.colorSpace = THREE.NoColorSpace; t.anisotropy = maxAniso; t.wrapS = t.wrapT = THREE.RepeatWrapping; ok(t); }, undefined, no)), fetch(`${DIR}rocky.bin?v=${V}`).then(got).then((r) => r.arrayBuffer()), fetch(`${DIR}heights.bin?v=${V}`).then(got).then((r) => r.arrayBuffer())]).then(([a, b, c, d, gt, bin, hb]) => {
     u.uGrass.value = gt;
     land = new Uint8Array(hb); if (land.length !== G.n * G.m) throw new Error('rocky floor heights');
@@ -83,7 +87,7 @@ export function createRocky({ THREE, scene, ground, maxAniso, small = false }) {
     on = true;
   });
   // how high the land is here: the ledges and every boulder's top, smooth between the map's dots (16 to a square)
-  const G = { n: 2240, m: 2176, r0: -42, s0: -40, q: 16, unit: 0.016 }; let land = null;
+  const G = { n: 1664, m: 2880, r0: -24, s0: -62, q: 16, unit: 0.016 }; let land = null;
   function height(x, y) {
     if (!on) return 0;
     const fx = (x - G.r0) * G.q, fy = (y - G.s0) * G.q, i = Math.floor(fx), j = Math.floor(fy); if (i < 0 || j < 0 || i >= G.n - 1 || j >= G.m - 1) return 0;
@@ -93,7 +97,7 @@ export function createRocky({ THREE, scene, ground, maxAniso, small = false }) {
     const e = p && p.e; if (!on || !e) return;
     [p, ...more].slice(0, SH).forEach((q, i) => { const g = height(q.e.x, q.e.y), up = Math.max(0, q.e.other ? (q.e.z || 0) - g : q.e.z || 0); u.uFt.value[i] = g; u.uSh.value[i].set(q.lieAt ? q.lieAt[0] : q.e.x, q.lieAt ? q.lieAt[1] : q.e.y, q.size * ((q.lieAt ? q.lieAt[2] : 0.28) - Math.min(0.08, up * 0.05)), Math.max(0.25, 1 - up * 0.5)); });
     for (let i = 1 + more.length; i < SH; i++) u.uSh.value[i].w = 0;
-    u.uEye.value.set(e.x, e.y); u.uFwd.value.set(-Math.sin(yaw), -Math.cos(yaw));
+    u.uEye.value.set(e.x, e.y); u.uMe.value.set(e.x, height(e.x, e.y) + (p.size || 1.25) * 0.62, e.y); u.uFwd.value.set(-Math.sin(yaw), -Math.cos(yaw));
   }
   const drop = () => 0;
   return { ready, update, drop, height, get brush() { return u.uCodex.value; }, get on() { return on; }, count: () => tris };

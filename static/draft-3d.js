@@ -12,8 +12,8 @@ import { createTitans } from '/static/draft-titans.js?v=220';
 import { createCreeps } from '/static/draft-creeps.js?v=202';
 import { createFalls } from '/static/draft-falls.js?v=203';
 import { createGrass } from '/static/draft-grass.js?v=207';
-import { createRocky, bd, BD } from '/static/draft-rocky.js?v=212';
-import { createBorder, pavePicture, PAVING, CLEAR, edge, keep as fence, height as wallAt } from '/static/draft-border.js?v=202';      // (14 Dec 2026) the curved wall round the map, and the paving round the bases
+import { createRocky, bd } from '/static/draft-rocky.js?v=212';
+import { LAND, landPicture } from '/static/draft-land.js?v=201'; import { createBorder, pavePicture, PAVING, CLEAR, edge, keep as fence, height as wallAt } from '/static/draft-border.js?v=202';      // (14 Dec 2026) the curved wall round the map, and the paving round the bases
 import { createBases, spot, OFF, BASES, FOOT, seen } from '/static/draft-bases.js?v=205';      // (13 Dec 2026) the two sides' bases
 import { createGuard } from '/static/draft-guard.js?v=205';      // and what guards them
 import { createBasic, MOVES as FIGHT, ROUND } from '/static/draft-basic.js?v=214';      // (release 137)
@@ -88,8 +88,8 @@ export function start(ctx) {
   // the meadow all round, and the rocks in the middle of it (a third of the map), blended into one another
   let floor3 = null;
   function createFloor() {
-    const g = createGrass({ THREE, scene: meadow, ground, maxAniso, pave: { PAVING, picture: pavePicture(THREE, maxAniso) }, hole: { bd, BD: BD + CLEAR + OFF.replace('return min(', 'return min(clearOf(p), min(').replace('; }', '); }') } }), r = createRocky({ THREE, scene: meadow, ground, maxAniso, small: matchMedia('(pointer: coarse)').matches }), b = createBases({ THREE, scene: meadow, maxAniso, small: matchMedia('(pointer: coarse)').matches }); const w = createBorder({ THREE, scene: meadow, maxAniso, small: matchMedia('(pointer: coarse)').matches, brush: r.ready.then(() => r.brush) }); floor3 = { rocky: r, bases: b, border: w };
-    return { ready: Promise.all([g.ready, r.ready.then(g.open).catch((err) => console.error(err)), b.ready.catch((err) => console.error(err)), w.ready.catch((err) => console.error(err))]), update: (...x) => { g.update(...x); r.update(...x); b.update(...x); }, drop: g.drop, height: (x, y) => Math.max(r.height(Math.max(-41.8, Math.min(97.8, x)), y), b.height(x, y)) + wallAt(x, y) /* (the wall stands on the land under it, up on the cliffs too) */, get on() { return g.on; }, count: () => g.count() + r.count() + b.count() + w.count() };
+    const g = createGrass({ THREE, scene: meadow, ground, maxAniso, land: landPicture(THREE), pave: { PAVING, LAND, picture: pavePicture(THREE, maxAniso) }, hole: { bd, BD: LAND + CLEAR + OFF.replace('return min(', 'return min(clearOf(p), min(').replace('; }', '); }') } }), r = createRocky({ THREE, scene: meadow, ground, maxAniso, small: matchMedia('(pointer: coarse)').matches }), b = createBases({ THREE, scene: meadow, maxAniso, small: matchMedia('(pointer: coarse)').matches }); const w = createBorder({ THREE, scene: meadow, maxAniso, small: matchMedia('(pointer: coarse)').matches, brush: r.ready.then(() => r.brush) }); floor3 = { rocky: r, bases: b, border: w };
+    return { ready: Promise.all([g.ready, r.ready.then(g.open).catch((err) => console.error(err)), b.ready.catch((err) => console.error(err)), w.ready.catch((err) => console.error(err))]), update: (...x) => { g.update(...x); r.update(...x); b.update(...x); }, drop: g.drop, height: (x, y) => Math.max(r.height(x, y), b.height(x, y)) + wallAt(x, y) /* (the wall stands on the land under it, up on the cliffs too) */, get on() { return g.on; }, count: () => g.count() + r.count() + b.count() + w.count() };
   }
   // (release 105) the drawn meadow, unless a ground picture was uploaded; if it can't load, the plain floor stays
   function openField() {

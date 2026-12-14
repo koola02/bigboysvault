@@ -2,10 +2,9 @@
 // "Add a bit tall walls 3d background drawing (with maybe a few trees drawing on the other side of the wall) around the map to signify map borders - and make sure that the far away back ground
 // drawing is still visible", "Extend each base tiles to the ground but the extension isnt considered part of the base".
 // The curve, the stone wall along it, the trees behind it and the paving round both bases. Made by GPTcode/3d/out/rocky_sides (curve.py, wall.py, tiles.py, trees.py).
-const DIR = '/static/draft-border/', V = 2;
-// how far outside the map (x, y) is: under 0 inside, in squares, right near the curve. 140 squares wide in the middle, narrowing to a round end behind each base (curve.py has the same sum)
-export const edge = (x, y) => { const X = Math.abs(x - 28), t = Math.abs(y - 28), s = Math.max(0, t - 55) / 85, p = s > 0 ? Math.pow(s, 0.6) : 0, w = Math.max(1, 70 - 20.5 * p * s), k = 0.385882 * p, v = Math.max(0, (t - 112) / 28), z = v > 0 ? Math.pow(v, 1.4) : 0, r = Math.max(1e-6, Math.sqrt((X / w) ** 2 + z * v)); return ((r - 1) * r) / Math.hypot(X / w / w, 0.0428571 * z + (X * X * k) / (w * w * w)); };
-export const EDGE = 'float edge(vec2 q) { float X = abs(q.x - 28.0), t = abs(q.y - 28.0), s = max(0.0, t - 55.0) / 85.0, p = pow(s, 0.6), w = max(1.0, 70.0 - 20.5 * p * s), k = 0.385882 * p, v = max(0.0, (t - 112.0) / 28.0), z = pow(v, 1.4), r = max(1e-6, sqrt(X * X / w / w + z * v)); return (r - 1.0) * r / length(vec2(X / w / w, 0.0428571 * z + X * X * k / (w * w * w))); }';
+const DIR = '/static/draft-border/', V = 3;
+// The curve itself: static/draft-land.js (15 Dec 2026: the two-lane map).
+export { edge, LAND as EDGE } from '/static/draft-land.js?v=201'; import { edge, LAND as EDGE, PAVED as ROUND, landPicture } from '/static/draft-land.js?v=201';
 // e is brought back inside, at least `pad` squares from the wall's foot. Gives true if it had to be
 export function keep(e, pad = 1.05) {
   let moved = false; for (let i = 0; i < 5; i++) { const d = edge(e.x, e.y) + pad; if (d <= 1e-4) break; moved = true; const h = 0.01, gx = edge(e.x + h, e.y) - edge(e.x - h, e.y), gy = edge(e.x, e.y + h) - edge(e.x, e.y - h), l = Math.hypot(gx, gy) || 1; e.x -= (gx / l) * d; e.y -= (gy / l) * d; } return moved;
@@ -14,7 +13,7 @@ export function keep(e, pad = 1.05) {
 export const TALL = 2.55;
 export const height = (x, y) => (edge(x, y) > 0 ? TALL : 0);
 // the paving: a round place in front of each base and beside it. Only drawn: whoever stands on it is not in the base (static/draft-bases.js). [its middle, how far it goes, the base's middle]
-const PAVED = [{ x: 28, y: 156.9, r: 46.8, bx: 28, by: 147 }, { x: 28, y: -97.4, r: 49, bx: 28, by: -91 }];
+const PAVED = ROUND.map((p) => ({ ...p, bx: p.x, by: p.y }));
 export const paved = (x, y) => PAVED.some((p) => Math.hypot(x - p.x, y - p.y) < p.r);
 const f1 = (v) => v.toFixed(2);
 // on the grass floor's own ground (static/draft-grass.js): no grass stands there, and its colour
@@ -39,7 +38,7 @@ export const PAVING = `uniform sampler2D uPave; ${EDGE}
   }`;
 // the trees: Codex's drawings (GPTcode/art/trees_wall), upright, always facing whoever looks; they never move. [x, y, which drawing, how big (under 0: the other way round)]
 const KINDS = [[0.00391, 0.15527, 0.45605, 0.49219, 8.2, 11.0], [0.46387, 0.00781, 0.75293, 0.49219, 10.4, 6.21], [0.76074, 0.23438, 0.96387, 0.49219, 5.4, 4.25], [0.00391, 0.50781, 0.21973, 0.99219, 11.6, 5.17], [0.22754, 0.58984, 0.50879, 0.99219, 8.8, 6.15], [0.5166, 0.63477, 0.73633, 0.99219, 5.8, 3.57]];      // where each of the six drawings lies on trees.webp; how tall and how wide it is
-const TREES = [[109.3, 95.6, 3, 0.99], [100.3, 126, 4, -1.05], [93.8, 144.8, 2, -1.03], [80.3, 162.2, 5, -1.02], [62.8, 171.7, 3, 0.96], [57.6, 176.3, 2, -0.86], [59.9, 182, 1, -1.12], [47.6, 176, 3, 0.9], [28.9, 177.7, 0, 0.98], [24, 180.4, 3, 1.09], [1.5, 174.3, 4, -1.01], [-1.8, 180.2, 0, 0.87], [-20.1, 165.7, 2, -1.1], [-34.3, 154.7, 3, 1.05], [-38.4, 147.1, 3, -0.99], [-43.1, 131.1, 4, 1], [-52.6, 123.8, 2, 0.94], [-46.4, 120.5, 1, 1.04], [-49.4, 100.1, 3, -0.93], [-56.1, 105.5, 1, 0.91], [-60.5, -36.4, 1, -1.04], [-47.7, -47.3, 4, 0.91], [-41.3, -76.7, 0, -1.07], [-31.7, -99.3, 3, -0.96], [-16.2, -111.6, 3, 1.07], [1, -118.5, 4, -0.92], [29.6, -120.9, 4, -0.88], [28.8, -128.4, 5, 0.92], [48.4, -119.7, 2, 1.1], [68.4, -113.6, 3, 1.09], [74.3, -120.4, 3, -0.91], [90.6, -96.5, 3, -1.06], [99.4, -77.1, 2, 0.89], [103.9, -52.3, 4, -0.92]];
+const TREES = [[18.6, -120.4, 2, 0.87], [23.2, -121.5, 1, 1.03], [9.9, -127.6, 3, -0.96], [7.7, -117.4, 4, 1.04], [-6.9, -115, 0, -1.04], [-6, -98.8, 4, 0.9], [-25, -89.6, 1, 0.99], [-47.5, -56.4, 5, -0.96], [-49.6, -43.7, 3, 0.92], [-55.7, -44.5, 1, 1.07], [-50.3, -15.7, 4, -1.12], [-49.9, -1.5, 5, 0.98], [-50.4, -6.7, 5, -1.02], [-50.9, 7.2, 0, -0.97], [-51.8, 15.8, 3, -0.93], [-59, 7.1, 0, 0.98], [-51.1, 32.3, 3, -0.98], [-50.4, 46.2, 4, -0.99], [-50.8, 38.8, 1, 0.92], [-56.4, 45.3, 2, 0.95], [-49.7, 74.1, 4, 0.95], [-55.3, 73.5, 1, 1], [-50.8, 64.1, 4, 0.98], [-50.2, 90.6, 3, -1.01], [-55.5, 88, 5, -0.91], [-47, 114, 1, -0.86], [-40.7, 129.8, 3, -1.04], [-41.3, 136, 1, -1.1], [-21.1, 145.6, 1, 0.95], [-7.3, 151.8, 1, -1.09], [10.1, 173.3, 3, -0.94], [25.6, 176.8, 2, -1.11], [20.9, 180.6, 1, 0.88], [35.9, 175.4, 0, 1.1], [45.5, 175.2, 0, 1.07], [59.2, 157.4, 5, 1.09], [69.6, 148.8, 2, 1.06], [88.9, 139.9, 3, -1.02], [101.9, 120.8, 4, 0.9], [104, 111.2, 4, 0.95], [105.6, 99.9, 4, 1.11], [106.9, 105.1, 0, 0.87], [106.3, 95.3, 0, -0.88], [106.3, 83.8, 1, -0.92], [115.5, 93.9, 3, 1.01], [105.1, 63.3, 3, -1.03], [109.3, 68.5, 3, 0.88], [115.3, 68.2, 4, -0.92], [106.4, 41.7, 4, -0.88], [113.8, 42.9, 5, 0.92], [106.9, 24.2, 2, 1.1], [106.7, 5.3, 3, 1.09], [115.2, 3.7, 3, -0.91], [105.8, -18.1, 3, -1.06], [106.7, -36.6, 2, 0.89], [102.4, -62.8, 4, -0.92], [87.5, -84, 4, 1.08], [68.8, -92.1, 1, -1.03], [56.2, -108, 3, 0.92], [66.4, -104.7, 1, -0.95]];
 export const pavePicture = (THREE, maxAniso) => new Promise((ok, no) => new THREE.TextureLoader().load(`${DIR}paving.webp?v=${V}`, (t) => { t.colorSpace = THREE.NoColorSpace; t.anisotropy = maxAniso; t.flipY = false; ok(t); }, undefined, no));
 
 export function createBorder({ THREE, scene, maxAniso, brush, small = false }) {

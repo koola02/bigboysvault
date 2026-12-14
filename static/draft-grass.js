@@ -8,8 +8,8 @@
 const T = 4.2 / 1.36, R = 8, HOME = [28.5, 33], DIR = '/static/draft-grass/', V = 1;
 const LAYOUT = '0313220103002133310002031222030132212320001010023300002201322222032221311222113133301103021312111211321202012033131210032';      // which piece lies where round the start, 11 x 11
 
-export function createGrass({ THREE, scene, ground, maxAniso, hole, pave = null }) {      // (pave: the paving round the bases, static/draft-border.js: its sums, and its picture on the way)
-  const SH = 10, u = { uSh: { value: Array.from({ length: SH }, () => new THREE.Vector4(0, 0, 1, 0)) }, uEye: { value: new THREE.Vector2(...HOME) }, uFwd: { value: new THREE.Vector2(0, -1) }, uHole: { value: 0 }, uPave: { value: null }, uLie: { value: Array.from({ length: 5 }, () => new THREE.Vector4(0, 0, 1, 0)) } };      // (uLie: whoever lies there presses the grass down under them: where, how far round, how much)
+export function createGrass({ THREE, scene, ground, maxAniso, hole, land = null, pave = null }) {      // (pave: the paving round the bases, static/draft-border.js: its sums, and its picture on the way)
+  const SH = 10, u = { uSh: { value: Array.from({ length: SH }, () => new THREE.Vector4(0, 0, 1, 0)) }, uEye: { value: new THREE.Vector2(...HOME) }, uFwd: { value: new THREE.Vector2(0, -1) }, uHole: { value: 0 }, uLand: { value: land }, uPave: { value: null }, uLie: { value: Array.from({ length: 5 }, () => new THREE.Vector4(0, 0, 1, 0)) } };      // (uLie: whoever lies there presses the grass down under them: where, how far round, how much)
   const paint = (m, blades) => {
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, u);
@@ -18,7 +18,7 @@ export function createGrass({ THREE, scene, ground, maxAniso, hole, pave = null 
         vG = (modelMatrix * ${blades ? 'instanceMatrix * ' : ''}vec4(position, 1.0)).xz; float far = distance(vG, uEye);
         ${blades ? `transformed.y *= 1.0 - smoothstep(${((R - 4) * T).toFixed(2)}, ${((R - 0.5) * T).toFixed(2)}, far);${hole ? ' if (uHole > 0.5) { float thin = smoothstep(-2.5, 6.5, bd(vG)), q = fract(sin(dot(floor(vG * 1.6), vec2(12.9898, 78.233))) * 43758.5453); transformed.y *= smoothstep(q - 0.12, q + 0.12, thin * 1.24 - 0.12); } transformed.y *= step(0.0, based(vG));' : ''} for (int i = 0; i < 5; i++) if (uLie[i].w > 0.0) transformed.y *= 1.0 - 0.94 * uLie[i].w * (1.0 - smoothstep(0.72, 1.0, length((vG - uLie[i].xy) / uLie[i].z)));` : `vMapUv = vec2((${HOME[0].toFixed(1)} - vG.x) / ${T.toFixed(6)} + 0.46, (vG.y - ${HOME[1].toFixed(1)}) / ${T.toFixed(6)} + 0.5);`}
 `);
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vG; uniform vec2 uEye; uniform vec4 uSh[' + SH + ']; uniform float uHole;' + (hole ? hole.BD : '') + (pave && !blades ? pave.PAVING : ''))
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vG; uniform vec2 uEye; uniform vec4 uSh[' + SH + ']; uniform float uHole;' + (hole ? hole.BD : '') + (pave && !blades ? pave.PAVING.replace(pave.LAND, '') : ''))
         .replace('#include <map_fragment>', `#include <map_fragment>
         ${hole && !blades ? 'if (uHole > 0.5 && bd(vG) < 8.5 && clearOf(vG) > 0.0) discard;' : ''}
         ${blades ? '{ vec2 t = vMapUv * 512.0; float l = max(0.0, 0.5 * log2(max(dot(dFdx(t), dFdx(t)), dot(dFdy(t), dFdy(t))))); diffuseColor.a *= 1.0 + 0.28 * l; }      // far-off grass stays as thick as near' : ''}
