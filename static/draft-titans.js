@@ -9,6 +9,8 @@
 // them can be hit (`skin`), everything they have is twice what it was (TWICE), they go for the player, the practice enemy or a shadow, whoever is at hand (`folk`), and now and then they take one up and bite (devour).
 // Their moves and their numbers (how long, how fast, when and where it hits) come with each model: /static/draft-titans/<name>.glb and .json (made in GPTcode 3d/out/titan_*).
 import { tune, part as hundredths } from '/static/draft-tune.js?v=201';
+import { DENS, wild } from '/static/draft-land.js?v=201';
+import { createWay } from '/static/draft-way.js?v=200';
 import { hairOn } from '/static/draft-smiling.js?v=216';
 const V = 7, AT = '/static/draft-titans/', METRE = 1.765 / 2.4, TALL = 4.8 * METRE;      // (METRE: how many squares; Taurion, 2.4 m, is 1.765 of them)
 const KIND = [
@@ -17,32 +19,34 @@ const KIND = [
   { id: 'longhair', name: 'Long-Haired', wide: 0.75, harm: { attack1: 18, attack2: 22, attack3: 20, attack4: 27, attack5: 18, attack6: 24, attack7: 18 } },
   // (`pace`: the owner, 13 Dec 2026, night: "that tall titan should be 30% slower as he has big steps": his legs, not his blows)
   // (the owner, 13 Dec 2026: "he's tall titan 3x the height of other titan. His running is scary, like how other jolly looking titans run") `big`: how many times the others' height; he is played just as his moves were made
-  { id: 'smiling', name: 'Smiling', wide: 2.2, big: 3, pace: 0.7, stop: 2.4, see: 58, near: 24, tough: 0.5, hair: true, harm: { attack1: 34, attack2: 40, attack3: 30, attack4: 36, attack5: 34, attack6: 46, attack7: 32 } },
+  // (the owner, 15 Dec 2026: "Decrease size of tall titan by 35%") `size`: how much of its model's own size; its steps are that much smaller too, and as it was 30% slower than its moves were made, it now goes over the ground nearly as fast as before
+  { id: 'smiling', name: 'Smiling', wide: 1.45, big: 1.95, size: 0.65, stop: 1.6, see: 58, near: 24, tough: 0.5, hair: true, harm: { attack1: 34, attack2: 40, attack3: 30, attack4: 36, attack5: 34, attack6: 46, attack7: 32 } },
 ].filter((k) => !k.soon);      // (harm: the whole attack; one with two or three blows shares it among them; stop: so near its body comes to you, never through you)
 // SEE: in plain sight from here it has seen you; NEAR: here it knows of you behind a tree too; LOSE: so far from you it gives up.
-const SEE = 26, NEAR = 11, LOSE = 46, STEP = 0.75, TWICE = 2, TOUGH = 0.34 / TWICE, HIGH = 1.1;      // (TOUGH: how much of a blow reaches its hundred of health; HIGH: jump this high and the ground blows miss)
+const SEE = 26, NEAR = 11, GIVEUP = 46, STEP = 0.75, TWICE = 2, TOUGH = 0.34 / TWICE, HIGH = 1.1;      // (TOUGH: how much of a blow reaches its hundred of health; HIGH: jump this high and the ground blows miss)
 
 // (the owner, 13 Dec 2026, night: "Titans level 1 current stats 20% less. Then back to current stats at level 2 after 10 mins. Plus 50% at level 3 after 20 mins. Killed titans would reappear in every 10, 20, 30 mins") By the battle's
 // clock (the server's: src/draft_level.rs): how hard they hit and how much they bear at each level; a titan that was beaten is back at the next ten minutes at which it is there at all (`here`)
 // (the owner, 14 Dec 2026: all of it can be set by the admins, static/draft-adjust.js; these are the game's own)
 const MARK = { get secs() { return Math.max(30, tune('titan.mark', 10) * 60); } }, MIGHT = [80, 100, 150];
-// (the owner, 14 Dec 2026, with a drawing of the map: "The blue dot means the location of each titan. Then the blue circle is the range or distance they can chase a character ... At the start of a match, only two titans would appear - 1 each
-// per their location. On 10 min mark the other two only will appear - tall titan and long haired titan ... (a bit wider chase area). On 20 min mark, all 4 titan appear - 2 per dot or location ... with wider chase area") PLACES: the two dots,
-// on the map; CHASE: how far from its dot one goes at each level, and nobody farther off is any business of its (squares); BESIDE: where two share a dot, so far to either side of it
-export const PLACES = [[-25.4, 27.6], [73.5, 27.6]], CHASE = [28.9, 34, 40]; const BESIDE = 6;
-// is the `n`-th of them there in the `mark`-th ten minutes? The same in src/draft_titan.rs
-export const here = (n, mark) => mark >= 2 || (mark < 1) === (n < 2);
+// (the owner, 15 Dec 2026: "The rocky ground is the titan's dangerous zone"; "Add two titans each side"; "every 5 min mark - pair of titans switch sides. Fallen titan would also respawn every 5 min mark following their assigned switched
+// location") All four are there from the start, two on either half of the rocky ground, in the places the plan of the map has for them (DENS: static/draft-land.js). At every TURN both pairs change halves, and whoever was beaten is back.
+// They hunt over all of their half and never leave it: not the lanes, the bases, nor the safe way across between the halves
+const TURN = { get secs() { return Math.max(20, tune('titan.turn', 5) * 60); } };
+// which half of the map: 0 the dark base's (the upper one), 1 the blue one's
+export const halfOf = (x, y) => (y < 28 + 0.51 * (x - 28) ? 0 : 1);
 const dice = (n) => () => { n = (n + 0x6d2b79f5) | 0; let t = Math.imul(n ^ (n >>> 15), 1 | n); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 export const levelAt = (secs) => Math.min(MIGHT.length, 1 + Math.floor(Math.max(0, secs) / MARK.secs));
-// which of the two places is the `n`-th one's: by the battle's number, so the same for everybody in it; of either pair one at each
-export const sideOf = (n, seed) => { const roll = dice(seed), a = roll() < 0.5 ? 1 : 0, b = roll() < 0.5 ? 1 : 0; return (n + (n < 2 ? a : b)) % 2; };
+// on which half the `n`-th one is in the `turn`-th five minutes: by the battle's number, so the same for everybody in it; of the first two one on each, and of the other two (the Long-Haired, the Smiling) too
+export const sideOf = (n, seed, turn = 0) => { const roll = dice(seed), a = roll() < 0.5 ? 1 : 0, b = roll() < 0.5 ? 1 : 0; return (n + (n < 2 ? a : b) + turn) % 2; };
+export const denOf = (n, seed, turn) => DENS[sideOf(n, seed, turn) * 2 + (n < 2 ? 0 : 1)];
 
 // what each of them is and does, as the admins set it or as the game has it: how much harm it bears at level 2, what a whole attack of its takes, how far it sees (map squares), how much of somebody's health its bite takes (hundredths)
-export const TITANS = KIND, healthOwn = (K) => 100 / (TOUGH * (K.tough || 1)), harmOwn = (K, k) => (K.harm[k] || 18) * (K.big ? 1 : TWICE), sightOwn = (K) => K.see || SEE, LEVELS = MIGHT;
+export const TITANS = KIND, healthOwn = (K) => 100 / (TOUGH * (K.tough || 1)), harmOwn = (K, k) => (K.harm[k] || 18) * (K.big ? 1 : TWICE), sightOwn = (K) => K.see || SEE, LEVELS = MIGHT, FAROFF = GIVEUP * 1.36;
 const healthOf = (K) => tune(`titan.${K.id}.health`, healthOwn(K)), harmOf = (K, k) => tune(`titan.${K.id}.${k}`, harmOwn(K, k)), sightOf = (K) => tune(`titan.${K.id}.see`, sightOwn(K) * 1.36) / 1.36;
 
 export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo, sound, others = () => [], me = () => null, onHurt, onShove, onSeize = () => {}, onDrain = () => {}, warm = async () => {}, phone, pass = () => true, open = () => true, field = () => true }) {
-  const all = [], V3 = (x, y, z) => new THREE.Vector3(x, y, z), rnd = (a, b) => a + Math.random() * (b - a); let t0 = 0, shown = false, coming = null, lost = 0;
+  const all = [], V3 = (x, y, z) => new THREE.Vector3(x, y, z), rnd = (a, b) => a + Math.random() * (b - a); let t0 = 0, shown = false, coming = null, lost = 0, bots = [];
   // ---------------------------------------------------------------- dust and steam: soft puffs, a fixed few
   const puffs = [], puffPic = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 2, 32, 32, 31); g.addColorStop(0, 'rgba(255,255,255,.95)'); g.addColorStop(0.55, 'rgba(255,255,255,.5)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
   for (let i = 0; i < (phone ? 26 : 48); i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffPic, transparent: true, depthWrite: false, opacity: 0 })); s.visible = false; scene.add(s); puffs.push({ s, t: 9, life: 1, v: V3(0, 0, 0), r: 1, o: 0.5 }); }
@@ -51,35 +55,33 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
   const dust = (x, z, n, r) => { const y = W.heightAt(x, z); for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, d = Math.random() * r; puff(x + Math.cos(a) * d, y + 0.12, z + Math.sin(a) * d, rnd(0.3, 0.55) * (0.6 + r * 0.5), 0.5, rnd(0.5, 0.9), rnd(0.3, 0.8), false); } };
   // ---------------------------------------------------------------- a flat, dry enough place by the den that is wanted
   function level(x, y) { const h = W.heightAt(x, y); let w = 0; for (const r of [0.8, 1.6, 2.6]) for (let k = 0; k < 8; k++) w = Math.max(w, Math.abs(W.heightAt(x + Math.cos(k * 0.785) * r, y + Math.sin(k * 0.785) * r) - h)); return w + h * 0.2; }
-  function den(x, y, off = null) { const free = (X, Y) => !off || Math.hypot(X - off[0], Y - off[1]) >= 1.6 * BESIDE; let best = [x, y], at = free(x, y) ? level(x, y) : 1e9; for (let r = 2; r < 14 && at > 0.25; r += 1.5) for (let k = 0; k < 14; k++) { const a = k * 0.449 + r, X = x + Math.cos(a) * r, Y = y + Math.sin(a) * r, l = level(X, Y) + r * 0.01; if (l < at && free(X, Y)) { at = l; best = [X, Y]; } } return best; }      // (`off`: somebody else's, not too near to it)
+  function den(x, y, half) { const free = (X, Y) => wild(X, Y) < -2 && halfOf(X, Y) === half; let best = [x, y], at = free(x, y) ? level(x, y) : 1e9; for (let r = 2; r < 14 && at > 0.25; r += 1.5) for (let k = 0; k < 14; k++) { const a = k * 0.449 + r, X = x + Math.cos(a) * r, Y = y + Math.sin(a) * r, l = level(X, Y) + r * 0.01; if (l < at && free(X, Y)) { at = l; best = [X, Y]; } } return best; }
   // ---------------------------------------------------------------- the battle's clock and number, as the server last said; and where each of them lives at this time of it
   const life = { secs: 0, at: performance.now(), seed: 0 }, clock = () => life.secs + (performance.now() - life.at) / 1000, might = () => { const l = levelAt(clock()); return Math.max(0.01, hundredths(`titan.l${l}`, MIGHT[l - 1])); };
-  // its dot, and the level ground by it where it lives (two at one dot: one to either side); both are found again whenever the battle's number or who is there changes
-  const markNow = () => Math.floor(Math.max(0, clock()) / MARK.secs), seatAt = (mark) => `${life.seed}:${Math.min(2, mark)}`;
-  function spot(n, mark) { const at = PLACES[sideOf(n, life.seed)]; if (mark < 2) return [at, den(...at)]; const a = den(at[0], at[1] - BESIDE); return [at, n < 2 ? a : den(at[0], at[1] + BESIDE, a)]; }
-  function seat(q, mark) { const k = seatAt(mark); if (q.seat === k) return; q.seat = k; [q.place, q.home] = spot(+q.k.slice(1), mark); }
-  // how far from its dot it goes now, and whether somebody is inside that
-  const roam = () => { const l = levelAt(clock()); return Math.max(4, tune(`titan.far${l}`, CHASE[l - 1] * 1.36) / 1.36); }, inside = (q, f, more = 0) => Math.hypot(f.x - q.place[0], f.y - q.place[1]) <= roam() + more;
+  // its place in this turn, and the level ground by it where it lives; found again whenever the battle's number or the turn changes
+  const markNow = () => Math.floor(Math.max(0, clock()) / TURN.secs), seatAt = (turn) => `${life.seed}:${turn}`, ground = (x, y) => (wild(x, y) < -0.3 ? 1 + halfOf(x, y) : 0), way = createWay(W, ground);
+  function seat(q, turn) { const k = seatAt(turn); if (q.seat === k) return; const n = +q.k.slice(1); q.seat = k; q.half = sideOf(n, life.seed, turn); q.home = den(...denOf(n, life.seed, turn), q.half); }
+  // is somebody on its ground (`more`: so far off it still counts)?
+  const inside = (q, f, more = 0) => wild(f.x, f.y) < more && halfOf(f.x, f.y) === q.half, LOSE = () => Math.max(4, tune('titan.lose', FAROFF) / 1.36);
   // The same for everybody in the battle (the owner, 13 Dec 2026: "Only the last hitter" gets a titan's XP; src/draft_titan.rs): its health is the server's. One player's game leads each of them (`mine`: the one it is after) and
   // works out what it does, and the others show the same (`follow`); a blow on it goes to the server, and to its lead. Without the server (`on` false) each game has its own, as before
   const together = { on: false, alone: false, me: 0 }, wire = () => ({ mine: true, known: false, claim: 0, ask: false, w: null, out: [], owed: 0, heard: 0, born: 0 }), led = (q) => !together.on || q.wire.mine;
-  // when it isn't its time (`here`) there is none of it: it waits out of sight, ready to come at once
   const away = (q) => { set(q, 'dead'); q.root.visible = false; q.fellAt = -1; }, up0 = (q) => !/^(die|dead)$/.test(q.mode);
-  function settleIn(q, mark) { q.wire.w = null; q.leaves = false; seat(q, mark); [q.e.x, q.e.y] = q.home; q.e.z = W.heightAt(...q.home); q.e.face = Math.random() * 6.283; q.yaw = yawOf(q.e.face); q.u.hp = 100; q.u.show = 0; q.roared = false; q.born = life.seed; fade(q, 1); q.root.visible = true; set(q, 'calm', 'idle', 0); q.wait = rnd(2, 5); if (!here(+q.k.slice(1), mark)) away(q); }
-  // beaten, it falls; its time over while it still stands, it lets go of whoever it holds and goes off in steam (nobody has beaten it then)
+  function settleIn(q, turn, hp = 100) { q.wire.w = null; q.leaves = false; q.cover = null; q.hurtBy.clear(); seat(q, turn); [q.e.x, q.e.y] = q.good = [...q.home]; q.e.z = W.heightAt(...q.home); q.e.face = Math.random() * 6.283; q.yaw = yawOf(q.e.face); q.u.hp = hp; q.u.show = 0; q.roared = false; q.born = life.seed; fade(q, 1); q.root.visible = true; set(q, 'calm', 'idle', 0); q.wait = rnd(2, 5); }
+  // beaten, it falls; when the halves are changed it lets go of whoever it holds, goes off in steam and is on the other half, as hurt as it was
   function fall(q) { letGo(q); q.leaves = false; set(q, 'die', 'die', 0.12); q.fell = false; q.steam = 0; }
   function leave(q) { letGo(q); q.leaves = true; q.push = null; q.stun = q.slow = 0; set(q, 'die', 'idle', 0.3); q.fell = true; q.steam = 0; }
   function war(secs, seed) { life.secs = secs; life.at = performance.now(); if (seed && seed !== life.seed) { life.seed = seed; for (const q of all) if (!q.meal) settleIn(q, markNow()); } }
   // ---------------------------------------------------------------- one titan: `q` looks to the game like anybody else who can be hit
   async function bring(K, n) {
     const [{ scene: s, clips }, N, hair, locks] = await Promise.all([model(`${AT}${K.id}.glb?v=${V}`), fetch(`${AT}${K.id}.json?v=${V}`).then((r) => r.json()), K.hair && fetch(`${AT}${K.id}-hair.json?v=${V}`).then((r) => r.json()), K.hair && new THREE.TextureLoader().loadAsync(`${AT}${K.id}-hair.webp?v=${V}`)]);
-    flat(s); s.scale.setScalar(METRE); const root = new THREE.Group(), turn = new THREE.Group(), mats = new Set(); turn.add(s); root.add(turn); const B = K.big || 1, sh = shadow(TALL * B * 0.5 * (K.id === 'snout' ? 1.3 : 1), TALL * B * 0.42); root.add(sh);
+    flat(s); s.scale.setScalar(METRE * (K.size || 1)); const root = new THREE.Group(), turn = new THREE.Group(), mats = new Set(); turn.add(s); root.add(turn); const B = K.big || 1, sh = shadow(TALL * B * 0.5 * (K.id === 'snout' ? 1.3 : 1), TALL * B * 0.42); root.add(sh);
     s.traverse((o) => { if (!o.isMesh) return; o.material = o.material.clone(); mats.add(o.material); o.frustumCulled = false; });      // (its own paint, so that it can steam away alone)
     // (the owner, 14 Dec 2026: "You can fix the hair and side view") the tall one's hair is cut by the owner's own drawings, whichever is nearest to the side he is seen from: static/draft-smiling.js. And the line round him never breaks up from far off: `rim`
     let locked = null, rim = null; if (K.hair) { const o = s.getObjectByProperty('isMesh', true) && (() => { let h = null; s.traverse((x) => { if (x.isMesh && /hair/i.test(x.name + x.material.name)) h = x; }); return h; })(); if (o) { mats.delete(o.material); locked = hairOn({ THREE, mesh: o, json: hair, map: locks, head: s.getObjectByName('head'), light: phone }); mats.add(locked.material); } }
     s.traverse((o) => { if (o.isMesh && /^Ink/.test(o.material.name) && o.geometry.attributes._nr) rim = rimmed(o.material, rim); });
-    const mark = markNow(), [place, [x, y]] = spot(n, mark), e = { c: { id: 'titan', size: TALL * B, name: K.name }, x, y, z: W.heightAt(x, y), face: Math.random() * 6.283, move: 'stand', t: 0, cyc: 0, floor: 0, other: true };
-    const q = { k: `t${n}`, c: e.c, e, B, twice: N.as_is ? 1 : TWICE, size: TALL * B, wide: K.wide, root, body: s, done: true, titan: true, K, N, place, home: [x, y], seat: seatAt(mark), heed: 0, leaves: false, u: { hp: 100, show: 0, hurtT: 99 }, mixer: new THREE.AnimationMixer(s), acts: {}, cur: null, mode: 'calm', t: 0, wait: rnd(1, 4), go: null, rest: 0, turn, locked, rim, mats: [...mats], sh, yaw: 0, took: 0, tookT: 0, flinch: 0, slow: 0, stun: 0, push: null, was: 0, met: false, last: [], at: NOBODY, prey: 'me', preyT: 5, mealT: rnd(3, 8), hungry: 0, meal: null, stuck: 0, tried: -1, gait: 'run', gaitT: 0, hopT: 1, pv: [0, 0], pp: [P.x, P.y], lean: 0, pitch: 0, wire: wire() };
+    const turn0 = markNow(), half = sideOf(n, life.seed, turn0), [x, y] = den(...denOf(n, life.seed, turn0), half), m = METRE * (K.size || 1), e = { c: { id: 'titan', size: TALL * B, name: K.name }, x, y, z: W.heightAt(x, y), face: Math.random() * 6.283, move: 'stand', t: 0, cyc: 0, floor: 0, other: true };
+    const q = { k: `t${n}`, c: e.c, e, B, twice: N.as_is ? 1 : TWICE, size: TALL * B, wide: K.wide, root, body: s, done: true, titan: true, K, N, m, half, home: [x, y], seat: seatAt(turn0), heed: 0, cover: null, hurtBy: new Map(), road: null, roadT: 0, shot: {}, saw: null, good: [x, y], leaves: false, u: { hp: 100, show: 0, hurtT: 99 }, mixer: new THREE.AnimationMixer(s), acts: {}, cur: null, mode: 'calm', t: 0, wait: rnd(1, 4), go: null, rest: 0, turn, locked, rim, mats: [...mats], sh, yaw: 0, took: 0, tookT: 0, flinch: 0, slow: 0, stun: 0, push: null, was: 0, met: false, last: [], at: NOBODY, prey: 'me', preyT: 5, mealT: rnd(3, 8), hungry: 0, meal: null, stuck: 0, tried: -1, gait: 'run', gaitT: 0, hopT: 1, pv: [0, 0], pp: [P.x, P.y], lean: 0, pitch: 0, wire: wire() };
     for (const c of clips) { const a = q.acts[c.name] = q.mixer.clipAction(c); if (!(N.clips[c.name] || {}).loop) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; } }
     q.jaw = s.getObjectByName('jaw') || s.getObjectByName('head'); q.yaw = yawOf(e.face); q.kit = Object.keys(N.clips); q.fights = q.kit.filter((k) => /^attack/.test(k)); face2(q, s); play(q, 'idle', 0); q.mixer.update(Math.random() * 3); return q;
   }
@@ -87,18 +89,24 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
   let folk = []; function meet() { const p = me(); folk = [{ k: 'me', me: true, p, e: P, x: P.x, y: P.y, feet: (P.floor || 0) + (P.z || 0), air: P.z || 0, out: P.hp <= 0 || !!P.down || (!P.seized && !open(P.x, P.y)), shut: !open(P.x, P.y), hurt: onHurt, set: onDrain }, ...others().filter((o) => !o.net || together.on).map((o) => { const g = W.heightAt(o.e.x, o.e.y); return { ...o, out: o.out || (!o.e.seized && !open(o.e.x, o.e.y)), x: o.e.x, y: o.e.y, feet: o.e.z || g, air: Math.max(0, (o.e.z || g) - g) }; })]; }
   const huge = (f) => (f.e.grow || 1) > 1.2;      // (the owner, 13 Dec 2026: "Big taurions is immune to bite") Taurion in his Titan Form is too big to be taken up
   const NOBODY = { k: '', x: 1e6, y: 1e6, feet: 0, air: 0, out: true, e: {} }, apart = (q, f) => Math.hypot(f.x - q.e.x, f.y - q.e.y);
-  // somebody else now and then: those near more likely, the player a little more than the rest
-  function choose(q, most = LOSE) { most *= q.B > 1 ? 2.2 : 1; const L = folk.filter((f) => !f.out && !f.e.seized && apart(q, f) < most && inside(q, f)); let n = L.reduce((a, f) => a + (f.me ? 1.5 : 1) / (3 + apart(q, f)), 0) * Math.random(); for (const f of L) if ((n -= (f.me ? 1.5 : 1) / (3 + apart(q, f))) <= 0) return f.k; return L.length ? L[0].k : ''; }
+  // (the owner, 15 Dec 2026: the titans "smartly") whoever is worth the most to it now: the near before the far, the weak, whoever hurts it most, whoever it can see; and a little for the one it is after already, so that it doesn't
+  // run to and fro between two. Where another titan is on somebody too, that counts for a little: they hunt together, but not all of them one
+  function worth(q, f) { const d = apart(q, f), hurt = q.hurtBy.get(f.k) || 0; return 3 * (1 - Math.min(1, d / (30 * q.B ** 0.5))) + 2.2 * (1 - Math.max(0, Math.min(100, f.hp ? f.hp() : 100)) / 100) + 2.4 * Math.min(1, hurt / 60) + (clear(q, f) ? 0.7 : 0) + (f.k === q.prey ? 0.8 : 0) + (f.fade ? -0.9 : 0) + (all.some((o) => o !== q && o.half === q.half && o.prey === f.k && /^(chase|attack|hop)$/.test(o.mode)) ? 0.25 : 0) + Math.random() * 0.5; }
+  function choose(q, most = LOSE()) { most *= q.B > 1 ? 1.6 : 1; let best = '', at = -1e9; for (const f of folk) { if (f.out || f.e.seized || apart(q, f) >= most || !inside(q, f)) continue; const w = worth(q, f); if (w > at) { at = w; best = f.k; } } return best; }
   const yawOf = (f) => Math.atan2(Math.cos(f), Math.sin(f)), far = (q) => apart(q, q.at), len = (q, k) => q.N.clips[k].seconds, turnTo = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
   function play(q, k, melt = 0.22) { const a = q.acts[k] || q.acts.idle; if (q.cur === a && q.now === k && q.N.clips[k].loop) return; if (q.cur === a) a.stop(); a.reset(); a.enabled = true; a.setEffectiveWeight(1); a.setEffectiveTimeScale(1); a.play(); if (q.cur && q.cur !== a && melt > 0) a.crossFadeFrom(q.cur, melt, false); else if (q.cur && q.cur !== a) q.cur.stop(); q.cur = a; q.now = k; }
   const set = (q, mode, k, melt) => { q.mode = mode; q.t = 0; q.did = 0; q.was = 0; q.wasL = 0; if (k) play(q, k, melt); };
   const quiet = (q) => q.at.out, has = (q, k) => !!q.N.clips[k], any = (q, ...L) => { const a = L.filter((k) => has(q, k)); return a[Math.floor(Math.random() * a.length)] || L[0]; };
-  const places = (c) => c.hit_places_m || (c.hit_s || [0]).map(() => c.hit_place_m || [0, 1, 1.5]), reach = (c) => (c.hit_radius_m || 1.3) * METRE;
+  const places = (c) => c.hit_places_m || (c.hit_s || [0]).map(() => c.hit_place_m || [0, 1, 1.5]), reach = (q, c) => (c.hit_radius_m || 1.3) * q.m;
   // how far ahead of itself an attack's first blow lands, and one that would reach somebody `d` away: never one of the last two, and only those that go with how it is coming (on its feet, on all fours)
-  const lands = (q, k) => { const c = q.N.clips[k], i = Math.round((c.hit_s || [0.5])[0] * 30); return (((c.travel_by_frame_m || [])[i] || 0) + places(c)[0][2]) * METRE; };
+  const lands = (q, k) => { const c = q.N.clips[k], i = Math.round((c.hit_s || [0.5])[0] * 30); return (((c.travel_by_frame_m || [])[i] || 0) + places(c)[0][2]) * q.m; };
   function pick(q, d) {
-    const low = q.gait === 'crawl', L = q.fights.map((k) => [k, Math.abs(d - lands(q, k)) / reach(q.N.clips[k]), q.N.clips[k].from || ['run', 'crawl']]).filter((a) => !q.last.includes(a[0]) && (a[2].includes(low ? 'crawl' : 'run') || q.now === 'idle' || d < 2 * q.B));
-    const can = L.filter((a) => a[1] < 0.8); if (can.length) return can[Math.floor(Math.random() * can.length)][0]; return d < 2 * q.B && L.length ? L.sort((a, b) => a[1] - b[1])[0][0] : '';
+    const low = q.gait === 'crawl', L = q.fights.map((k) => [k, Math.abs(d - lands(q, k)) / reach(q, q.N.clips[k]), q.N.clips[k].from || ['run', 'crawl']]).filter((a) => !q.last.includes(a[0]) && (a[2].includes(low ? 'crawl' : 'run') || q.now === 'idle' || d < 2 * q.B));
+    const can = L.filter((a) => a[1] < 0.8); if (can.length) {
+      // which of them suits this: wide blows where several stand together, a leap at whoever strikes from far off or runs away, several quick ones on somebody who stands still, the hardest on the weak
+      const T = q.at, crowd = folk.filter((f) => !f.out && f.k !== T.k && Math.hypot(f.x - T.x, f.y - T.y) < 2.6 * q.B).length, v = Math.hypot(...q.pv), flees = v > 2.5 && q.pv[0] * (T.x - q.e.x) + q.pv[1] * (T.y - q.e.y) > 0, shoots = T.k in q.shot && performance.now() - q.shot[T.k] < 4000, weak = T.hp && T.hp() < 30;
+      const w = can.map(([k]) => { const c = q.N.clips[k], r = (c.hit_radius_m || 1.3) / (q.K.size ? 2.4 : 1), go = (c.travel_m || 0) / (q.K.size ? 3 : 1), n = (c.hit_s || [0]).length; return 1 + (crowd ? 2 * crowd * Math.max(0, r - 1) : 0) + (flees || shoots ? go * 0.6 : 0) + (!flees && v < 1 ? (n - 1) * 0.7 : 0) + (weak ? harmOf(q.K, k) / 14 : 0); }); let n = w.reduce((a, b) => a + b, 0) * Math.random(); for (let i = 0; i < can.length; i++) if ((n -= w[i]) <= 0) return can[i][0]; return can[0][0];
+    } return d < 2 * q.B && L.length ? L.sort((a, b) => a[1] - b[1])[0][0] : '';
   }
   // ---------------------------------------------------------------- its face: one of its masks laid over what the move does anyway, another every little while; and its eyes, head and neck on its prey
   function face2(q, s) {
@@ -129,21 +137,23 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
   }
   const clear = (q, f = q.at) => clearTo({ x: q.e.x, y: q.e.z + TALL * q.B * 0.8, z: q.e.y }, { x: f.x, y: f.feet + 0.8, z: f.y }) >= 1;
   // a step of `d` on its way at `a`, round whatever is too tall to step over
-  const climb = (q) => (q.mode === 'hop' ? 2.8 : q.mode === 'attack' ? 1.6 : q.mode === 'chase' ? 1.4 : STEP) * q.B;      // (how high a step it takes: on the hunt it clambers, and leaps higher still)
+  const climb = (q) => (q.mode === 'hop' ? 1.5 : q.mode === 'attack' ? 1.2 : q.mode === 'chase' ? 1.1 : STEP) * Math.min(1.3, q.B);      // (how high a step it takes: on the hunt it clambers, and leaps higher still; never over the walls of rock: the owner, 15 Dec 2026, "they serve as a wall")
   // (the owner, 14 Dec 2026: no NPC into a base whose stairs' shields stand) its front stops at the shield, not its middle
   const goes = (q, X, Y, a) => pass(q.e.x, q.e.y, X, Y) && pass(q.e.x, q.e.y, X + Math.cos(a) * 0.7 * q.B, Y + Math.sin(a) * 0.7 * q.B);
-  function walk(q, a0, d) { const e = q.e, h = W.heightAt(e.x, e.y), STEP = climb(q); for (const s of [0, 0.4, -0.4, 0.8, -0.8, 1.3, -1.3]) { const a = a0 + s, X = e.x + Math.cos(a) * d, Y = e.y + Math.sin(a) * d; if (W.heightAt(X + Math.cos(a) * 0.6, Y + Math.sin(a) * 0.6) > h + STEP || X < W.x0 + 2 || X > W.x1 - 2 || Y < W.y0 + 2 || Y > W.y1 - 2 || (W.out && W.out(X, Y, 2) && !W.out(e.x, e.y, 2)) || !goes(q, X, Y, a)) continue; e.x = X; e.y = Y; return a; } return null; }
+  const ours = (q, X, Y) => inside(q, { x: X, y: Y }) || !inside(q, { x: q.e.x, y: q.e.y });      // (never off its own ground)
+  function walk(q, a0, d) { const e = q.e, h = W.heightAt(e.x, e.y), STEP = climb(q); for (const s of [0, 0.4, -0.4, 0.8, -0.8, 1.3, -1.3]) { const a = a0 + s, X = e.x + Math.cos(a) * d, Y = e.y + Math.sin(a) * d; if (W.heightAt(X + Math.cos(a) * 0.6, Y + Math.sin(a) * 0.6) > h + STEP || !ours(q, X, Y) || X < W.x0 + 2 || X > W.x1 - 2 || Y < W.y0 + 2 || Y > W.y1 - 2 || (W.out && W.out(X, Y, 2) && !W.out(e.x, e.y, 2)) || !goes(q, X, Y, a)) continue; e.x = X; e.y = Y; return a; } return null; }
   function face(q, a, dt, quick) { const d = turnTo(q.e.face, a), m = quick * dt; q.e.face += Math.max(-m, Math.min(m, d)); return Math.abs(d); }
   function tread(q) {      // dust and a thud where and when a foot or a hand comes down
     const c = q.N.clips[q.now], S = c.steps || [[0.05, 0.3, 0.4, 'foot'], [c.seconds / 2 + 0.05, -0.3, 0.4, 'foot']], t = q.cur ? q.cur.time : 0, o = q.stepT == null || q.stepOf !== q.now ? t : q.stepT, f = [Math.cos(q.e.face), Math.sin(q.e.face)], fast = /^(run|crawl)/.test(q.now); q.stepT = t; q.stepOf = q.now;
-    for (const [w, sx, sz] of S) if (t >= o ? w > o && w <= t : w > o || w <= t) { const x = q.e.x + (f[0] * sz + f[1] * sx) * METRE, y = q.e.y + (f[1] * sz - f[0] * sx) * METRE; if (fast || q.B > 1 || Math.random() < 0.5) dust(x, y, (fast ? 2 : 1) * q.B, 0.35 * q.B); if ((fast || q.B > 1) && sound()) sound().at(q.B > 1 ? 'slam' : 'bite_heavy', x, y, q.B > 1 ? 0.45 : 0.13); }
+    for (const [w, sx, sz] of S) if (t >= o ? w > o && w <= t : w > o || w <= t) { const x = q.e.x + (f[0] * sz + f[1] * sx) * q.m, y = q.e.y + (f[1] * sz - f[0] * sx) * q.m; if (fast || q.B > 1 || Math.random() < 0.5) dust(x, y, (fast ? 2 : 1) * q.B, 0.35 * q.B); if ((fast || q.B > 1) && sound()) sound().at(q.B > 1 ? 'slam' : 'bite_heavy', x, y, q.B > 1 ? 0.45 : 0.13); }
   }
   // ---------------------------------------------------------------- its blow, at the moment and on the place the move itself has it
   function strike(q, n) {
-    const c = q.N.clips[q.now], e = q.e, f = [Math.cos(e.face), Math.sin(e.face)], P_ = places(c), p = P_[Math.min(n, P_.length - 1)], r = reach(c), x = e.x + (f[0] * p[2] + f[1] * p[0]) * METRE, y = e.y + (f[1] * p[2] - f[0] * p[0]) * METRE, ground = p[1] < 1.1;
+    const c = q.N.clips[q.now], e = q.e, f = [Math.cos(e.face), Math.sin(e.face)], P_ = places(c), p = P_[Math.min(n, P_.length - 1)], r = reach(q, c), x = e.x + (f[0] * p[2] + f[1] * p[0]) * q.m, y = e.y + (f[1] * p[2] - f[0] * p[0]) * q.m, ground = p[1] < 1.1;
     if (ground) { dust(x, y, 9, r * 0.8); if (sound()) sound().at('power_burst', x, y, 0.5); } else if (sound()) sound().at('bite_heavy', x, y, 0.8);
     let any1 = false; for (const f of folk) {
-      if (f.out || f.net || f.e.seized || Math.hypot(f.x - x, f.y - y) > r + 0.3 || f.air > (ground ? HIGH : HIGH * 1.9) || !clear(q, f)) continue; any1 = true; f.hurt(Math.round(harmOf(q.K, q.now) * might() / Math.max(1, (c.hit_s || []).length)));
+      // (whoever stands on safe ground is safe there. An AI player has no game of its own to be struck in: the one that leads the titan says so)
+      if (f.out || (f.net && !(f.ai && led(q) && together.on)) || f.e.seized || !inside(q, f) || Math.hypot(f.x - x, f.y - y) > r + 0.3 || f.air > (ground ? HIGH : HIGH * 1.9) || !clear(q, f)) continue; any1 = true; { const d = Math.round(harmOf(q.K, q.now) * might() / Math.max(1, (c.hit_s || []).length)); if (f.net) bots.push([f.n, d]); else f.hurt(d); }
       if (f.me) { const l = Math.hypot(P.x - e.x, P.y - e.y) || 1, b = (c.hit_s || []).length > n + 1 ? 0.5 : 1.7; onShove(((P.x - e.x) / l) * b, ((P.y - e.y) / l) * b); }
     } return any1;
   }
@@ -158,12 +168,18 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
   }
   // what a blow does to it: `by`, whose
   function feel(q, d, slow, away, by) {
-    q.took += d; q.tookT = 3; if (slow) { q.slow = Math.max(q.slow, slow); q.slowTo = 0.5; } if (away) q.push = [away[0] / q.B, away[1] / q.B];      // (pushed as anybody else is; the biggest of them less far)
+    q.took += d; q.tookT = 3; q.hurtBy.set(by, (q.hurtBy.get(by) || 0) + d); { const f = folk.find((z) => z.k === by); if (f && apart(q, f) > 5 * q.B) q.shot[by] = performance.now(); } if (slow) { q.slow = Math.max(q.slow, slow); q.slowTo = 0.5; } if (away) q.push = [away[0] / q.B, away[1] / q.B];      // (pushed as anybody else is; the biggest of them less far)
    
     if (q.u.hp <= 0) { fall(q); return; }
-    // (struck from outside its circle it roars now and then, and stays)
-    if (q.mode === 'calm' || q.mode === 'home') { const f = folk.find((z) => z.k === by); if (f && !inside(q, f)) { const t = performance.now(); if (t < q.heed) return; q.heed = t + 9000; } if (quiet(q) || by !== 'me') { q.prey = by; } alert(q, true); return; }
+    // (struck by somebody on safe ground, whom it can't go for: behind the nearest rock, out of their sight; and if it has nobody else to go for it roars at them first, now and then)
+    { const f = folk.find((z) => z.k === by), t = performance.now(); if (f && !inside(q, f, 0.5) && /^(calm|home|chase|watch)$/.test(q.mode) && !q.meal) { const k = q.mode === 'chase' && q.prey !== by ? choose(q, 18) : ''; if (k) { q.prey = k; return; } if (t > q.heed) { q.heed = t + 6000; hide(q, f); } return; } }
+    if (q.mode === 'calm' || q.mode === 'home') { if (quiet(q) || by !== 'me') { q.prey = by; } alert(q, true); return; }
     if (q.took >= 60 && q.mode !== 'stagger') { q.took = 0; letGo(q); set(q, 'stagger', 'stagger', 0.1); } else if (q.flinch <= 0 && (q.mode === 'chase' || q.mode === 'watch')) { q.flinch = 3; set(q, 'hurt', 'hurt', 0.08); }
+  }
+  // behind a rock, where `f` can't see it; if there is none near, as far from them as it can
+  function hide(q, f) {
+    const e = q.e, h0 = { x: f.x, y: f.feet + 1.3, z: f.y }; let best = null, at = 1e9, off = null, most = 0; for (const r of [4, 7, 11, 16, 22]) for (let k = 0; k < 14; k++) { const a = k * 0.449 + r, x = e.x + Math.cos(a) * r, y = e.y + Math.sin(a) * r; if (!way.free(x, y, 1 + q.half)) continue; const d = Math.hypot(x - f.x, y - f.y); if (d > most) { most = d; off = [x, y]; } if (r >= at || clearTo(h0, { x, y: W.heightAt(x, y) + TALL * q.B * 0.55, z: y }) >= 1) continue; at = r; best = [x, y]; }
+    q.cover = best || off; if (!q.cover) return; set(q, 'home', 'run', 0.25); q.roared = false;
   }
   // ---------------------------------------------------------------- taken up and bitten: whoever it holds goes where the move has them (prey_by_frame), and their health runs out while the teeth are in
   const lying = [], qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), UP = V3(0, 1, 0), wa = V3(0, 0, 0), wb = V3(0, 0, 0), half = (f) => f.e.c.size * (f.e.grow || 1) * 0.5;
@@ -171,9 +187,9 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
   // where it has them at this moment, into `at` and `turn`
   function held(q) {
     const m = q.meal, L = q.N.clips.devour.prey_by_frame, i = Math.min(L.length - 1.001, Math.max(0, q.t * 30)), a = L[Math.floor(i)] || L.find(Boolean), b = L[Math.floor(i) + 1] || a, k = i % 1; qb.setFromAxisAngle(UP, q.yaw);
-    wa.set(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k).multiplyScalar(METRE).applyQuaternion(qb); wa.x += q.e.x; wa.y += q.e.z; wa.z += q.e.y; m.turn.set(a[3], a[4], a[5], a[6]).slerp(qa.set(b[3], b[4], b[5], b[6]), k).premultiply(qb); m.at.copy(wa).lerp(m.from, Math.max(0, 1 - m.t / 0.16));
+    wa.set(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k).multiplyScalar(q.m).applyQuaternion(qb); wa.x += q.e.x; wa.y += q.e.z; wa.z += q.e.y; m.turn.set(a[3], a[4], a[5], a[6]).slerp(qa.set(b[3], b[4], b[5], b[6]), k).premultiply(qb); m.at.copy(wa).lerp(m.from, Math.max(0, 1 - m.t / 0.16));
     // somebody taller than the one the move was made with goes no deeper into the mouth than they did: they are drawn out again towards their feet by what they are too long
-    { const c = q.N.clips.devour, S = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }, k = S((q.t - c.bite_s + 0.2) / 0.2) * (1 - S((q.t - c.drop_s) / 0.25)), long = half(m.f) - 0.925 * METRE; if (k > 0 && long > 0) m.at.addScaledVector(wb.set(0, -1, 0).applyQuaternion(m.turn), long * k); } const g = W.heightAt(m.at.x, m.at.z) + 0.12; if (m.at.y < g) m.at.y = g;
+    { const c = q.N.clips.devour, S = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }, k = S((q.t - c.bite_s + 0.2) / 0.2) * (1 - S((q.t - c.drop_s) / 0.25)), long = half(m.f) - 0.925 * q.m; if (k > 0 && long > 0) m.at.addScaledVector(wb.set(0, -1, 0).applyQuaternion(m.turn), long * k); } const g = W.heightAt(m.at.x, m.at.z) + 0.12; if (m.at.y < g) m.at.y = g;
   }
   // the person drawn there (their waist at `at`, turned by `turn`); where they are on the map goes with them
   function pose(f, at, turn) {
@@ -204,20 +220,21 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
   }
   // (to the game each is somebody who stands there, as high and as wide as that part: `whole` is the one it belongs to)
   function skin(q) { if (!q.balls) { q.balls = flesh(q.body); q.parts = q.balls.map((b) => ({ k: q.k, whole: q, titan: true, c: q.c, u: q.u, root: q.root, done: true, size: 1, wide: 0.01, e: { c: q.c, x: 0, y: 0, z: 0, other: true, face: 0, move: 'stand' } })); q.high = { x: q.e.x, y: q.e.z + TALL * q.B, z: q.e.y }; }
-    q.root.updateMatrixWorld(true); let top = -1e9; q.balls.forEach((b, i) => { wa.copy(b.c).applyMatrix4(b.o.matrixWorld); const r = b.r * METRE * 1.08, p = q.parts[i]; p.e.x = wa.x; p.e.y = wa.z; p.e.z = wa.y - r; p.size = 2 * r; p.wide = r - 0.24 || 0.001; p.e.face = q.e.face; if (b.o === q.look.head || (q.look.head && b.o.parent === q.look.head)) { if (wa.y + r > top) { top = wa.y + r; q.high.x = wa.x; q.high.z = wa.z; } } }); q.high.y = top > -1e8 ? top : q.e.z + TALL * q.B; q.size += (Math.max(1, q.high.y - q.e.z) - q.size) * 0.12; }
+    q.root.updateMatrixWorld(true); let top = -1e9; q.balls.forEach((b, i) => { wa.copy(b.c).applyMatrix4(b.o.matrixWorld); const r = b.r * q.m * 1.08, p = q.parts[i]; p.e.x = wa.x; p.e.y = wa.z; p.e.z = wa.y - r; p.size = 2 * r; p.wide = r - 0.24 || 0.001; p.e.face = q.e.face; if (b.o === q.look.head || (q.look.head && b.o.parent === q.look.head)) { if (wa.y + r > top) { top = wa.y + r; q.high.x = wa.x; q.high.z = wa.z; } } }); q.high.y = top > -1e8 ? top : q.e.z + TALL * q.B; q.size += (Math.max(1, q.high.y - q.e.z) - q.size) * 0.12; }
   function alert(q, struck) { q.met = true; q.maskT = 0; set(q, 'notice', struck ? any(q, 'roar', 'roar2') : any(q, 'notice', 'notice2'), 0.12); q.rest = 0; q.roared = !!struck; }
   // how it comes at you now: one of its runs, or all fours; from far off first a creep, sometimes
   function hunt(q, melt = 0.22, creep = false) { const was = q.gait; q.gait = creep && has(q, 'stalk') ? 'stalk' : Math.random() < 0.36 && has(q, 'crawl') && was !== 'crawl' ? 'crawl' : any(q, 'run', 'run2'); q.gaitT = q.gait === 'stalk' ? rnd(1, 2.2) : rnd(2.2, 4.6); q.hopT = Math.random() < 0.4 ? 0 : rnd(0.35, 1.5); set(q, 'chase', q.gait, melt); }
   // ---------------------------------------------------------------- each moment
   function live(q, dt) {
+    for (const [k, v] of q.hurtBy) if (v < 1) q.hurtBy.delete(k); else q.hurtBy.set(k, v * Math.exp(-dt / 5));
     const e = q.e, u = q.u, d = far(q), home = Math.hypot(q.home[0] - e.x, q.home[1] - e.y), calm = quiet(q), T = q.at, FAST = /^(attack|run|walk|crawl|stalk|hop)/.test(q.now || '') ? q.twice * (/^attack/.test(q.now) ? Math.max(0.1, hundredths(`titan.${q.K.id}.fast`)) : (q.K.pace || 1) * Math.max(0.05, hundredths(`titan.${q.K.id}.run`))) : 1; u.hurtT += dt; q.flinch -= dt; q.slow = Math.max(0, q.slow - dt); if ((q.tookT -= dt) <= 0) q.took = 0;
     const pace = q.slow > 0 ? q.slowTo || 0.5 : 1, to = Math.atan2(T.y - e.y, T.x - e.x); const rate = q.stun > 0 ? 0.12 : (q.slow > 0 ? (q.mode === 'chase' || q.mode === 'home' ? pace : Math.max(0.5, pace)) : 1) * FAST; q.mixer.timeScale = rate; q.t += dt * rate;      /* (its moves and what they do go by one clock: stunned it hangs where it was, slowed it is slow to strike as well) */ q.mealT -= dt; { const k = dt > 0 ? 1 - Math.exp(-dt * 8) : 0, o = q.pp; if (dt > 0) { const vx = (T.x - o[0]) / dt, vy = (T.y - o[1]) / dt, v = Math.hypot(vx, vy); if (v < 14) { q.pv[0] += (vx - q.pv[0]) * k; q.pv[1] += (vy - q.pv[1]) * k; } o[0] = T.x; o[1] = T.y; } }
     if (q.stun > 0) { q.stun -= dt; return; }
     if (q.push) { const k = 1 - Math.exp(-7 * dt), X = e.x + q.push[0] * k, Y = e.y + q.push[1] * k; q.push[0] *= 1 - k; q.push[1] *= 1 - k; if (W.heightAt(X, Y) <= W.heightAt(e.x, e.y) + STEP && pass(e.x, e.y, X, Y)) { e.x = X; e.y = Y; } if (Math.hypot(...q.push) < 0.03) q.push = null; }
     // a move that carries it along (a lunge, a leap, a hop to one side, a creep that stops and goes): as far as the move itself has it, moment by moment
-    const C = q.N.clips[q.now], at = (go, t) => { const i = Math.min(go.length - 1.001, t * 30); return (go[Math.floor(i)] + (go[Math.floor(i) + 1] - go[Math.floor(i)]) * (i % 1)) * METRE; }, bar = (X, Y, a) => W.heightAt(X + Math.cos(a) * 0.5, Y + Math.sin(a) * 0.5) >= W.heightAt(e.x, e.y) + climb(q) || X < W.x0 + 2 || X > W.x1 - 2 || Y < W.y0 + 2 || Y > W.y1 - 2 || (W.out && W.out(X, Y, 2) && !W.out(e.x, e.y, 2)) || !goes(q, X, Y, a);
+    const C = q.N.clips[q.now], at = (go, t) => { const i = Math.min(go.length - 1.001, t * 30); return (go[Math.floor(i)] + (go[Math.floor(i) + 1] - go[Math.floor(i)]) * (i % 1)) * q.m; }, bar = (X, Y, a) => W.heightAt(X + Math.cos(a) * 0.5, Y + Math.sin(a) * 0.5) >= W.heightAt(e.x, e.y) + climb(q) || !ours(q, X, Y) || X < W.x0 + 2 || X > W.x1 - 2 || Y < W.y0 + 2 || Y > W.y1 - 2 || (W.out && W.out(X, Y, 2) && !W.out(e.x, e.y, 2)) || !goes(q, X, Y, a);
     if (C.travel_by_frame_m && !C.loop) { const v = at(C.travel_by_frame_m, q.t), l = C.travel_side_by_frame_m ? at(C.travel_side_by_frame_m, q.t) : 0, s = v - q.was, z = l - (q.wasL || 0), c = Math.cos(e.face), n = Math.sin(e.face), gap = (T.x - e.x) * c + (T.y - e.y) * n, side = Math.abs((T.y - e.y) * c - (T.x - e.x) * n), s1 = s > 0 && !calm && side < 1 && gap > -0.4 && T.air < 2.5 ? Math.max(0, Math.min(s, gap - (q.K.stop || 0.95))) : s, X = e.x + c * s1 + n * z, Y = e.y + n * s1 - c * z; q.was = v; q.wasL = l; if ((s || z) && !bar(X, Y, Math.atan2(Y - e.y, X - e.x))) { e.x = X; e.y = Y; } }
-    const stride = () => { if (!C.travel_by_frame_m) return (C.speed_m_s || 1) * METRE * dt * pace * FAST; const t = q.cur ? q.cur.time % C.seconds : 0, v = at(C.travel_by_frame_m, t), o = q.loopOf === q.now ? q.loopV : v, all = C.travel_by_frame_m[C.travel_by_frame_m.length - 1] * METRE; q.loopV = v; q.loopOf = q.now; return v >= o ? v - o : v - o + all; };
+    const stride = () => { if (!C.travel_by_frame_m) return (C.speed_m_s || 1) * q.m * dt * pace * FAST; const t = q.cur ? q.cur.time % C.seconds : 0, v = at(C.travel_by_frame_m, t), o = q.loopOf === q.now ? q.loopV : v, all = C.travel_by_frame_m[C.travel_by_frame_m.length - 1] * q.m; q.loopV = v; q.loopOf = q.now; return v >= o ? v - o : v - o + all; };
     const over = q.N.clips[q.now].loop ? false : q.t >= len(q, q.now) - 0.04;
     if (q.mode === 'calm') {
       /* (the owner, 13 and 14 Dec 2026: "The titan should not heal") */
@@ -229,17 +246,21 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
       if (/^roar/.test(q.now) && !q.did && q.t > sh[0]) { q.did = 1; if (sound()) sound().at('power_burst', e.x, e.y, 0.7); }
       if (over) { if (!q.roared && Math.random() < 0.75) { q.roared = true; set(q, 'notice', any(q, 'roar', 'roar2'), 0.12); } else { q.roared = true; hunt(q, 0.2, d > 14 * q.B && Math.random() < 0.55); } }
     } else if (q.mode === 'chase') {
-      const gone = !calm && !inside(q, T, 0.5);      /* (out of its circle: somebody else who is in it, or home) */ if (calm || gone || (q.preyT -= dt) <= 0) { q.preyT = rnd(3.5, 8); const k = choose(q, calm ? SEE : LOSE); if (k) q.prey = k; else if (gone) { set(q, 'home', 'walk', 0.4); q.roared = false; return; } else if (calm) { if (q.at.shut) { set(q, 'home', 'walk', 0.4); q.roared = false; } else set(q, 'feast', 'eat', 0.4); return; }      /* (whoever is behind the shields: it goes home) */ if (calm || gone) return; } if (d > LOSE * (q.B > 1 ? 2.2 : 1)) { set(q, 'home', 'walk', 0.4); q.roared = false; return; }
-      // it runs at where you are going, not where you were
-      const lead = Math.min(0.6, d / 14), aim = Math.atan2(T.y + q.pv[1] * lead - e.y, T.x + q.pv[0] * lead - e.x), off = face(q, aim, dt, q.gait === 'stalk' ? 3 : 8), sees = clear(q); q.rest -= dt; q.gaitT -= dt; q.hopT -= dt;
+      const gone = !calm && !inside(q, T, 0.5);      /* (off its ground: somebody else who is on it, or home) */ if (calm || gone || (q.preyT -= dt) <= 0) { q.preyT = rnd(1.4, 2.8); const k = choose(q, calm ? SEE : LOSE()); if (k) q.prey = k; else if (gone) { set(q, 'home', 'walk', 0.4); q.roared = false; return; } else if (calm) { if (q.at.shut) { set(q, 'home', 'walk', 0.4); q.roared = false; } else set(q, 'feast', 'eat', 0.4); return; }      /* (whoever is behind the shields: it goes home) */ if (calm || gone) return; } if (d > LOSE() * (q.B > 1 ? 1.6 : 1)) { set(q, 'home', 'walk', 0.4); q.roared = false; return; }
+      // it runs to where it will meet you, not where you are; and round the rocks, not into them
+      const v0 = Math.max(2, (q.N.clips[q.gait].speed_m_s || 6) * q.m * FAST * pace), lead = Math.min(1.5, d / v0), tx = T.x + q.pv[0] * lead, ty = T.y + q.pv[1] * lead, straight = way.clear(e.x, e.y, T.x, T.y, 1 + q.half); if (straight) q.road = null; else if ((q.roadT -= dt) <= 0 || !q.road) { q.roadT = 0.35; q.road = way.next(e.x, e.y, T.x, T.y, 1 + q.half); }
+      const aim = q.road ? Math.atan2(q.road[1] - e.y, q.road[0] - e.x) : Math.atan2(ty - e.y, tx - e.x), off = face(q, aim, dt, q.gait === 'stalk' ? 3 : 8), sees = !q.road && clear(q); q.rest -= dt; if (T.hp && T.hp() < 40) q.mealT -= dt * 1.5;
+      // (a great blow on its way, seen from far enough: now and then it springs aside)
+      { const h = T.p && T.p.hit; if (h && h !== q.saw) { q.saw = h; if (d > 5 && sees && q.slow <= 0 && /^attack_(power|call|laser|string|bubble|orb|throw)/.test(h.mv) && Math.random() < 0.55) { const k = any(q, 'hop2', 'hop3'); if (has(q, k)) { q.hopT = rnd(1.4, 3); set(q, 'hop', k, 0.1); return; } } } }
+      if (sees && d > 4 * q.B && (q.pv[0] * (T.x - e.x) + q.pv[1] * (T.y - e.y)) / Math.max(1, d) > 2.5) q.hopT -= dt * 1.5;      /* (you run: it leaps after you sooner) */ q.gaitT -= dt; q.hopT -= dt;
       // hops: over the last of the way, or to one side and back at you
-      if (q.hopT <= 0 && !q.hungry && /^run/.test(q.gait) && sees && off < 0.4 && q.slow <= 0) { const L = (q.N.clips.hop || {}).travel_m * METRE || 99, k = d > L + 1.2 * q.B ? any(q, 'hop', 'hop', 'hop2', 'hop3') : d > Math.min(9, 4.5 * q.B) ? any(q, 'hop2', 'hop3') : ''; if (k && has(q, k)) { q.hopT = rnd(1.4, 3.4); set(q, 'hop', k, 0.1); q.did = 0; return; } }
+      if (q.hopT <= 0 && !q.hungry && /^run/.test(q.gait) && sees && off < 0.4 && q.slow <= 0) { const L = (q.N.clips.hop || {}).travel_m * q.m || 99, k = d > L + 1.2 * q.B ? any(q, 'hop', 'hop', 'hop2', 'hop3') : d > Math.min(9, 4.5 * q.B) ? any(q, 'hop2', 'hop3') : ''; if (k && has(q, k)) { q.hopT = rnd(1.4, 3.4); set(q, 'hop', k, 0.1); q.did = 0; return; } }
       // now and then it wants to take hold of them: then it comes right up, and grabs
       if (huge(T) || T.net) q.hungry = 0; if (q.mealT <= 0 && has(q, 'devour') && d < 8 + 8 * (q.B - 1) && !q.hungry && !huge(T) && !T.net) { q.hungry = Math.random() < 0.7 ? 3 : 0; if (!q.hungry) q.mealT = rnd(3, 7); }
-      if (q.hungry > 0) { q.hungry -= dt; const R = q.N.clips.devour.reach_m * METRE; if (sees && off < 0.4 && Math.abs(d - R) < 0.6 * q.B && T.air < HIGH) { q.hungry = 0; q.mealT = rnd(9, 18); q.maskT = 0; set(q, 'devour', 'devour', 0.1); return; } if (q.hungry <= 0) { q.hungry = 0; q.mealT = rnd(2, 5); } }
+      if (q.hungry > 0) { q.hungry -= dt; const R = q.N.clips.devour.reach_m * q.m; if (sees && off < 0.4 && Math.abs(d - R) < 0.6 * q.B && T.air < HIGH) { q.hungry = 0; q.mealT = rnd(9, 18); q.maskT = 0; set(q, 'devour', 'devour', 0.1); return; } if (q.hungry <= 0) { q.hungry = 0; q.mealT = rnd(2, 5); } }
       const act = q.rest <= 0 && off < 0.45 && sees && !q.hungry ? pick(q, d) : ''; if (act) { q.last = [act, q.last[0]]; q.maskT = 0; set(q, 'attack', act, 0.1); return; }
       if (q.gait === 'stalk' ? q.gaitT <= 0 || d < 9 * q.B || q.u.hurtT < 0.3 : q.gaitT <= 0 && d > 4 * q.B) { hunt(q, 0.25); return; }
-      if (d > Math.min((q.K.stop || 1.2) + (q.now === 'idle' ? 0.9 : 0.3), q.hungry > 0 ? q.N.clips.devour.reach_m * METRE + 0.5 * q.B : 99)) {      /* (hungry, it comes as near as it has to be to take hold: standing a little further off it only stared) */ if (q.now !== q.gait) play(q, q.gait, 0.2); const v = stride() * (off > 0.7 ? Math.max(0.35, Math.cos(off)) : 1); if (walk(q, Math.abs(turnTo(e.face, to)) < 1.2 ? e.face : to, Math.min(v, Math.max(0, d - Math.max(1.2, q.K.stop || 0)))) == null) { q.stuck += dt; if (q.stuck > 0.3 && has(q, 'hop') && Math.floor(q.stuck * 2) !== q.tried) { q.tried = Math.floor(q.stuck * 2); set(q, 'hop', any(q, 'hop', 'hop2', 'hop3'), 0.1); return; } if (q.stuck > 6) { q.stuck = 0; set(q, 'home', 'walk', 0.4); } } else { q.stuck = Math.max(0, q.stuck - dt * 0.5); tread(q); } } else play(q, 'idle', 0.2);
+      if (d > Math.min((q.K.stop || 1.2) + (q.now === 'idle' ? 0.9 : 0.3), q.hungry > 0 ? q.N.clips.devour.reach_m * q.m + 0.5 * q.B : 99)) {      /* (hungry, it comes as near as it has to be to take hold: standing a little further off it only stared) */ if (q.now !== q.gait) play(q, q.gait, 0.2); const v = stride() * (off > 0.7 ? Math.max(0.35, Math.cos(off)) : 1); if (walk(q, q.road || Math.abs(turnTo(e.face, to)) < 1.2 ? e.face : to, Math.min(v, Math.max(0, d - Math.max(1.2, q.K.stop || 0)))) == null) { q.stuck += dt; if (q.stuck > 0.3 && has(q, 'hop') && Math.floor(q.stuck * 2) !== q.tried) { q.tried = Math.floor(q.stuck * 2); set(q, 'hop', any(q, 'hop', 'hop2', 'hop3'), 0.1); return; } if (q.stuck > 6) { q.stuck = 0; set(q, 'home', 'walk', 0.4); } } else { q.stuck = Math.max(0, q.stuck - dt * 0.5); tread(q); } } else play(q, 'idle', 0.2);
     } else if (q.mode === 'hop') {
       face(q, to, dt, 1.6); const l = [].concat(C.lands_s || 0.55)[0]; if (!q.did && q.t >= l) { q.did = 1; dust(e.x, e.y, 10, 0.9); if (sound()) sound().at('power_burst', e.x, e.y, 0.35); }
       if (over) { if (C.ends === 'crawl') q.gait = 'crawl'; else if (!/^run/.test(q.gait)) q.gait = 'run'; const p = C.end_phase_s; q.mode = 'chase'; q.t = 0; play(q, p != null && has(q, 'run') ? (q.gait = 'run') : q.gait, 0.12); if (p != null) q.cur.time = p; }
@@ -251,34 +272,34 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
     } else if (q.mode === 'devour') {
       if (!q.meal) {
         if (q.t < C.grab_s * 0.75) face(q, to, dt, 4.5);
-        else if (!q.did && q.t >= C.grab_s) { q.did = 1; const R = C.reach_m * METRE, x = e.x + Math.cos(e.face) * R, y = e.y + Math.sin(e.face) * R, near = folk.filter((f) => !f.out && !f.net && !f.e.seized && f.p && !huge(f) && f.air < HIGH && Math.hypot(f.x - x, f.y - y) < (C.hit_radius_m || 0.95) * METRE + 0.3 && clear(q, f)).sort((a, b) => (b.k === q.prey) - (a.k === q.prey))[0]; dust(x, y, 6, 0.5); if (near) seize(q, near); }
+        else if (!q.did && q.t >= C.grab_s) { q.did = 1; const R = C.reach_m * q.m, x = e.x + Math.cos(e.face) * R, y = e.y + Math.sin(e.face) * R, near = folk.filter((f) => !f.out && !f.net && !f.e.seized && f.p && !huge(f) && f.air < HIGH && inside(q, f) && Math.hypot(f.x - x, f.y - y) < (C.hit_radius_m || 0.95) * q.m + 0.3 && clear(q, f)).sort((a, b) => (b.k === q.prey) - (a.k === q.prey))[0]; dust(x, y, 6, 0.5); if (near) seize(q, near); }
         else if (q.did && q.t > C.grab_s + 0.14) hunt(q, 0.2);
       } else if (over) { q.rest = 0.2; if (quiet(q) && !choose(q, SEE)) set(q, 'feast', 'idle', 0.3); else hunt(q, 0.25); }
     } else if (q.mode === 'watch') { face(q, to, dt, 4); if (calm) { hunt(q, 0.2); return; } if (C.loop ? q.t > q.rest : over) { q.rest = 0; hunt(q, 0.16); }
     } else if (q.mode === 'hurt' || q.mode === 'stagger') { if (over) { q.rest = 0.1; if (q.mode === 'stagger' && Math.random() < 0.6) set(q, 'notice', any(q, 'roar', 'roar2'), 0.12); else hunt(q, 0.16); }
     } else if (q.mode === 'feast') { if (q.t > 5) { set(q, 'home', 'walk', 0.5); q.roared = false; }
     } else if (q.mode === 'home') {
-      const a = Math.atan2(q.home[1] - e.y, q.home[0] - e.x); face(q, a, dt, 2.5); const k = home > 10 ? 'run' : 'walk'; if (q.now !== k) play(q, k, 0.35); tread(q);
-      if (home < q.B || walk(q, e.face, (q.N.clips[q.now].speed_m_s || 1) * METRE * dt * FAST) == null || q.t > 80) { set(q, 'calm', 'idle', 0.4); q.go = null; q.wait = rnd(2, 5); } else if (q.t > 4) { const k = choose(q, SEE * 0.6); if (k) { q.prey = k; hunt(q, 0.3); } }
+      const G = q.cover || q.home, far1 = Math.hypot(G[0] - e.x, G[1] - e.y); if ((q.roadT -= dt) <= 0) { q.roadT = 0.5; q.road = way.clear(e.x, e.y, G[0], G[1], 1 + q.half) ? G : way.next(e.x, e.y, G[0], G[1], 1 + q.half) || G; } const a = Math.atan2(q.road[1] - e.y, q.road[0] - e.x); face(q, a, dt, q.cover ? 6 : 2.5); const k = far1 > 10 || q.cover ? 'run' : 'walk'; if (q.now !== k) play(q, k, 0.35); tread(q);
+      if (far1 < q.B || walk(q, e.face, (q.N.clips[q.now].speed_m_s || 1) * q.m * dt * FAST) == null || q.t > 80) { set(q, 'calm', 'idle', 0.4); q.go = null; q.wait = q.cover ? rnd(5, 8) : rnd(2, 5); q.cover = null; } else if (q.t > 4) { const k = choose(q, SEE * 0.6); if (k) { q.prey = k; hunt(q, 0.3); } }
     } else if (q.mode === 'die') {
       const f = q.N.clips.die.falls_s || 1.2; if (!q.fell && q.t > f) { q.fell = true; dust(e.x + Math.cos(e.face) * q.B, e.y + Math.sin(e.face) * q.B, 12, 1.6 * q.B); if (sound()) sound().at('power_burst', e.x, e.y, 0.6); }
       const s = q.leaves ? q.t - 0.8 : q.t - len(q, 'die') - 0.8; if (s > -0.8 && (q.steam -= dt) <= 0) { q.steam = 0.07; const a = Math.random() * 6.283, r = Math.random() * 1.6 * q.B; puff(e.x + Math.cos(a) * r, e.z + rnd(0.2, 0.9) * q.B, e.y + Math.sin(a) * r, rnd(0.7, 1.3) * q.B, 0.6, rnd(1, 1.8), rnd(0.7, 1.5), true); }
-      if (s > 0) fade(q, 1 - s / 2.6); if (s > 2.6) { set(q, 'dead'); q.root.visible = false; q.fellAt = q.leaves ? -1 : clock(); }
-    } else if (q.mode === 'dead' && !together.on && here(+q.k.slice(1), markNow()) && markNow() > Math.floor(q.fellAt / MARK.secs)) back(q, markNow());
+      if (s > 0) fade(q, 1 - s / 2.6); if (s > 2.6) { if (q.leaves) back(q, markNow(), q.u.hp); else { set(q, 'dead'); q.root.visible = false; q.fellAt = clock(); } }
+    } else if (q.mode === 'dead' && !together.on && markNow() > Math.floor(q.fellAt / TURN.secs)) back(q, markNow());
   }
-  // it never goes past its circle, whatever carries it along; and two of them never stand in one another: whoever is farther from what it is after gives way
+  // it never leaves its ground, whatever carries it along: it slides along the edge of it; and two of them never stand in one another: whoever is farther from what it is after gives way
   function keep(q, dt) {
-    if (/^(hold|die|dead)$/.test(q.mode)) return; const e = q.e, x = e.x - q.place[0], y = e.y - q.place[1], d = Math.hypot(x, y), over = d - roam(); if (over > 0) { const k = Math.min(over, 30 * dt) / d; e.x -= x * k; e.y -= y * k; }
+    if (/^(hold|die|dead)$/.test(q.mode)) return; const e = q.e, g = q.good, on = (x, y) => inside(q, { x, y }); if (on(e.x, e.y)) { g[0] = e.x; g[1] = e.y; } else if (on(e.x, g[1])) { e.y = g[1]; g[0] = e.x; } else if (on(g[0], e.y)) { e.x = g[0]; g[1] = e.y; } else if (on(g[0], g[1])) [e.x, e.y] = g; else { const l = Math.hypot(q.home[0] - e.x, q.home[1] - e.y) || 1, k = Math.min(1, (30 * dt) / l); e.x += (q.home[0] - e.x) * k; e.y += (q.home[1] - e.y) * k; }
     if (q.meal) return; for (const o of all) { if (o === q || !up0(o)) continue; const X = e.x - o.e.x, Y = e.y - o.e.y, l = Math.hypot(X, Y) || 0.01, want = q.K.wide + o.K.wide + 0.6; if (l >= want) continue; const mine = apart(q, q.at), its = apart(o, q.at); if (mine < its || (mine === its && q.k < o.k)) continue;
-      const k = (want - l) * (1 - Math.exp(-12 * dt)), a = Math.atan2(Y, X) + (q.mode === 'chase' ? 0.6 : 0), nx = e.x + Math.cos(a) * k, ny = e.y + Math.sin(a) * k; if (W.heightAt(nx, ny) <= W.heightAt(e.x, e.y) + STEP * q.B && pass(e.x, e.y, nx, ny)) { e.x = nx; e.y = ny; } }
+      const k = (want - l) * (1 - Math.exp(-12 * dt)), a = Math.atan2(Y, X) + (q.mode === 'chase' ? 0.6 : 0), nx = e.x + Math.cos(a) * k, ny = e.y + Math.sin(a) * k; if (W.heightAt(nx, ny) <= W.heightAt(e.x, e.y) + STEP * q.B && pass(e.x, e.y, nx, ny) && ours(q, nx, ny)) { e.x = nx; e.y = ny; } }
   }
-  function back(q, mark) { settleIn(q, mark); const e = q.e; for (let i = 0; i < 10; i++) puff(e.x + rnd(-1, 1), W.heightAt(e.x, e.y) + rnd(0.3, 2.6), e.y + rnd(-1, 1), rnd(0.8, 1.4), 0.6, rnd(0.8, 1.5), 0.6, true); }
+  function back(q, turn, hp = 100) { settleIn(q, turn, hp); const e = q.e; for (let i = 0; i < 10; i++) puff(e.x + rnd(-1, 1), W.heightAt(e.x, e.y) + rnd(0.3, 2.6), e.y + rnd(-1, 1), rnd(0.8, 1.4), 0.6, rnd(0.8, 1.5), 0.6, true); }
   // ---------------------------------------------------------------- the same titan in every game (`together`)
-  const runs = (k) => /^(run|crawl|stalk)/.test(k), along = (L, t) => { if (!L) return 0; const i = Math.min(L.length - 1.001, Math.max(0, t * 30)); return (L[Math.floor(i)] + (L[Math.floor(i) + 1] - L[Math.floor(i)]) * (i % 1)) * METRE; };
+  const runs = (k) => /^(run|crawl|stalk)/.test(k), along = (q, L, t) => { if (!L) return 0; const i = Math.min(L.length - 1.001, Math.max(0, t * 30)); return (L[Math.floor(i)] + (L[Math.floor(i) + 1] - L[Math.floor(i)]) * (i % 1)) * q.m; };
   // one that another game leads: where that game has it, a moment on, and at the same moment of the same move; its blows fall here on this player as they do there on its own
   function follow(q, dt) {
     const w = q.wire.w, e = q.e, u = q.u; u.hurtT += dt; q.flinch = 0; q.push = null; if (!w || !q.N.clips[w.clip]) { q.mixer.timeScale = 1; return; }
-    const age = Math.min(0.35, (performance.now() - w.at) / 1000), C = q.N.clips[w.clip], hits = C.hit_s || [], now = w.t + age * w.rate; q.prey = w.lead === together.me ? 'me' : `p${w.lead}`;
+    const age = Math.min(0.35, (performance.now() - w.at) / 1000), C = q.N.clips[w.clip], hits = C.hit_s || [], now = w.t + age * w.rate; { const k = (w.mode !== 'devour' && w.hold) || w.lead; q.prey = k === together.me ? 'me' : `p${k}`; }
     if (q.now !== w.clip || (w.fresh && !C.loop && w.t < q.t - 0.5)) { set(q, w.mode, w.clip, 0.15); q.t = now; q.cur.time = Math.min(now, C.loop ? now % C.seconds : C.seconds); q.did = hits.filter((h) => h < now - 0.3).length; if (w.mode === 'hop') dust(e.x, e.y, 4, 0.6); if (w.mode === 'notice' && /^roar/.test(w.clip) && sound()) sound().at('power_burst', e.x, e.y, 0.7); }
     w.fresh = false; q.mode = w.mode; q.mixer.timeScale = w.rate; q.t += dt * w.rate; if (!C.loop && Math.abs(q.t - now) > 0.3 && age < 0.3) q.cur.time = q.t = Math.min(now, C.seconds);
     const X = w.x + w.vx * age, Y = w.y + w.vy * age, k = Math.hypot(X - e.x, Y - e.y) > 7 ? 1 : 1 - Math.exp(-dt * 10); e.x += (X - e.x) * k; e.y += (Y - e.y) * k; e.face += turnTo(e.face, w.f) * (1 - Math.exp(-dt * 10));
@@ -291,28 +312,28 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
   // this game leads it from now on (`true`), or another does
   function mine(q, on) {
     const s = q.wire; if (s.mine === on) return; s.mine = on; if (!on || q.meal) letGo(q); if (!on || /^(die|dead)$/.test(q.mode)) return; const C = q.N.clips[q.now];
-    q.prey = 'me'; q.at = folk[0] || NOBODY; q.preyT = rnd(4, 8); q.rest = 0.2; q.hungry = 0; q.mealT = rnd(3, 8); q.stuck = 0; q.was = along(C.travel_by_frame_m, q.t); q.wasL = along(C.travel_side_by_frame_m, q.t); if (runs(q.now)) { q.gait = q.now; q.gaitT = rnd(1, 3); }
+    q.prey = 'me'; q.at = folk[0] || NOBODY; q.preyT = rnd(4, 8); q.rest = 0.2; q.hungry = 0; q.mealT = rnd(3, 8); q.stuck = 0; q.was = along(q, C.travel_by_frame_m, q.t); q.wasL = along(q, C.travel_side_by_frame_m, q.t); if (runs(q.now)) { q.gait = q.now; q.gaitT = rnd(1, 3); }
     if (q.mode === 'devour' || (q.mode === 'chase' && !runs(q.now) && q.now !== 'idle')) hunt(q, 0.2); if (q.mode === 'calm' || q.mode === 'feast') q.go = null;
   }
   // a stun or a pull of this player's: it is this game's, so that it hangs and goes as it is seen to here
   function claim(q, secs = 0) { const s = q.wire; if (!together.on) return; if (!s.mine) { mine(q, true); s.ask = true; } if (s.ask || s.claim) s.claim = performance.now() + Math.max(1500, secs * 1000 + 300); }
-  // the server's word on all of them: health, beaten or not, whose game leads it, where that has it, how long ago, the others' blows on it, the number of the last one, and in which ten minutes of the battle it came (`down`: 1 beaten, 2 not its time)
+  // the server's word on all of them: health, beaten or not, whose game leads it, where that has it, how long ago, the others' blows on it, the number of the last one, and in which five minutes of the battle it came (`down`: 1 beaten)
   function share(L, me) {
     if (together.alone || !L) { if (together.on) for (const q of all) { mine(q, true); q.wire = wire(); } together.on = false; return; }
     together.on = true; together.me = me; const t = performance.now();
     for (const q of all) {
       const n = +q.k.slice(1), s = q.wire, [hp, down, lead, seen, age, blows, last, born] = L[n] || []; if (hp === undefined) continue; const first = !s.known; s.known = true; s.born = born;
-      if (down) { if (first) { if (q.mode !== 'dead') { letGo(q); away(q); } } else if (up0(q)) { if (down === 2) leave(q); else { q.u.hp = 0; q.u.show = 5; fall(q); } } s.heard = last; s.out = []; s.owed = 0; s.w = null; continue; }
-      if (!up0(q)) back(q, born); const left = Math.max(0.4, hp - s.owed); if (left < q.u.hp - 0.5) q.u.show = 5; q.u.hp = hp >= 100 && !s.owed ? 100 : left;
+      if (down) { if (first) { if (q.mode !== 'dead') { letGo(q); away(q); } } else if (up0(q)) { q.u.hp = 0; q.u.show = 5; fall(q); } s.heard = last; s.out = []; s.owed = 0; s.w = null; continue; }
+      if (q.leaves) { s.heard = last; continue; } if (!up0(q)) back(q, markNow()); const left = Math.max(0.4, hp - s.owed); if (left < q.u.hp - 0.5) q.u.show = 5; q.u.hp = hp >= 100 && !s.owed ? 100 : left;
       if (t > s.claim) s.claim = 0; const own = lead === me || !!s.claim;
-      if (seen && (!own || first)) { const o = s.w, at = t - age, w = { x: seen[1], y: seen[2], f: seen[3], clip: seen[4], t: seen[5], mode: seen[6], rate: seen[7], hold: seen[8], lead, at, vx: 0, vy: 0, fresh: true }; if (o && at - o.at > 30) { const k = 1000 / (at - o.at), vx = (w.x - o.x) * k, vy = (w.y - o.y) * k; if (Math.hypot(vx, vy) < 16) { w.vx = vx; w.vy = vy; } } if (!o || at - o.at > 30 || o.lead !== lead) s.w = w; else o.lead = lead; if (first) { [q.e.x, q.e.y] = [w.x, w.y]; q.e.z = W.heightAt(w.x, w.y); } }
+      if (seen && (!own || first) && halfOf(seen[1], seen[2]) === q.half) {      /* (what was said before the halves were changed no longer holds) */ const o = s.w, at = t - age, w = { x: seen[1], y: seen[2], f: seen[3], clip: seen[4], t: seen[5], mode: seen[6], rate: seen[7], hold: seen[8], lead, at, vx: 0, vy: 0, fresh: true }; if (o && at - o.at > 30) { const k = 1000 / (at - o.at), vx = (w.x - o.x) * k, vy = (w.y - o.y) * k; if (Math.hypot(vx, vy) < 16) { w.vx = vx; w.vy = vy; } } if (!o || at - o.at > 30 || o.lead !== lead) s.w = w; else o.lead = lead; if (first) { [q.e.x, q.e.y] = [w.x, w.y]; q.e.z = W.heightAt(w.x, w.y); } }
       if (own !== s.mine) mine(q, own); if (own && !first) for (const [i, by, d, slow, px, py] of blows) if (i > s.heard) feel(q, d, slow, px || py ? [px, py] : null, `p${by}`); s.heard = last;
     }
   }
   // and this game's word to it
   function send() {
-    if (!together.on) return {}; const o = { tt: [], ts: [], tc: [], tg: [] }; for (const q of all) { const n = +q.k.slice(1), s = q.wire; if (!s.known) continue; o.tt.push(...s.out); s.out = []; s.owed = 0; if (s.ask) { o.tc.push(n); s.ask = false; } if (!s.mine || /^(die|dead)$/.test(q.mode)) continue;
-      const c = q.N.clips[q.now]; o.ts.push([n, +q.e.x.toFixed(2), +q.e.y.toFixed(2), +Math.atan2(Math.sin(q.e.face), Math.cos(q.e.face)).toFixed(2), q.now, +(c.loop && q.cur ? q.cur.time : Math.min(q.t, 59)).toFixed(2), q.mode, +(q.mixer.timeScale || 1).toFixed(2), q.meal && q.meal.f.me ? together.me : 0]); if (/^p\d/.test(q.prey) && !q.meal && q.at.net) o.tg.push([n, +q.prey.slice(1)]); }
+    if (!together.on) return {}; const o = { tt: [], ts: [], tc: [], tg: [], th: bots }; bots = []; for (const q of all) { const n = +q.k.slice(1), s = q.wire; if (!s.known) continue; o.tt.push(...s.out); s.out = []; s.owed = 0; if (s.ask) { o.tc.push(n); s.ask = false; } if (!s.mine || /^(die|dead)$/.test(q.mode)) continue;
+      const c = q.N.clips[q.now]; o.ts.push([n, +q.e.x.toFixed(2), +q.e.y.toFixed(2), +Math.atan2(Math.sin(q.e.face), Math.cos(q.e.face)).toFixed(2), q.now, +(c.loop && q.cur ? q.cur.time : Math.min(q.t, 59)).toFixed(2), q.mode, +(q.mixer.timeScale || 1).toFixed(2), q.meal ? (q.meal.f.me ? together.me : 0) : q.at.ai ? q.at.n : 0]); if (/^p\d/.test(q.prey) && !q.meal && q.at.net && !q.at.ai) o.tg.push([n, +q.prey.slice(1)]); }
     return o;
   }
   // the line round its body: as thick as it was made (`_nr`.w), but from far off never thinner than a point of the screen: there it is a point wide and as much paler, so that it neither breaks into dots nor grows heavy
@@ -330,25 +351,25 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
   }
   async function prepare() { if (coming) await coming; for (const q of all) if (!q.drawn && q.mode !== 'die') await paints(q); }
   function ready(rest = async () => {}) {
-    return coming || (coming = (async () => { for (let n = 0; n < KIND.length; n++) { if (all.some((q) => q.k === `t${n}`)) continue; try { await rest(); const q = await bring(KIND[n], n); await rest(); q.balls = null; skin(q); await paints(q); if (!here(n, markNow())) away(q); all.push(q); all.sort((a, b) => (a.k < b.k ? -1 : 1)); if (shown) scene.add(q.root); } catch (err) { console.error(err); lost++; } } coming = null; })());
+    return coming || (coming = (async () => { for (let n = 0; n < KIND.length; n++) { if (all.some((q) => q.k === `t${n}`)) continue; try { await rest(); const q = await bring(KIND[n], n); await rest(); q.balls = null; skin(q); await paints(q); all.push(q); all.sort((a, b) => (a.k < b.k ? -1 : 1)); if (shown) scene.add(q.root); } catch (err) { console.error(err); lost++; } } coming = null; })());
   }
   // ---------------------------------------------------------------- called by the game, every picture
   function update(dt, on, camera) {
     if (on !== shown) { shown = on; for (const q of all) if (on) scene.add(q.root); else q.root.removeFromParent(); }
     meet(); if (!on) { meals(0); for (const z of puffs) z.s.visible = false; return; } t0 += dt;
     if (!coming && all.length < KIND.length && lost < 3 && t0 > 12) { t0 = 0; ready(); }      // (one that couldn't be fetched: tried again)
-    for (const q of all) { seat(q, markNow()); if (!together.on && up0(q) && !here(+q.k.slice(1), markNow())) leave(q);
+    for (const q of all) { if (q.seat !== seatAt(markNow())) { if (up0(q)) { if (q.mode !== 'hold') leave(q); } else if (q.mode === 'dead') seat(q, markNow()); }      /* (the halves are changed) */
       q.at = folk.find((f) => f.k === q.prey) || NOBODY; q.u.show = Math.max(0, q.u.show); if (q.mode === 'dead') { q.t += dt; live(q, 0); continue; }
       if (!open(q.e.x, q.e.y)) { for (let i = 0; i < 10; i++) puff(q.e.x + rnd(-1, 1), q.e.z + rnd(0.3, 2.6), q.e.y + rnd(-1, 1), rnd(0.8, 1.4), 0.6, rnd(0.8, 1.5), 0.6, true); letGo(q); [q.e.x, q.e.y] = q.home; q.push = null; set(q, 'calm', 'idle', 0); }      // (a new battle, the shields up again: not shut in there)
-      if (led(q) || q.mode === 'die') { live(q, dt); keep(q, dt); } else follow(q, dt); const e = q.e, d = camera ? Math.hypot(camera.position.x - e.x, camera.position.z - e.y) : 0; { const g = W.heightAt(e.x, e.y); e.z += (g - e.z) * (1 - Math.exp(-dt * (g > e.z ? 18 : 10))); e.z = Math.max(e.z, g - 0.35); }      /* (up a ledge quickly: never sunk in it) */ e.move = q.mode === 'chase' || q.mode === 'hop' ? 'run' : 'stand';
+      if (led(q) || q.mode === 'die') { live(q, dt); if (q.mode === 'dead') continue; keep(q, dt); } else follow(q, dt); const e = q.e, d = camera ? Math.hypot(camera.position.x - e.x, camera.position.z - e.y) : 0; { const g = W.heightAt(e.x, e.y); e.z += (g - e.z) * (1 - Math.exp(-dt * (g > e.z ? 18 : 10))); e.z = Math.max(e.z, g - 0.35); }      /* (up a ledge quickly: never sunk in it) */ e.move = q.mode === 'chase' || q.mode === 'hop' ? 'run' : 'stand';
       const want = yawOf(e.face), turned = turnTo(q.yaw, want) * (1 - Math.exp(-dt * 14)); q.yaw += turned; q.turn.rotation.y = q.yaw; q.root.position.set(e.x, e.z, e.y);
       // it leans into its turns, and on all fours it lies along the slope
       if (dt > 0) { const go = q.mode === 'chase' ? 1 : 0, low = q.now === 'crawl' || q.K.id === 'snout' ? 0.9 : 0.25, c = Math.cos(e.face), n = Math.sin(e.face), up = (W.heightAt(e.x + c, e.y + n) - W.heightAt(e.x - c, e.y - n)) / 2, k = 1 - Math.exp(-dt * 7); q.lean += (Math.max(-0.3, Math.min(0.3, (-turned / dt) * 0.1 * go)) - q.lean) * k; q.pitch += (-Math.atan(Math.max(-0.7, Math.min(0.7, up))) * (go ? low : 0) - q.pitch) * k; q.body.rotation.set(q.pitch, 0, q.lean); }
       q.owe = (q.owe || 0) + dt; if (q.owe > (d > 45 * q.B ? 0.12 : d > 24 * q.B ? 0.05 : phone && d > 12 ? 0.032 : 0)) { bare(q); q.mixer.update(q.owe); mien(q, q.owe); q.owe = 0; if (d < 60 + 30 * (q.B - 1)) { skin(q); q.felt = true; } else q.felt = false; }
-      if (camera && q.root.visible) { if (q.rim) q.rim.value = (2 * Math.max(0.5, d - q.size * 0.4) * Math.tan((camera.fov || 50) * Math.PI / 360) / Math.max(1, innerHeight)) / (METRE); if (q.locked) q.locked.update(camera, dt); }
+      if (camera && q.root.visible) { if (q.rim) q.rim.value = (2 * Math.max(0.5, d - q.size * 0.4) * Math.tan((camera.fov || 50) * Math.PI / 360) / Math.max(1, innerHeight)) / q.m; if (q.locked) q.locked.update(camera, dt); }
     }
     for (const z of puffs) { if (!z.s.visible) continue; z.t += dt; const k = z.t / z.life; if (k >= 1) { z.s.visible = false; continue; } z.s.position.addScaledVector(z.v, dt); z.v.multiplyScalar(1 - 1.6 * dt); z.s.scale.setScalar(z.r * (0.6 + 1.5 * k)); z.s.material.opacity = z.o * Math.min(1, k * 8) * (1 - k); }
   }
   const up1 = (q) => q.mode !== 'dead' && q.mode !== 'die' && q.root.parent;
-  return { update, hurt, ready, prepare, war, share, send, together, alone: () => { together.alone = true; share(null); }, level: () => levelAt(clock()), clock, carry: meals, roam, stats: { TWICE, SEE }, list: () => (shown ? all.filter(up1) : []), parts: () => (shown ? all.filter(up1).flatMap((q) => (q.felt && q.parts ? q.parts : [q])) : []), bodies: () => (shown ? all.filter((q) => q.mode !== 'dead') : []), slow: (q, s, left = 0.5) => { q = q.whole || q; claim(q, s); if (q.slow <= 0 || left <= (q.slowTo || 1)) q.slowTo = left; q.slow = Math.max(q.slow, s); }, stun: (k, s) => { const q = all.find((z) => z.k === k); if (q) { claim(q, s); q.stun = Math.max(q.stun, s); if (q.meal && s > 0.3) { letGo(q); hunt(q, 0.2); } } }, all: () => all, folk: () => folk };
+  return { update, hurt, ready, prepare, war, share, send, together, alone: () => { together.alone = true; share(null); }, level: () => levelAt(clock()), clock, carry: meals, inside, way, turn: markNow, choose, hide, stats: { TWICE, SEE }, list: () => (shown ? all.filter(up1) : []), parts: () => (shown ? all.filter(up1).flatMap((q) => (q.felt && q.parts ? q.parts : [q])) : []), bodies: () => (shown ? all.filter((q) => q.mode !== 'dead') : []), slow: (q, s, left = 0.5) => { q = q.whole || q; claim(q, s); if (q.slow <= 0 || left <= (q.slowTo || 1)) q.slowTo = left; q.slow = Math.max(q.slow, s); }, stun: (k, s) => { const q = all.find((z) => z.k === k); if (q) { claim(q, s); q.stun = Math.max(q.stun, s); if (q.meal && s > 0.3) { letGo(q); hunt(q, 0.2); } } }, all: () => all, folk: () => folk };
 }

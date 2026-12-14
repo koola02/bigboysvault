@@ -125,6 +125,8 @@ pub struct Live {
     pub ts: Vec<crate::draft_titan::Seen>,
     pub tc: Vec<u8>,
     pub tg: Vec<(u8, u32)>,
+    /// The AI players those titans have just struck, and how hard: an AI has no page of its own to be struck in.
+    pub th: Vec<(u32, f64)>,
     /// Where it is (release 169): the lobby, the battle map, or training by itself. Only those in the same place meet.
     pub r: String,
     /// Something to say in the lobby's public chat, and the last line already heard.
@@ -393,6 +395,10 @@ impl Live {
         }
         self.tc.truncate(MOST);
         self.tg.truncate(MOST);
+        self.th.truncate(MOST);
+        for x in &mut self.th {
+            x.1 = num(x.1, 0.0, 500.0);
+        }
         for x in &mut self.hits {
             x.1 = num(x.1, 0.0, HARDEST);
         }
@@ -1259,6 +1265,7 @@ impl Stage {
         let shits = std::mem::take(&mut s.shits);
         let (struck, beaten) = (std::mem::take(&mut s.bh), std::mem::take(&mut s.nk));
         let wild = crate::draft_titan::Told { blows: std::mem::take(&mut s.tt), seen: std::mem::take(&mut s.ts), claims: std::mem::take(&mut s.tc), gives: std::mem::take(&mut s.tg) };
+        let clawed = std::mem::take(&mut s.th);
         let (said, seen, p_want) = (std::mem::take(&mut s.say), s.seen, s.want);
         p.at = now;
         let fresh = p.s.g != s.g;
@@ -1303,6 +1310,12 @@ impl Stage {
             if let Some(q) = self.players.values_mut().find(|q| q.k == k && k != me && q.s.r == room && !safe.contains(&k)) {
                 q.shurt[usize::from(i)] += d;
                 q.dark[usize::from(i)] = Some((me, now));
+            }
+        }
+        // (a titan's blow is nobody's: it counts for no player and gives no kill)
+        for (k, d) in clawed {
+            if let Some(q) = self.players.values_mut().find(|q| q.k == k && k != me && q.s.r == room && q.mind().is_some()) {
+                q.hurt += d;
             }
         }
         let helped: Vec<u32> = slowed.iter().copied().chain(thrown.iter().map(|x| x.0)).collect();

@@ -3,7 +3,7 @@
 // (static/draft-game.js, showAdjust). What is set is kept by the server for everybody (static/draft-tune.js, src/draft_tune.rs); a box that says the game's own number keeps nothing.
 import { tune, save } from '/static/draft-tune.js?v=201';
 import { SHADES, KEYS, holds } from '/static/draft-shades.js?v=215';
-import { TITANS, LEVELS, CHASE, healthOwn, harmOwn, sightOwn } from '/static/draft-titans.js?v=220';
+import { TITANS, LEVELS, FAROFF, healthOwn, harmOwn, sightOwn } from '/static/draft-titans.js?v=220';
 import { CREEPS } from '/static/draft-creeps.js?v=202';
 import { ITEMS, SPELLS, BACK } from '/static/draft-items.js?v=201';
 import { STAT } from '/static/draft-shop.js?v=202';
@@ -84,7 +84,7 @@ function lists({ CHARS, STATS, portrait, cmOf, MIN_CM, MAX_CM }) {
       { title: 'All Creeps', note: 'Metres', cols: ['Metres'], rows: rows(['creep.chase', 'Leave Their Path After You For', 6, 0, 200]) },
       { title: HERS, note: 'Metres', cols: ['Distance'], rows: shadows((k, s) => [F([`${k}.far`, 'Distance', shadowFarOwn(s), LEAST, shadowMost(s), () => shadowFar(s), () => shadowWas(`${s}Far`)])]) },
       { title: 'Titans', note: 'Metres', cols: ['Sees You From'], rows: titans((K, k) => [F([`${k}.see`, 'Sees You From', one(sightOwn(K) * 1.36), 1, 200])]) },
-      { title: 'All Titans', note: 'Metres From Their Place', cols: ['Chases Up To'], rows: rows(...CHASE.map((n, i) => [`titan.far${i + 1}`, `Level ${i + 1}`, one(n * 1.36), 5, 200])) },
+      { title: 'All Titans', note: 'Metres. They Never Leave The Rocky Ground', cols: ['Gives You Up Beyond'], rows: rows(['titan.lose', 'Every Titan', one(FAROFF), 5, 200]) },
     ]],
     ['waits', 'Waits', [
       { title: 'Characters', note: 'Seconds Until It Can Be Used Again', cols: ['Second', 'Super'], rows: people((c) => [F([`c.${c.id}.again`, 'Second Attack', 15, 0, 300]), F([`c.${c.id}.reload`, 'Super Attack', STATS.reload(c.id), 0, 300])]) },
@@ -124,7 +124,7 @@ function lists({ CHARS, STATS, portrait, cmOf, MIN_CM, MAX_CM }) {
       { title: 'Creeps', note: 'In Each Wave, Each Side', cols: ['How Many'], rows: creeps((K, k) => [F([`${k}.many`, 'How Many', K.many, 0, 12])]) },
       { title: 'Creep Waves', note: 'Both Sides', cols: ['Number'], rows: rows(['creep.every', 'A Wave Every (Minutes)', 1.5, 0.2, 120], ['creep.grow', 'They Get Stronger Every (Minutes)', 2, 0.2, 120], ['creep.star', 'Stars More Each Time', 1, 0, 100]) },
       { title: 'Titan Levels', note: 'Health And Damage, Beside Level 2', cols: ['Strength (%)'], rows: rows(...LEVELS.map((n, i) => [`titan.l${i + 1}`, `Level ${i + 1}`, n, 1, 1000])) },
-      { title: 'Titan Levels', note: 'Minutes', cols: ['Minutes'], rows: rows(['titan.mark', 'A Titan Level Every', 10, 0.5, 120]) },
+      { title: 'Titan Levels', note: 'Minutes', cols: ['Minutes'], rows: rows(['titan.mark', 'A Titan Level Every', 10, 0.5, 120], ['titan.turn', 'They Switch Sides And Come Back Every', 5, 0.34, 120]) },
     ]],
   ];
 }
