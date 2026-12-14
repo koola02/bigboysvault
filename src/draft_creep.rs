@@ -160,8 +160,8 @@ fn before(base: usize, part: usize, r: f64) -> (f64, f64) {
     let a = ((a + b) / 2.0).to_radians();
     (x + way * a.cos() * r, y - way * a.sin() * r)
 }
-/// Which of a base's stairs each lane begins at, the left one and the right one: its two front ones.
-pub const DOORS: [[usize; 2]; 2] = [[2, 1], [0, 1]];
+/// Which of a base's stairs each lane begins at, the left one and the right one: the stair that faces it.
+pub const DOORS: [[usize; 2]; 2] = [[1, 0], [0, 1]];
 /// The ways each side takes, the left lane and the right one: down the stair nearest to it, along it, and up the other side's, to the foot of its fountain.
 pub static LANES: LazyLock<[[Vec<(f64, f64)>; 2]; 2]> = LazyLock::new(|| {
     let lane = |own: usize, i: usize| {

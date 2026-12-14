@@ -7,7 +7,7 @@ const V = 1, NONE = { atk: 0, mag: 0, spd: 0, def: 0, mdef: 0, hp: 0, move: 0, m
 export const pic = (id) => `/static/draft-shop/${id}.webp?v=${V}`;
 export const STAT = { atk: ['Basic Attack Damage', '%'], mag: ['Magic Damage', '%'], spd: ['Attack Speed', '%'], def: ['Defense', ''], mdef: ['Magic Defense', ''], hp: ['Health', ''], move: ['Movement Speed', '%'], mana: ['Mana', ''], regen: ['Mana Back In 5 Seconds', ''], cd: ['Shorter Waits', '%'], steal: ['Health Back From Basic Hits', '%'] };
 const KINDS = [['best', 'Best For You'], ['attack', 'Attack'], ['magic', 'Magic'], ['defense', 'Defense'], ['mana', 'Mana'], ['boots', 'Boots']];
-const WHY = ['Kill', 'Shadow', 'Titan', 'Stair Broken', 'Kill', 'Creep', 'Sold', 'Creep Nearby', 'Assist'], of = (id) => ITEMS.findIndex((i) => i.id === id), num = (n) => Math.floor(n).toLocaleString('en-US');
+const WHY = ['Kill', 'Shadow', 'Titan', 'Tower Destroyed', 'Kill', 'Creep', 'Sold', 'Creep Nearby', 'Assist'], of = (id) => ITEMS.findIndex((i) => i.id === id), num = (n) => Math.floor(n).toLocaleString('en-US');
 // one of the numbers in what an item does, what an item gives, and what it says it does: all as the admins have them (static/draft-adjust.js)
 export const fx = (id, k) => { const i = ITEMS[of(id)]; return tune(`item.${id}.${k}`, (i.fx && i.fx[k]) || 0); };
 let gives = []; onTune(() => { gives = ITEMS.map((i) => { const o = {}; for (const k in STAT) { const v = tune(`item.${i.id}.${k}`, i.stats[k] || 0); if (v > 0) o[k] = v; } return o; }); });

@@ -22,8 +22,8 @@ pub const TOWER: [f64; 2] = [1000.0, 1500.0];
 pub const FOUNTAIN: f64 = 2000.0;
 /// The bases' middles on the map, and which way their front looks along it (as in static/draft-bases.js): side 0 blue, side 1 dark.
 pub const AT: [(f64, f64, f64); 2] = [(28.0, 147.0, -1.0), (28.0, -91.0, 1.0)];
-/// The stairs, left, middle and right as whoever comes from the field sees them: from which angle to which (degrees).
-pub const STAIRS: [[(f64, f64); 3]; 2] = [[(166.5, 206.5), (223.0, 263.0), (277.0, 317.0)], [(219.0, 259.0), (284.7, 324.7), (342.0, 382.0)]];
+/// The stairs, left and right as whoever comes from the field sees them (the owner, 15 Dec 2026: "instead of 3 just make it 2 wide side stairs facing their lanes"): from which angle to which (degrees).
+pub const STAIRS: [[(f64, f64); 2]; 2] = [[(188.0, 242.0), (298.0, 352.0)]; 2];
 /// How far from the middle the floor goes, and the stairs.
 pub const FLOOR: f64 = 12.7;
 pub const FOOT: f64 = 17.0;
@@ -871,7 +871,7 @@ mod tests {
         assert_eq!(w.step(&[b, a, own], false, at(3100)), [(2, BLOW)]);
         assert!(w.order[0].is_empty());
         // by the base but not on a stair isn't in it
-        assert!(stair(1, spot(1, 15.0, 270.0).0, spot(1, 15.0, 270.0).1).is_none() && stair(1, spot(1, 15.0, 2.0).0, spot(1, 15.0, 2.0).1) == Some(2));
+        assert!(stair(1, spot(1, 15.0, 270.0).0, spot(1, 15.0, 270.0).1).is_none() && stair(1, spot(1, 15.0, 325.0).0, spot(1, 15.0, 325.0).1) == Some(1));
     }
 
     #[test]

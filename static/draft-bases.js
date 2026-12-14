@@ -2,16 +2,16 @@
 // 3d and as exact look as the reference and proper elevation"): the blue sanctuary and the dark citadel, built from the owner's two pictures (GPTcode/3d/out/bases: blue.py, dark.py, paint.py,
 // pack.py). Each is one solid piece with its ink round it, its floor painted; the light over the fountain, the runes, the shards and the black bolts are pieces of their own that move. The floor
 // is 2.4 squares up, with real steps to it: <name>_heights.bin says how high everything is, so anybody can walk the stairs, jump the rails and stand on the walls.
-const DIR = '/static/draft-bases/', V = 4, Q = 16, N = 640, UNIT = 0.03;
+const DIR = '/static/draft-bases/', V = 5, Q = 16, N = 640, UNIT = 0.03;
 // where each stands: its middle, and which way its front looks along the map's y. Side 0 of a match starts in the blue one, side 1 in the dark one
 export const BASES = [{ id: 'blue', x: 28, y: 147, way: -1, r: 17.15 }, { id: 'dark', x: 28, y: -91, way: 1, r: 18.2 }];
-// the floor's height; the stairs, left, middle and right as whoever comes from the field sees them: from which angle to which (src/draft_war.rs has the same); how far out the floor goes, the
+// the floor's height; the two stairs, left and right as whoever comes from the field sees them, each facing its lane: from which angle to which (src/draft_war.rs has the same); how far out the floor goes, the
 // stairs, and the fountain's own body
-export const UPON = 2.4, STAIRS = { blue: [[166.5, 206.5], [223, 263], [277, 317]], dark: [[219, 259], [284.7, 324.7], [342, 382]] }, FLOOR = 12.7, FOOT = 17.3, BODY = { blue: 5.5, dark: 4.05 };
+export const UPON = 2.4, STAIRS = { blue: [[188, 242], [298, 352]], dark: [[188, 242], [298, 352]] }, FLOOR = 12.7, FOOT = 17.3, BODY = { blue: 5.5, dark: 4.05 };
 // from a base's middle: how far, and at which angle (0 to 360)
 export const seen = (b, x, y) => { const dx = (x - b.x) * b.way, dy = -(y - b.y) * b.way; return [Math.hypot(dx, dy), ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360]; };
 export const stairAt = (b, a) => STAIRS[b.id].findIndex(([p, q]) => (a >= p && a <= q) || (a + 360 >= p && a + 360 <= q));
-// where the side's people stand when they come: in a bow before the front stairs, looking at the field. i: the how-manieth
+// where the side's people stand when they come: in a bow over the front, looking at the field. i: the how-manieth
 export function spot(side, i = 0) { const b = BASES[side ? 1 : 0], n = i % 5, a = ((n + 1) >> 1) * (n % 2 ? 0.2 : -0.2), r = 9.3; return [b.x + Math.sin(a) * r, b.y + b.way * Math.cos(a) * r, b.way > 0 ? Math.PI / 2 : -Math.PI / 2]; }
 // no grass grows through them
 export const OFF = `float based(vec2 p) { return min(${BASES.map((b) => `distance(p, vec2(${b.x.toFixed(1)}, ${b.y.toFixed(1)})) - ${b.r.toFixed(2)}`).join(', ')}); }`;
