@@ -62,7 +62,8 @@ export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sen
   function say(text, kind = 'bad') { if (lines.some((l) => l[0] === text)) return; lines.push([text, kind]); if (lines.length > 4) lines.splice(1, 1); }
   function stepLines(dt) { if (lineT > 0) { lineT -= dt; if (lineT <= 0.25) note.classList.remove('in'); if (lineT > 0) return; } if (!lines.length) { note.hidden = true; return; } const [t, kind] = lines.shift(); note.textContent = t; note.className = `vw-note ${kind}`; note.hidden = false; void note.offsetWidth; note.classList.add('in'); lineT = 3.2; hear(kind === 'bad' ? 'power_ready' : 'power_charge', { vol: 0.6, rate: kind === 'bad' ? 0.6 : 1.2 }); }
   // ---------------------------------------------------------------- the news from the server
-  function at(k) { if (k === w.me) return P.down ? null : { x: P.x, y: (P.up || 0) + 0.75, z: P.y }; const q = where(k); return q ? { x: q.x, y: (q.z || 0) + 0.75, z: q.y } : null; }
+  // (a shadow: whose it is, and which one)
+  function at(k) { if (Array.isArray(k)) { const v = view3d(), e = v && v.shadeAt(k[0] === w.me ? 0 : k[0], k[1]); return e ? { x: e.x, y: (e.z || 0) + 0.75, z: e.y } : null; } if (k === w.me) return P.down ? null : { x: P.x, y: (P.up || 0) + 0.75, z: P.y }; const q = where(k); return q ? { x: q.x, y: (q.z || 0) + 0.75, z: q.y } : null; }
   // where somebody's blow landed: the nearest of that part to them
   function nearest(b, part, x, y) {
     if (part !== CORE) { const [X, Y] = AT[b][part], d = Math.hypot(x - X, y - Y) || 1; return [X + ((x - X) / d) * (WIDE + 0.12), Y + ((y - Y) / d) * (WIDE + 0.12)]; } const B = BASES[b], [r, A] = seen(B, x, y), R = Math.min(r, BODY[B.id]);

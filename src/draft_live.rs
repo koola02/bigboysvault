@@ -1025,6 +1025,7 @@ impl Stage {
         all.sort_by_key(|o| o.k);
         let side: HashMap<u32, u8> = self.players.values().filter(|p| p.s.r == room).map(|p| (p.k, self.team(room, p.k))).collect();
         let side = |p: &Player| side.get(&p.k).copied().unwrap_or(0);
+        let shades = self.players.values().filter(|p| p.s.r == room && p.heard(now)).flat_map(|p| p.s.sh.iter().filter(|h| h.6 > 0.0).map(|h| (p.k, h.0, side(p), h.1, h.2))).collect();
         let w = self.wars.entry(room.to_string()).or_insert_with(|| War::new(0, sides));
         let round = w.round;
         // a battle everybody has left is over: whoever comes next begins a new one, with its own clock, levels and titans
@@ -1033,6 +1034,7 @@ impl Stage {
             *w = War::new(w.round.wrapping_add(1), sides);
         }
         w.heard = now;
+        w.darken(shades);
         // (behind the loading screen nobody does anything yet)
         let open = !loading;
         for (k, d) in hurt.iter().filter(|_| open) {
@@ -1099,6 +1101,8 @@ impl Stage {
             }
         }
         let mut told = w.told();
+        // (a blow on somebody's shadow is told to whoever it belongs to)
+        let blows: Vec<(u32, f64, Option<u8>)> = blows.into_iter().filter_map(|(k, d)| if crate::draft_war::is_shade(k) { w.shades.get((k - crate::draft_war::SHADE) as usize).map(|s| (s.by, d, Some(s.i))) } else { Some((k, d, None)) }).collect();
         if open {
             // (somebody's own game moves each titan: never an AI player's, who has none)
             let people: Vec<One> = all.iter().filter(|o| here.contains(&o.k)).cloned().collect();
@@ -1122,8 +1126,12 @@ impl Stage {
         let mine = all.iter().find(|o| o.k == me).map_or(0, |o| o.side);
         told["side"] = json!(mine);
         told["sg"] = w.signals(mine, now);
-        for (k, d) in blows {
+        for (k, d, dark) in blows {
             if let Some(q) = self.players.values_mut().find(|q| q.k == k) {
+                if let Some(i) = dark {
+                    q.shurt[usize::from(i).min(SHADES - 1)] += d;
+                    continue;
+                }
                 q.hurt += d;
             }
         }

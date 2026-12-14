@@ -41,14 +41,30 @@ const BLOW_MOST: f64 = 35.0;
 const FAR: f64 = 19.0;
 const SHOT: f64 = 1.5;
 const LANDS: Duration = Duration::from_millis(700);
-const HIT: f64 = 12.0;
-const HIT_MORE: f64 = 0.8;
-const HIT_MOST: f64 = 28.0;
-const HEAT: f64 = 25.0;
-const HEAT_MOST: f64 = 100.0;
-const ON_CREEP: f64 = 20.0;
-/// Whoever strikes one of a tower's side near it is what it goes for, this long after.
-const ANGRY: Duration = Duration::from_millis(2500);
+const HIT: f64 = 7.0;
+const HIT_MORE: f64 = 0.4;
+const HIT_MOST: f64 = 16.0;
+const HEAT: f64 = 15.0;
+const HEAT_MOST: f64 = 60.0;
+const ON_CREEP: f64 = 14.0;
+/// Somebody's shadow (the White Emissary's) as the towers and fountains know it: this number and its place in `shades`. Below the creeps' own numbers (src/draft_creep.rs, FIRST).
+pub const SHADE: u32 = 2_800_000_000;
+pub fn is_shade(k: u32) -> bool {
+    (SHADE..crate::draft_creep::FIRST).contains(&k)
+}
+/// One of somebody's shadows: whose, which one, on which side, where; `there` as long as it stands.
+pub struct Dark {
+    pub by: u32,
+    pub i: u8,
+    pub side: u8,
+    pub x: f64,
+    pub y: f64,
+    pub there: bool,
+}
+/// On neither side: a titan.
+const WILD: u8 = 2;
+/// Everybody a tower or a fountain can strike: players, creeps, shadows and titans: their number, side and place.
+type Body = (u32, u8, f64, f64);
 /// A map square in metres.
 const METRE: f64 = 1.36;
 /// Whoever hurt somebody this short a time before they fell had a part in it (the owner, 14 Dec 2026: "Only count to the opposing teams kill count if they contributed a damage within 5 secs").
@@ -113,13 +129,13 @@ pub struct Count {
     pub dealt: f64,
 }
 
-/// A tower as it looks out: whom it is after, how many blows it has sent at them, when the next may leave, and who has made it angry, till when.
-#[derive(Default, Clone, Copy)]
+/// A tower as it looks out: whom it is after, how many blows it has sent at them, when the next may leave, and who is near it, in the order they came (the owner, 15 Dec 2026: "Tower attacks who enters first including the shadow. Same for fountain").
+#[derive(Default, Clone)]
 struct Watch {
     on: u32,
     n: u32,
     ready: Option<Instant>,
-    angry: Option<(u32, Instant)>,
+    order: Vec<u32>,
 }
 
 pub struct War {
@@ -166,6 +182,8 @@ pub struct War {
     pub creeps: crate::draft_creep::Creeps,
     /// Everybody's gold and what they have bought (src/draft_shop.rs).
     pub shop: crate::draft_shop::Shop,
+    /// The shadows anybody has called: each keeps its place here.
+    pub shades: Vec<Dark>,
     /// Who is on which side, as of the last moment.
     who: Vec<(u32, u8)>,
     /// Everybody as they stood a moment ago.
@@ -231,6 +249,7 @@ impl War {
             score: [0, 0],
             hurts: HashMap::new(),
             burnt: HashMap::new(),
+            shades: Vec::new(),
             aids: HashMap::new(),
             signals: VecDeque::new(),
             down: Vec::new(),
@@ -326,49 +345,73 @@ impl War {
         hurt.into_iter().map(|(k, d)| (k, d * crate::draft_shop::Shop::through(self.shop.stats(k).def))).collect()
     }
 
-    /// The towers go on a moment: each strikes whoever of the other side is near it. Gives the players struck, and how hard.
+    /// The shadows that stand now: whose, which one, on which side, where.
+    pub fn darken(&mut self, now: Vec<(u32, u8, u8, f64, f64)>) {
+        self.shades.iter_mut().for_each(|s| s.there = false);
+        for (by, i, side, x, y) in now {
+            if let Some(s) = self.shades.iter_mut().find(|s| s.by == by && s.i == i) {
+                (s.side, s.x, s.y, s.there) = (side, x, y, true);
+            } else if self.shades.len() < 1000 {
+                self.shades.push(Dark { by, i, side, x, y, there: true });
+            }
+        }
+    }
+    /// Everybody who can be struck by a tower or a fountain.
+    fn bodies(&self, all: &[One]) -> Vec<Body> {
+        let people = all.iter().filter(|o| o.alive).map(|o| (o.k, o.side, o.x, o.y));
+        let shades = self.shades.iter().enumerate().filter(|(_, s)| s.there).map(|(n, s)| (SHADE + n as u32, s.side, s.x, s.y));
+        people.chain(self.creeps.bodies().map(|c| (c.0, c.1, c.2, c.3))).chain(shades).chain(self.titans.bodies().map(|t| (t.0, WILD, t.1, t.2))).collect()
+    }
+    /// A tower's or a fountain's light lands on somebody: creeps are struck here; players and shadows are told in `hit`.
+    fn lands(&mut self, b: u8, k: u32, d: f64, bodies: &[Body], hit: &mut Vec<(u32, f64)>, now: Instant) {
+        if !bodies.iter().any(|o| o.0 == k && o.1 != b) {
+            return;
+        }
+        if crate::draft_titan::is(k) {
+            self.titans.burnt(k, d, self.levels.secs(now));
+            return;
+        }
+        if crate::draft_creep::is(k) {
+            if let Some((side, kind, more, at)) = self.creeps.burnt(k, d) {
+                let near = self.near(1 - side.min(1), at, None);
+                self.shop.creep(&near, None, kind, more);
+            }
+            return;
+        }
+        if !is_shade(k) {
+            self.burnt.insert(k, now);
+        }
+        hit.push((k, d));
+    }
+
+    /// The towers go on a moment: each strikes whoever of the other side came near it first. Gives the players and shadows struck, and how hard.
     fn guard(&mut self, all: &[One], now: Instant) -> Vec<(u32, f64)> {
         let far = far();
-        let creeps: Vec<(u32, u8, (f64, f64))> = self.creeps.bodies().map(|c| (c.0, c.1, (c.2, c.3))).collect();
+        let bodies = self.bodies(all);
         let mut hit = Vec::new();
         // what was on its way lands, whether its tower still stands or not
         let (land, fly): (Vec<_>, Vec<_>) = std::mem::take(&mut self.lights).into_iter().partition(|l| now >= l.3);
         self.lights = fly;
         for (b, _, k, _, d) in land {
-            if crate::draft_creep::is(k) {
-                if let Some((side, kind, more, at)) = self.creeps.burnt(k, d) {
-                    let near = self.near(1 - side.min(1), at, None);
-                    self.shop.creep(&near, None, kind, more);
-                }
-            } else if all.iter().any(|o| o.k == k && o.alive && o.side != b) {
-                self.burnt.insert(k, now);
-                hit.push((k, d));
-            }
+            self.lands(b, k, d, &bodies, &mut hit, now);
         }
         let secs = self.levels.secs(now);
         for b in 0..2usize {
             for i in 0..4 {
-                let mut w = self.watch[b][i];
+                let mut w = std::mem::take(&mut self.watch[b][i]);
                 if self.towers[b][i] <= 0.0 {
-                    self.watch[b][i] = Watch::default();
                     continue;
                 }
                 let dist = |x: f64, y: f64| to_tower(b, i, x, y);
-                let people: Vec<&One> = all.iter().filter(|o| usize::from(o.side) != b && o.alive && dist(o.x, o.y) <= far).collect();
-                let wave: Vec<_> = creeps.iter().filter(|c| usize::from(c.1) != b && dist(c.2 .0, c.2 .1) <= far).collect();
-                // somebody there has just struck one of this side who is there too
-                let own = |k: u32| all.iter().any(|o| o.k == k && usize::from(o.side) == b && dist(o.x, o.y) <= far + 6.0);
-                let fresh = |p: &&&One| self.hurts.iter().any(|(who, l)| own(*who) && l.iter().any(|x| x.0 == p.k && now.saturating_duration_since(x.1) < Duration::from_millis(400)));
-                if let Some(p) = people.iter().find(fresh) {
-                    w.angry = Some((p.k, now + ANGRY));
+                let mut near: Vec<(u32, f64)> = bodies.iter().filter(|o| usize::from(o.1) != b).map(|o| (o.0, dist(o.2, o.3))).filter(|o| o.1 <= far).collect();
+                near.sort_by(|p, q| p.1.total_cmp(&q.1));
+                w.order.retain(|k| near.iter().any(|o| o.0 == *k));
+                for (k, _) in &near {
+                    if !w.order.contains(k) {
+                        w.order.push(*k);
+                    }
                 }
-                let there = |k: u32| people.iter().any(|p| p.k == k);
-                let nearest = |l: &mut dyn Iterator<Item = (u32, f64)>| l.min_by(|p, q| p.1.total_cmp(&q.1)).map(|p| p.0);
-                let on = match w.angry.filter(|a| now < a.1 && there(a.0)) {
-                    Some(a) => Some(a.0),
-                    None if wave.iter().any(|c| c.0 == w.on) => Some(w.on),
-                    None => nearest(&mut wave.iter().map(|c| (c.0, dist(c.2 .0, c.2 .1)))).or_else(|| if there(w.on) { Some(w.on) } else { nearest(&mut people.iter().map(|p| (p.k, dist(p.x, p.y)))) }),
-                };
+                let on = w.order.first().copied();
                 match on {
                     None => (w.on, w.n, w.ready) = (0, 0, None),
                     Some(k) => {
@@ -402,7 +445,7 @@ impl War {
     }
     /// Whom each tower is after (0: nobody): the left lane's two, then the right lane's.
     pub fn after(&self) -> [[u32; 4]; 2] {
-        self.watch.map(|l| l.map(|w| w.on))
+        std::array::from_fn(|b| std::array::from_fn(|i| self.watch[b][i].on))
     }
 
     /// `side` gives up, or there is nobody left in it: the other one has won.
@@ -582,12 +625,13 @@ impl War {
         if self.won.is_some() || !self.bases {
             return hit;
         }
+        let bodies = self.bodies(all);
         for b in 0..2 {
-            let there = |k: u32| all.iter().any(|o| o.k == k && o.alive && usize::from(o.side) != b && (inside(b, o.x, o.y) || stair(b, o.x, o.y).is_some()));
-            self.order[b].retain(|k| there(*k));
-            for o in all {
-                if !self.order[b].contains(&o.k) && there(o.k) {
-                    self.order[b].push(o.k);
+            let there: Vec<u32> = bodies.iter().filter(|o| usize::from(o.1) != b && (inside(b, o.2, o.3) || stair(b, o.2, o.3).is_some())).map(|o| o.0).collect();
+            self.order[b].retain(|k| there.contains(k));
+            for k in there {
+                if !self.order[b].contains(&k) {
+                    self.order[b].push(k);
                 }
             }
             match self.order[b].first() {
@@ -607,25 +651,24 @@ impl War {
             }
         }
         let harm = blow(self.levels.secs(now));
-        self.flying.retain(|f| {
-            if now < f.2 {
-                return true;
-            }
-            if all.iter().any(|o| o.k == f.1 && o.alive && o.side != f.0) {
-                self.burnt.insert(f.1, now);
-                hit.push((f.1, harm));
-            }
-            false
-        });
+        let (land, fly): (Vec<_>, Vec<_>) = std::mem::take(&mut self.flying).into_iter().partition(|f| now >= f.2);
+        self.flying = fly;
+        for (b, k, _) in land {
+            self.lands(b, k, harm, &bodies, &mut hit, now);
+        }
         hit
     }
 
     /// What every page in the battle is told.
     pub fn told(&self) -> Value {
         let r = |v: f64| (v * 10.0).round() / 10.0;
-        let aim: Vec<Option<u32>> = self.order.iter().map(|l| l.first().copied()).collect();
+        // (a shadow is told as whose it is and which one)
+        let who = |k: u32| if is_shade(k) { self.shades.get((k - SHADE) as usize).map_or(json!(0), |s| json!([s.by, s.i])) } else { json!(k) };
+        let aim: Vec<Option<Value>> = self.order.iter().map(|l| l.first().map(|k| who(*k))).collect();
+        let sent: Vec<Value> = self.sent.iter().map(|s| json!([s.0, s.1, s.2, who(s.3)])).collect();
+        let shots: Vec<Value> = self.shots.iter().map(|s| json!([s.0, s.1, who(s.2)])).collect();
         json!({
-            "tw": self.towers.map(|s| s.map(r)), "ta": self.after(), "ts": self.sent, "tf": far(), "open": self.towers.map(|t| laid_open(&t)), "f": self.fountain.map(r), "full": self.full, "bl": self.blows, "shots": self.shots, "aim": aim,
+            "tw": self.towers.map(|s| s.map(r)), "ta": self.after(), "ts": sent, "tf": far(), "open": self.towers.map(|t| laid_open(&t)), "f": self.fountain.map(r), "full": self.full, "bl": self.blows, "shots": shots, "aim": aim,
             "won": self.won.map(|w| w.0), "why": self.why, "bases": self.bases, "round": self.round, "score": self.score, "more": self.behind()
         })
     }
@@ -752,7 +795,7 @@ mod tests {
         let mut all = vec![one(1, 0, by(1, 0, far() - 1.0)), one(2, 0, by(1, 0, far() + 1.5)), one(3, 1, by(1, 0, 5.0))];
         let got = watched(&mut w, &mut all, &mut ms, t, 8.0, |_, _| ());
         assert!(got.iter().all(|g| g.0 == 1) && (4..=6).contains(&got.len()), "only the enemy within its reach: {got:?}");
-        assert!(got.windows(2).all(|g| g[1].1 >= g[0].1) && got[0].1 == HIT && (got.last().unwrap().1 - HIT * 2.0).abs() < 1e-6, "{got:?}");
+        assert!(got.windows(2).all(|g| g[1].1 >= g[0].1) && got[0].1 == HIT && (got.last().unwrap().1 - HIT * (1.0 + HEAT * (got.len() - 1) as f64 / 100.0)).abs() < 1e-6, "{got:?}");
         assert_eq!(w.after()[1], [1, 0, 0, 0]);
         // out of its reach: let go, and the next one begins as before
         (all[0].x, all[0].y) = by(1, 0, 40.0);
@@ -772,21 +815,39 @@ mod tests {
     }
 
     #[test]
-    fn a_tower_takes_creeps_first_unless_somebody_strikes_its_own() {
+    fn a_tower_and_a_fountain_go_for_whoever_entered_first_shadows_and_creeps_too() {
         let (t, mut ms) = (Instant::now(), 0);
         let mut w = War::new(0, true);
-        let mut all = vec![one(1, 0, by(1, 0, 8.0)), one(3, 1, by(1, 0, 4.0))];
-        watched(&mut w, &mut all, &mut ms, t, 0.2, |_, _| ());
-        let c = w.creeps.put(0, by(1, 0, 9.0));
-        let hold = |w: &mut War, _: Instant| w.creeps.hold(c, by(1, 0, 9.0));
-        let got = watched(&mut w, &mut all, &mut ms, t, 2.5, hold);
-        assert!(got.iter().all(|g| g.0 == 3) && w.after()[1][0] == c, "the creep, and nobody else is hurt by it: {got:?}");
-        // player 1 strikes player 3 under their tower: now it is after them
-        let got = watched(&mut w, &mut all, &mut ms, t, 3.0, |w, now| { hold(w, now); w.hurt(1, 3, 1.0, now) });
-        assert!(got.iter().any(|g| g.0 == 1) && w.after()[1][0] == 1, "{got:?}");
-        // they stop: the creep's turn again
-        watched(&mut w, &mut all, &mut ms, t, 4.0, hold);
+        let mut all = vec![one(1, 0, by(1, 0, 60.0)), one(3, 1, by(1, 0, 4.0))];
+        // the shadow comes first, then its player right up to the tower, then a creep: the shadow is struck, and nobody else
+        let dark = |w: &mut War, r: f64| { let (x, y) = by(1, 0, r); w.darken(vec![(1, 2, 0, x, y)]) };
+        watched(&mut w, &mut all, &mut ms, t, 0.2, |w, _| dark(w, 9.0));
+        (all[0].x, all[0].y) = by(1, 0, 3.0);
+        let c = w.creeps.put(0, by(1, 0, 8.0));
+        let hold = |w: &mut War| w.creeps.hold(c, by(1, 0, 8.0));
+        let got = watched(&mut w, &mut all, &mut ms, t, 4.0, |w, _| { dark(w, 9.0); hold(w) });
+        assert!(got.iter().filter(|g| g.0 != 3).all(|g| g.0 == SHADE) && got.iter().any(|g| g.0 == SHADE) && w.after()[1][0] == SHADE, "{got:?}");
+        assert_eq!(w.told()["ts"][0][3], json!([1, 2]));
+        // it is gone: the player's turn, though they strike nobody; then they leave, and it is the creep's
+        watched(&mut w, &mut all, &mut ms, t, 1.0, |w, _| { w.darken(Vec::new()); hold(w) });
+        assert_eq!(w.after()[1][0], 1);
+        (all[0].x, all[0].y) = by(1, 0, 60.0);
+        watched(&mut w, &mut all, &mut ms, t, 1.0, |w, _| { w.darken(Vec::new()); hold(w) });
         assert_eq!(w.after()[1][0], c);
+        // a titan that has strayed to it is struck like anybody else, by either side's, and it counts for nobody
+        let lost = One { k: 1, side: 0, x: 0.0, y: 0.0, alive: true };
+        w.titans.step(&[one(1, 0, (0.0, 0.0))], 1, t);
+        let (x, y) = by(1, 2, 6.0);
+        w.titans.take(&lost, crate::draft_titan::Told { seen: vec![(0, x, y, 0.0, "run".into(), 0.0, "chase".into(), 1.0, 0)], ..Default::default() }, 1, t);
+        watched(&mut w, &mut all, &mut ms, t, 4.0, |_, _| ());
+        let hp = w.titans.told(1, t)[0][0].as_f64().unwrap();
+        assert!(hp < 99.0 && w.after()[1][2] == crate::draft_titan::FIRST && w.score == [0, 0], "{hp}");
+        // in the base: a shadow on the stairs before its player
+        let (x, y) = (AT[1].0, AT[1].1);
+        watched(&mut w, &mut all, &mut ms, t, 0.2, |w, _| w.darken(vec![(1, 2, 0, x + 8.0, y)]));
+        (all[0].x, all[0].y) = (x + 7.0, y);
+        let got = watched(&mut w, &mut all, &mut ms, t, 3.0, |w, _| w.darken(vec![(1, 2, 0, x + 8.0, y)]));
+        assert!(w.order[1][0] == SHADE && got.iter().any(|g| g.0 == SHADE) && got.iter().all(|g| g.0 != 1), "{got:?}");
     }
 
     #[test]

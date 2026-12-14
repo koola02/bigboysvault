@@ -72,7 +72,34 @@ pub struct Told {
     pub gives: Vec<(u8, u32)>,
 }
 
+/// As a tower knows one (src/draft_war.rs): this number and which one. It is on neither side.
+pub const FIRST: u32 = 2_700_000_000;
+pub fn is(k: u32) -> bool {
+    (FIRST..FIRST + MANY as u32).contains(&k)
+}
+/// How much harm each bears at level 2, and how strong they are at each level (%): as in static/draft-titans.js.
+const HEALTH: [(&str, f64); MANY] = [("bigeye", 588.2), ("snout", 588.2), ("longhair", 588.2), ("smiling", 1176.5)];
+const MIGHT: [f64; 3] = [80.0, 100.0, 150.0];
+
 impl Titans {
+    /// Those that stand somewhere: their number, and where.
+    pub fn bodies(&self) -> impl Iterator<Item = (u32, f64, f64)> + '_ {
+        self.of.iter().enumerate().filter(|(_, t)| t.up()).filter_map(|(n, t)| t.seen.as_ref().map(|s| (FIRST + n as u32, s.1, s.2)))
+    }
+    /// A tower's or a fountain's light lands on one (the owner, 15 Dec 2026: "If titan for some reason enters any tower will also be hit by the tower"). Beaten by it, it is nobody's kill.
+    pub fn burnt(&mut self, k: u32, d: f64, secs: u64) {
+        use crate::draft_tune::within;
+        let Some(n) = k.checked_sub(FIRST).map(|n| n as usize).filter(|n| *n < MANY) else { return };
+        let level = ((secs as f64 / (within("titan.mark", 10.0, 0.5, 600.0) * 60.0)) as usize).min(MIGHT.len() - 1);
+        let whole = within(&format!("titan.{}.health", HEALTH[n].0), HEALTH[n].1, 1.0, 1e6) * (within(&format!("titan.l{}", level + 1), MIGHT[level], 1.0, 10_000.0) / 100.0);
+        let t = &mut self.of[n];
+        if t.up() {
+            t.hp = (t.hp - d * 100.0 / whole.max(1.0)).max(0.0);
+            if t.hp <= 0.0 {
+                t.fell = Some(secs / turn());
+            }
+        }
+    }
     pub fn new(now: Instant) -> Titans {
         Titans { of: std::array::from_fn(|_| one(now)) }
     }

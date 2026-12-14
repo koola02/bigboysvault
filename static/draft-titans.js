@@ -69,7 +69,7 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
   const away = (q) => { set(q, 'dead'); q.root.visible = false; q.fellAt = -1; }, up0 = (q) => !/^(die|dead)$/.test(q.mode);
   function settleIn(q, turn, hp = 100) { q.wire.w = null; q.leaves = false; q.cover = null; q.hurtBy.clear(); seat(q, turn); [q.e.x, q.e.y] = q.good = [...q.home]; q.e.z = W.heightAt(...q.home); q.e.face = Math.random() * 6.283; q.yaw = yawOf(q.e.face); q.u.hp = hp; q.u.show = 0; q.roared = false; q.born = life.seed; fade(q, 1); q.root.visible = true; set(q, 'calm', 'idle', 0); q.wait = rnd(2, 5); }
   // beaten, it falls; when the halves are changed it lets go of whoever it holds, goes off in steam and is on the other half, as hurt as it was
-  function fall(q) { letGo(q); q.leaves = false; set(q, 'die', 'die', 0.12); q.fell = false; q.steam = 0; }
+  function fall(q) { letGo(q); q.leaves = false; set(q, 'die', 'die', 0.12); q.fellAt = clock(); q.fell = false; q.steam = 0; }
   function leave(q) { letGo(q); q.leaves = true; q.push = null; q.stun = q.slow = 0; set(q, 'die', 'idle', 0.3); q.fell = true; q.steam = 0; }
   function war(secs, seed) { life.secs = secs; life.at = performance.now(); if (seed && seed !== life.seed) { life.seed = seed; for (const q of all) if (!q.meal) settleIn(q, markNow()); } }
   // ---------------------------------------------------------------- one titan: `q` looks to the game like anybody else who can be hit
@@ -279,12 +279,12 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
     } else if (q.mode === 'hurt' || q.mode === 'stagger') { if (over) { q.rest = 0.1; if (q.mode === 'stagger' && Math.random() < 0.6) set(q, 'notice', any(q, 'roar', 'roar2'), 0.12); else hunt(q, 0.16); }
     } else if (q.mode === 'feast') { if (q.t > 5) { set(q, 'home', 'walk', 0.5); q.roared = false; }
     } else if (q.mode === 'home') {
-      const G = q.cover || q.home, far1 = Math.hypot(G[0] - e.x, G[1] - e.y); if ((q.roadT -= dt) <= 0) { q.roadT = 0.5; q.road = way.clear(e.x, e.y, G[0], G[1], 1 + q.half) ? G : way.next(e.x, e.y, G[0], G[1], 1 + q.half) || G; } const a = Math.atan2(q.road[1] - e.y, q.road[0] - e.x); face(q, a, dt, q.cover ? 6 : 2.5); const k = far1 > 10 || q.cover ? 'run' : 'walk'; if (q.now !== k) play(q, k, 0.35); tread(q);
+      const G = q.cover || q.home, far1 = Math.hypot(G[0] - e.x, G[1] - e.y); if ((q.roadT -= dt) <= 0 || !q.road) { q.roadT = 0.5; q.road = way.clear(e.x, e.y, G[0], G[1], 1 + q.half) ? G : way.next(e.x, e.y, G[0], G[1], 1 + q.half) || G; } const a = Math.atan2(q.road[1] - e.y, q.road[0] - e.x); face(q, a, dt, q.cover ? 6 : 2.5); const k = far1 > 10 || q.cover ? 'run' : 'walk'; if (q.now !== k) play(q, k, 0.35); tread(q);
       if (far1 < q.B || walk(q, e.face, (q.N.clips[q.now].speed_m_s || 1) * q.m * dt * FAST) == null || q.t > 80) { set(q, 'calm', 'idle', 0.4); q.go = null; q.wait = q.cover ? rnd(5, 8) : rnd(2, 5); q.cover = null; } else if (q.t > 4) { const k = choose(q, SEE * 0.6); if (k) { q.prey = k; hunt(q, 0.3); } }
     } else if (q.mode === 'die') {
       const f = q.N.clips.die.falls_s || 1.2; if (!q.fell && q.t > f) { q.fell = true; dust(e.x + Math.cos(e.face) * q.B, e.y + Math.sin(e.face) * q.B, 12, 1.6 * q.B); if (sound()) sound().at('power_burst', e.x, e.y, 0.6); }
       const s = q.leaves ? q.t - 0.8 : q.t - len(q, 'die') - 0.8; if (s > -0.8 && (q.steam -= dt) <= 0) { q.steam = 0.07; const a = Math.random() * 6.283, r = Math.random() * 1.6 * q.B; puff(e.x + Math.cos(a) * r, e.z + rnd(0.2, 0.9) * q.B, e.y + Math.sin(a) * r, rnd(0.7, 1.3) * q.B, 0.6, rnd(1, 1.8), rnd(0.7, 1.5), true); }
-      if (s > 0) fade(q, 1 - s / 2.6); if (s > 2.6) { if (q.leaves) back(q, markNow(), q.u.hp); else { set(q, 'dead'); q.root.visible = false; q.fellAt = clock(); } }
+      if (s > 0) fade(q, 1 - s / 2.6); if (s > 2.6) { if (q.leaves) back(q, markNow(), q.u.hp); else { set(q, 'dead'); q.root.visible = false; } }
     } else if (q.mode === 'dead' && !together.on && markNow() > Math.floor(q.fellAt / TURN.secs)) back(q, markNow());
   }
   // it never leaves its ground, whatever carries it along: it slides along the edge of it; and two of them never stand in one another: whoever is farther from what it is after gives way
