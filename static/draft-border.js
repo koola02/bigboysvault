@@ -2,7 +2,7 @@
 // "Add a bit tall walls 3d background drawing (with maybe a few trees drawing on the other side of the wall) around the map to signify map borders - and make sure that the far away back ground
 // drawing is still visible", "Extend each base tiles to the ground but the extension isnt considered part of the base".
 // The curve, the stone wall along it, the trees behind it and the paving round both bases. Made by GPTcode/3d/out/rocky_sides (curve.py, wall.py, tiles.py, trees.py).
-const DIR = '/static/draft-border/', V = 1;
+const DIR = '/static/draft-border/', V = 2;
 // how far outside the map (x, y) is: under 0 inside, in squares, right near the curve. 140 squares wide in the middle, narrowing to a round end behind each base (curve.py has the same sum)
 export const edge = (x, y) => { const X = Math.abs(x - 28), t = Math.abs(y - 28), s = Math.max(0, t - 55) / 85, p = s > 0 ? Math.pow(s, 0.6) : 0, w = Math.max(1, 70 - 20.5 * p * s), k = 0.385882 * p, v = Math.max(0, (t - 112) / 28), z = v > 0 ? Math.pow(v, 1.4) : 0, r = Math.max(1e-6, Math.sqrt((X / w) ** 2 + z * v)); return ((r - 1) * r) / Math.hypot(X / w / w, 0.0428571 * z + (X * X * k) / (w * w * w)); };
 export const EDGE = 'float edge(vec2 q) { float X = abs(q.x - 28.0), t = abs(q.y - 28.0), s = max(0.0, t - 55.0) / 85.0, p = pow(s, 0.6), w = max(1.0, 70.0 - 20.5 * p * s), k = 0.385882 * p, v = max(0.0, (t - 112.0) / 28.0), z = pow(v, 1.4), r = max(1e-6, sqrt(X * X / w / w + z * v)); return (r - 1.0) * r / length(vec2(X / w / w, 0.0428571 * z + X * X * k / (w * w * w))); }';
