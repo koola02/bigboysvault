@@ -228,6 +228,8 @@ export function start(ctx) {
     if (p === people[0] && p.kept) return Object.assign(p.kept.at.clone(), { foot: { ...p.kept.foot } });
     if (p === people[0]) return Object.assign(mark.clone(), { foot: mark.foot ? { ...mark.foot } : null, who: mark.who });
     if (p === enemy && people[0]) return Object.assign(new THREE.Vector3().copy(waist(people[0])), { foot: { x: P.x, z: P.y } });
+    // (14 Dec 2026) an AI player's super: where the server says it comes down (src/draft_bot.rs)
+    if (p.e.spot && p !== people[0] && p.c.id !== 'emissary' && (!p.hit || p.hit.mv === 'attack_power')) { const { x, y } = p.e.spot; return Object.assign(new THREE.Vector3(x, W.heightAt(x, y), y), { foot: { x, z: y } }); }
     // (release 134) another player's samurai: at whoever stands where he looked as he began
     if (p.e.from && (p.c.id === 'russguy' || p.c.id === 'taurion' || (p.hit && p.hit.mv !== 'attack_power'))) { const o = p.e.from, c = Math.cos(o.f), s = Math.sin(o.f); let who = null, far = Math.max(REACH, REACH + farther(p.c.id, farPart(p.hit ? p.hit.mv : ''))); for (const q of [people[0], ...foes()]) { if (!q || q === p || !q.done) continue; const dx = q.e.x - o.x, dy = q.e.y - o.y, d = dx * c + dy * s; if (d > 0.4 && d < far && Math.abs(dy * c - dx * s) < 0.6 + d * 0.03) { who = q; far = d; } } if (who) return Object.assign(new THREE.Vector3().copy(waist(who)), { foot: { x: who.e.x, z: who.e.y }, who }); }
     const part = farPart(p.hit ? p.hit.mv : ''), on = farther(p.c.id, part) < 0 ? Math.min(13, Math.max(2, reachOf(p.c.id, part))) : 13, x = p.e.x + Math.cos(p.e.face) * on, z = p.e.y + Math.sin(p.e.face) * on; return Object.assign(new THREE.Vector3(x, W.heightAt(x, z), z), { foot: null });

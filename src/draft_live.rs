@@ -617,28 +617,94 @@ impl Stage {
         let all: Vec<One> = self.players.values().filter(|p| p.s.r == room).map(|p| One { k: p.k, side: self.team(room, p.k), x: p.s.x, y: p.s.y, alive: p.s.h.unwrap_or(100.0) > 0.0 }).collect();
         let stairs = self.wars.get(room).map_or([[crate::draft_war::STAIR; 3]; 2], |w| w.stairs);
         let plus: std::collections::HashMap<u32, f64> = self.wars.get(room).map(|w| all.iter().map(|o| (o.k, f64::from(w.levels.level(o.k)) - 4.0)).collect()).unwrap_or_default();
+        let plus = |k: u32| plus.get(&k).copied().unwrap_or(-3.0);
+        let side_of = |k: u32| all.iter().find(|o| o.k == k).map_or(0, |o| o.side);
+        let foes = |a: u32, b: u32| a != b && (!sides || side_of(a) != side_of(b));
+        // (whom Sora's cat and the samurai's blade hold: everybody's game says it of its own)
+        let ties: Vec<(u32, bool)> = self.players.values().filter(|p| p.s.r == room && p.s.ct > 0 && p.s.h.unwrap_or(100.0) > 0.0).filter_map(|p| u32::try_from(p.s.ct).ok().filter(|q| foes(p.k, *q)).map(|q| (q, p.s.c == "felis"))).collect();
+        let people: Vec<draft_bot::Body> = self.players.values().filter(|p| p.s.r == room).map(|p| draft_bot::Body {
+            k: p.k, side: side_of(p.k), x: p.s.x, y: p.s.y, alive: p.s.h.unwrap_or(100.0) > 0.0, hp: p.s.h.unwrap_or(100.0),
+            taken: draft_bot::taken(&p.s.c, plus(p.k)), held: ties.iter().any(|t| t.0 == p.k) || p.bot.as_ref().is_some_and(Brain::held),
+        }).collect();
+        let dark: Vec<draft_bot::Dark> = self.players.values().filter(|p| p.s.r == room).flat_map(|p| p.s.sh.iter().map(|q| draft_bot::Dark { by: p.k, kind: q.0, side: side_of(p.k), x: q.1, y: q.2, hp: q.6 })).collect();
         let mut did = Vec::new();
         for p in self.players.values_mut().filter(|p| p.s.r == room) {
             let Some(b) = p.bot.as_mut() else { continue };
-            let side = all.iter().find(|o| o.k == p.k).map_or(0, |o| o.side);
             p.at = now;
-            let out = b.step(&mut p.s, &draft_bot::Scene { k: p.k, side, all: &all, stairs, sides, fight, plus: plus.get(&p.k).copied().unwrap_or(-3.0) }, (p.hurt, p.slow, p.push), now);
+            let told = draft_bot::Told { hurt: p.hurt, slow: p.slow, push: p.push, shurt: p.shurt, cat: ties.iter().any(|t| *t == (p.k, true)), pin: ties.iter().any(|t| *t == (p.k, false)) };
+            let out = b.step(&mut p.s, &draft_bot::Scene { k: p.k, side: side_of(p.k), all: &people, dark: &dark, stairs, sides, fight, plus: plus(p.k) }, &told, now);
             did.push((p.k, out));
         }
         for (k, out) in did {
+            // (whatever it meant to do: never to its own side, but for Yuna's angel)
+            let mut to = |q: u32, own: bool, f: &mut dyn FnMut(&mut Player)| if foes(k, q) != own { self.players.values_mut().find(|p| p.k == q && p.s.r == room).map(f); };
             for (q, d) in &out.hits {
-                if let Some(p) = self.players.values_mut().find(|p| p.k == *q) {
-                    p.hurt += d;
+                match q {
+                    draft_bot::Ref::P(q) => to(*q, false, &mut |p| p.hurt += d),
+                    draft_bot::Ref::S(q, i) => to(*q, false, &mut |p| p.shurt[usize::from(*i).min(SHADES - 1)] += d),
                 }
+            }
+            for q in &out.slow {
+                to(*q, false, &mut |p| p.slow = p.slow.wrapping_add(1));
+            }
+            for (q, x, y) in &out.push {
+                to(*q, false, &mut |p| p.push = (p.push.0.wrapping_add(1), *x, *y));
+            }
+            for (q, after, f) in &out.fates {
+                to(*q, matches!(f, draft_bot::Fate::Mend(_)), &mut |p| if let Some(b) = p.bot.as_mut() { b.fate(*after, *f) });
             }
             if let (Some(w), Some(o)) = (self.wars.get_mut(room), all.iter().find(|o| o.k == k)) {
                 for (q, d) in &out.hits {
-                    w.hurt(k, *q, *d, now);
+                    if let draft_bot::Ref::P(q) = q {
+                        if foes(k, *q) {
+                            w.hurt(k, *q, *d, now);
+                        }
+                    }
                 }
                 for (part, d) in &out.base {
                     w.strike(o, *part, *d, now);
                 }
             }
+        }
+    }
+    /// What a person's power does to the AI players besides the harm: their own games do this to people as they see it (static/draft-3d.js), an AI has none.
+    /// Yuna's string pulls and her angel slows or heals; Kairi's big balls stun whoever they hit.
+    fn fates(&mut self, me: u32, room: &str, fresh: bool, hits: &[(u32, f64)], safe: &[u32]) {
+        use draft_bot::Fate;
+        let Some(p) = self.players.values().find(|p| p.k == me) else { return };
+        let (c, emo, at) = (p.s.c.clone(), p.s.emo.clone(), (p.s.x, p.s.y));
+        let mut to = |q: u32, own: bool, f: &mut dyn FnMut(&mut Brain, f64)| {
+            if q == me || safe.contains(&q) != own {
+                return;
+            }
+            if let Some(p) = self.players.values_mut().find(|p| p.k == q && p.s.r == room) {
+                let far = (p.s.x - at.0).hypot(p.s.y - at.1);
+                if let Some(b) = p.bot.as_mut().filter(|_| far < 40.0) {
+                    f(b, far);
+                }
+            }
+        };
+        if c == "ray" && emo.starts_with("attack_orb") {
+            let stun = crate::draft_tune::within("c.ray.stun", 0.5, 0.0, 60.0);
+            for (q, _) in hits {
+                to(*q, false, &mut |b, _| b.fate(0.0, Fate::Hold(stun)));
+            }
+        }
+        let whom = |s: &str| emo.strip_prefix(s).and_then(|n| u32::from_str_radix(n, 36).ok());
+        if c != "yuna" || !fresh {
+            return;
+        }
+        let secs = crate::draft_tune::within("c.yuna.secs", 5.0, 0.0, 60.0);
+        if let Some(q) = whom("attack_string_s_") {
+            to(q, false, &mut |b, far| if far < 24.0 {
+                b.fate(0.6, Fate::Hold(1.3));
+                b.fate(1.0, Fate::Haul(at.0, at.1));
+            });
+        } else if let Some(q) = whom("attack_power_s_") {
+            let left = 1.0 - crate::draft_tune::within("c.yuna.slow", 80.0, 0.0, 100.0) / 100.0;
+            to(q, false, &mut |b, far| b.fate(1.52 + 0.025 * far, Fate::Drag(secs, left)));
+        } else if let Some(q) = whom("attack_power_h_") {
+            to(q, true, &mut |b, far| b.fate(1.52 + 0.025 * far, Fate::Mend(secs)));
         }
     }
     /// Those on the same side as `k` in the battle `room`, themselves too (nobody, where there are no sides).
@@ -806,6 +872,7 @@ impl Stage {
         let wild = crate::draft_titan::Told { blows: std::mem::take(&mut s.tt), seen: std::mem::take(&mut s.ts), claims: std::mem::take(&mut s.tc), gives: std::mem::take(&mut s.tg) };
         let (said, seen, p_want) = (std::mem::take(&mut s.say), s.seen, s.want);
         p.at = now;
+        let fresh = p.s.g != s.g;
         p.s = s;
         let (me, slow, push, room, name) = (p.k, p.slow, p.push, p.s.r.clone(), p.name.clone());
         let shurt = p.shurt;
@@ -844,6 +911,7 @@ impl Stage {
                 q.push = (q.push.0.wrapping_add(1), x, y);
             }
         }
+        self.fates(me, &room, fresh, &met, &safe);
         let war = self.war(me, &room, &struck, beaten, wild, &met, now);
         let hurt = self.players.get(id).map_or(0.0, |p| p.hurt);
         let mut others: Vec<&Player> = self.players.values().filter(|p| p.k != me && !p.s.c.is_empty() && p.s.r == room && room != "training" && p.heard(now)).collect();
@@ -1097,6 +1165,134 @@ mod tests {
             }
             assert!(s.players.values().all(|p| p.bot.is_none()), "{mode}");
             assert!(s.tick("ai 3000000003", at(1.0), t).is_none());
+        }
+    }
+
+    /// A casual game with Ana on the first side and these AI players beside and against her: their numbers.
+    fn casual_with(s: &mut Stage, t: &mut Instant, pals: &[&str], foes: &[&str]) -> (Vec<u32>, Vec<u32>) {
+        s.join("aaa".into(), Some(1), "Ana".into(), String::new(), *t);
+        let does = |what: &str, side: u8| Live { r: "lobby".into(), act: Some(Act { what: what.into(), mode: "casual".into(), t: side, ..Default::default() }), ..at(1.0) }.clean();
+        s.tick("aaa", does("make", 0), *t);
+        for (side, l) in [(0, pals), (1, foes)] {
+            for _ in l {
+                s.tick("aaa", does("ai", side), *t);
+            }
+        }
+        s.tick("aaa", does("start", 0), *t);
+        for _ in 0..400 {
+            *t += Duration::from_millis(100);
+            s.tick("aaa", Live { act: Some(Act { what: "set".into(), c: "kaede".into(), ..Default::default() }), ..does("", 0) }, *t);
+        }
+        s.tick("aaa", does("ready", 0), *t);
+        let mem = s.matches[&s.match_of(1).unwrap()].mem.clone();
+        let of = |side: u8| mem.iter().filter(|m| m.1 == side && draft_bot::is(m.0)).map(|m| m.0).collect::<Vec<u32>>();
+        let (a, b) = (of(0), of(1));
+        for (k, c) in a.iter().zip(pals).chain(b.iter().zip(foes)) {
+            s.players.values_mut().find(|p| p.k == *k).unwrap().s.c = c.to_string();
+        }
+        s.tick("aaa", Live { r: "field".into(), x: 28.0, y: 137.0, ..at(1.0) }.clean(), *t);
+        (a, b)
+    }
+
+    #[test]
+    fn a_persons_powers_hold_pull_and_heal_the_ai_players() {
+        let (mut s, mut t) = (Stage::new(), Instant::now());
+        let (pals, foes) = casual_with(&mut s, &mut t, &["kaede"], &["taurion"]);
+        let (pal, foe) = (pals[0], foes[0]);
+        fn of(s: &Stage, k: u32) -> &Player {
+            s.players.values().find(|p| p.k == k).unwrap()
+        }
+        fn b36(mut n: u32) -> String {
+            let mut l = String::new();
+            while n > 0 {
+                l.insert(0, char::from_digit(n % 36, 36).unwrap());
+                n /= 36;
+            }
+            l
+        }
+        let mut g = 0;
+        // Ana walks beside somebody, and does this
+        let mut go = |s: &mut Stage, beside: u32, off: f64, c: &str, emo: String, hits: Vec<(u32, f64)>, ct: i64| {
+            t += Duration::from_millis(100);
+            g += u32::from(!emo.is_empty());
+            let (x, y) = { let p = of(s, beside); (p.s.x + off, p.s.y) };
+            s.tick("aaa", Live { r: "field".into(), x, y, c: c.into(), g, emo, hits, ct, ..at(1.0) }.clean(), t);
+        };
+        for _ in 0..60 {
+            go(&mut s, foe, 30.0, "yuna", String::new(), vec![], 0);
+        }
+        go(&mut s, foe, 8.0, "yuna", format!("attack_string_s_{}", b36(foe)), vec![], 0);
+        let held = |s: &Stage, k: u32| of(s, k).bot.as_ref().unwrap().held();
+        let mut was = false;
+        for _ in 0..12 {
+            go(&mut s, foe, 8.0, "yuna", String::new(), vec![], 0);
+            was |= held(&s, foe);
+        }
+        assert!(was, "her string holds it");
+        // the same at her own teammate does nothing; her angel heals him
+        for _ in 0..20 {
+            go(&mut s, pal, 2.0, "yuna", String::new(), vec![], 0);
+        }
+        go(&mut s, pal, 2.0, "yuna", format!("attack_string_s_{}", b36(pal)), vec![(pal, 50.0)], 0);
+        for _ in 0..12 {
+            go(&mut s, pal, 2.0, "yuna", String::new(), vec![], 0);
+            assert!(!held(&s, pal));
+        }
+        assert_eq!(of(&s, pal).hurt, 0.0);
+        s.players.values_mut().find(|p| p.k == pal).unwrap().hurt = 40.0;
+        go(&mut s, pal, 2.0, "yuna", String::new(), vec![], 0);
+        let low = of(&s, pal).s.h.unwrap();
+        go(&mut s, pal, 2.0, "yuna", format!("attack_power_h_{}", b36(pal)), vec![], 0);
+        for _ in 0..40 {
+            go(&mut s, pal, 2.0, "yuna", String::new(), vec![], 0);
+        }
+        assert!(of(&s, pal).s.h.unwrap() > low + 15.0, "{low} {:?}", of(&s, pal).s.h);
+        // Kairi's big ball stuns whoever it hits; Sora's cat, in the end, too
+        go(&mut s, foe, 30.0, "ray", "attack_orb1".into(), vec![(foe, 5.0)], 0);
+        go(&mut s, foe, 30.0, "ray", String::new(), vec![], 0);
+        assert!(held(&s, foe));
+        for _ in 0..20 {
+            go(&mut s, foe, 30.0, "felis", String::new(), vec![], i64::from(foe));
+        }
+        assert!(!held(&s, foe));
+        for _ in 0..16 {
+            go(&mut s, foe, 30.0, "felis", String::new(), vec![], i64::from(foe));
+        }
+        assert!(held(&s, foe));
+    }
+
+    #[test]
+    fn a_battle_of_ai_players_is_a_fight_with_every_attack() {
+        let mut used: HashMap<String, HashMap<String, u32>> = HashMap::new();
+        for (pals, foes) in [(["yuna", "russguy", "kaede", "emissary"], ["felis", "reaper", "taurion", "ray"]), (["felis", "reaper", "taurion", "ray"], ["yuna", "russguy", "kaede", "emissary"])] {
+            let (mut s, mut t) = (Stage::new(), Instant::now());
+            let (a, b) = casual_with(&mut s, &mut t, &pals, &foes);
+            let mut g: HashMap<u32, u32> = HashMap::new();
+            let mut v = Value::Null;
+            for _ in 0..3000 {
+                t += Duration::from_millis(100);
+                v = s.tick("aaa", Live { r: "field".into(), x: 28.0, y: 146.0, ..at(1.0) }.clean(), t).unwrap();
+                for p in s.players.values().filter(|p| p.bot.is_some()) {
+                    if g.insert(p.k, p.s.g) != Some(p.s.g) {
+                        let m = p.s.emo.split(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']).next().unwrap().to_string();
+                        let m = if p.s.emo.starts_with("attack_power_h") { "HEAL".into() } else if p.s.emo.starts_with("attack_power") { "attack_power".into() } else if p.s.emo.starts_with("attack_call") { "attack_call".into() } else if p.s.emo.starts_with("attack_string") { "attack_string".into() } else { m };
+                        *used.entry(p.s.c.clone()).or_default().entry(m).or_default() += 1;
+                    }
+                }
+            }
+            let kd = |k: &u32| v["war"]["kd"].as_array().unwrap().iter().find(|q| q[0].as_u64() == Some(u64::from(*k))).unwrap().clone();
+            for k in a.iter().chain(&b) {
+                println!("{}", kd(k));
+            }
+            let kills: u64 = a.iter().chain(&b).map(|k| kd(k)[4].as_u64().unwrap()).sum();
+            assert!(kills > 6, "{kills}");
+        }
+        for (c, l) in &used {
+            println!("{c} {l:?}");
+        }
+        for (c, two) in [("kaede", "attack_laser"), ("russguy", "attack_omni"), ("felis", "attack_pounce"), ("reaper", "attack_reap"), ("taurion", "attack_grow"), ("yuna", "attack_string"), ("ray", "attack_orb"), ("emissary", "attack_call")] {
+            let n = |m: &str| used.get(c).and_then(|l| l.get(m)).copied().unwrap_or(0);
+            assert!(n(two) >= 3 && n("attack_power") + n("HEAL") >= 3, "{c} {:?}", used.get(c));
         }
     }
 
