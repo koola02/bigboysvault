@@ -231,6 +231,8 @@ impl War {
                 self.levels.other(who.k);
             }
         }
+        // (the owner, 14 Dec 2026: "titan kill is still being counted as a kill in the score ... They should not be counted") a titan gives its XP, and no kill to anybody
+        let n = n.saturating_sub(titans);
         self.counts.entry(who.k).or_default().kills += n;
         self.score[usize::from(who.side.min(1))] += n;
     }
@@ -435,6 +437,17 @@ mod tests {
         v.alive = false;
         w.step(&[a, v], false, u);
         assert_eq!((c(&w, 1), c(&w, 3).1, w.score), ((1, 0, 0), 3, [1, 0]));
+    }
+
+    #[test]
+    fn a_beaten_titan_is_nobodys_kill() {
+        let t = Instant::now();
+        let mut w = War::new(0, true);
+        w.beat(&one(1, 0, (28.0, 30.0)), 1, 1, t);
+        assert_eq!((w.counts[&1].kills, w.score), (0, [0, 0]));
+        // the practice enemy still is one
+        w.beat(&one(1, 0, (28.0, 30.0)), 2, 1, t);
+        assert_eq!((w.counts[&1].kills, w.score), (1, [1, 0]));
     }
 
     #[test]
