@@ -8,13 +8,13 @@
 // background, and the character - a blank stage for the new design. Release 105: the floor is a drawn anime meadow.
 import * as THREE from 'three';
 import { createCameraRig } from '/static/draft-camera.js?v=231';
-import { createTitans } from '/static/draft-titans.js?v=217';
+import { createTitans } from '/static/draft-titans.js?v=218';
 import { createFalls } from '/static/draft-falls.js?v=203';
 import { createGrass } from '/static/draft-grass.js?v=207';
 import { createRocky, bd, BD } from '/static/draft-rocky.js?v=210';
 import { createBorder, pavePicture, PAVING, CLEAR, edge, keep as fence, height as wallAt } from '/static/draft-border.js?v=201';      // (14 Dec 2026) the curved wall round the map, and the paving round the bases
 import { createBases, spot, OFF, BASES, FOOT, seen } from '/static/draft-bases.js?v=205';      // (13 Dec 2026) the two sides' bases
-import { createGuard } from '/static/draft-guard.js?v=204';      // and what guards them
+import { createGuard } from '/static/draft-guard.js?v=205';      // and what guards them
 import { createBasic, MOVES as FIGHT, ROUND } from '/static/draft-basic.js?v=211';      // (release 137)
 import { createSkill, longAim, LASER } from '/static/draft-skill.js?v=211';      // (release 141)
 import { createPower } from '/static/draft-power.js?v=208';
