@@ -28,9 +28,9 @@ try {
     await E(([x, y, X, Y]) => { const P = __dg.P; Object.assign(P, { x, y, z: 0, vz: 0, push: null, leap: null, busy: 0 }); P.floor = __dg.WORLD.heightAt(x, y); P.up = P.floor; P.lag = 0; __dg.view3d.cam.yaw = Math.atan2(x - X, y - Y); window.trail = []; window.rec = setInterval(() => trail.push([P.x, P.y, P.floor + P.z]), 30); }, [...from, ...to]); await sleep(150);
     await p.keyboard.down('Shift'); await p.keyboard.down('w'); const t0 = Date.now(); let d = 0; while (Date.now() - t0 < ms) { await sleep(60); d = await E(([X, Y]) => Math.hypot(__dg.P.x - X, __dg.P.y - Y), to); if (d < 1) break; } await p.keyboard.up('w'); await p.keyboard.up('Shift'); return E((d) => { clearInterval(window.rec); const t = window.trail; let step = 0; for (let i = 1; i < t.length; i++) step = Math.max(step, Math.abs(t[i][2] - t[i - 1][2])); return { d, from: t[0][2], to: t[t.length - 1][2], step }; }, d);
   };
-  // (the enemy's shields out of the way: static/draft-war.js)
-  for (const q of [[0, 238.9], [1, 304.7], [2, 2.2]]) { await E(([i, a]) => { const P = __dg.P; Object.assign(P, { x: 28 + Math.cos(a * Math.PI / 180) * 19, y: -91 - Math.sin(a * Math.PI / 180) * 19 }); for (let k = 0; k < 17; k++) __dg.war.hit(i, 60, P.x, 1, P.y); }, q); await sleep(900); } await p.waitForFunction(() => __dg.war.info().w.st[1].every((v) => v === 0), { timeout: 9000 });
-  const STAIRS = { blue: [243, 297, 186.5], dark: [238.9, 304.7, 2.2] };
+
+
+  const STAIRS = { blue: [215, 325, 192, 348], dark: [215, 325, 192, 348] };
   for (const [t, id] of [[0, 'blue'], [1, 'dark']]) for (const a of STAIRS[id]) {
     const q = await E(([t, a]) => { const B = __dg.view3d.floors().bases.all.find((b) => b.id === (t ? 'dark' : 'blue')), at = (r) => [B.x + B.way * Math.cos(a * Math.PI / 180) * r, B.y - B.way * Math.sin(a * Math.PI / 180) * r]; return [at(10.6), at(18.6)]; }, [t, a]);
     const down = await run(q[0], q[1], 9000), up = await run(q[1], q[0], 9000); say(down.d < 1 && down.to < 0.35 && up.d < 1 && Math.abs(up.to - 2.4) < 0.08, `${id} base, the stair at ${a}: down and up again`, `to ${down.to.toFixed(2)}, back to ${up.to.toFixed(2)}${down.d < 1 && up.d < 1 ? '' : `, short by ${down.d.toFixed(1)} / ${up.d.toFixed(1)}`}`);

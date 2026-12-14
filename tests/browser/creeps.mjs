@@ -1,4 +1,4 @@
-// The creeps (the owner, 14 Dec 2026; src/draft_creep.rs, static/draft-creeps.js): a wave a side comes out of the Middle stairs, in its own colour, each with its shadow and its bar; they go down the path and fight the
+// The creeps (the owner, 14 Dec 2026; src/draft_creep.rs, static/draft-creeps.js): a wave a side comes out of both stairs, in its own colour, each with its shadow and its bar; they go along both lanes and fight the
 // other side's; they strike a player who comes near, and a player strikes them; beating one gives XP, and no kill to anybody.
 //
 //   DRAFT_ADMIN=<the local copy's admin token> node tests/browser/creeps.mjs http://127.0.0.1:3000 [a folder for pictures]
@@ -20,8 +20,8 @@ try {
   // the titans out of the way
   await E(() => { const T = window.__dg.view3d.titans(); T.alone(); for (const q of T.all()) { q.mode = 'hold'; q.e.x = 90; q.e.y = -20; } });
   const all = () => E(() => window.__dg.view3d.creeps().all().map((q) => ({ k: q.k, kind: q.kind, side: q.side, x: +q.e.x.toFixed(1), y: +q.e.y.toFixed(1), hp: q.u.hp, now: q.b && q.b.now, done: q.done, size: +q.size.toFixed(2), shade: !!q.shade && q.shade.visible, fell: !!q.fell })));
-  await p.waitForFunction(() => window.__dg.view3d.creeps().all().length === 12 && window.__dg.view3d.creeps().all().every((q) => q.done), { timeout: 30000 });
-  const first = await all(), n = (s, k) => first.filter((q) => q.side === s && q.kind === k).length; say([0, 1].every((s) => n(s, 0) === 3 && n(s, 1) === 2 && n(s, 2) === 1), 'three infantry, two casters and a siege a side', first.length); say(first.every((q) => q.shade), 'each with its shadow', '');
+  await p.waitForFunction(() => window.__dg.view3d.creeps().all().length === 24 && window.__dg.view3d.creeps().all().every((q) => q.done), { timeout: 30000 });
+  const first = await all(), n = (s, k) => first.filter((q) => q.side === s && q.kind === k).length; say([0, 1].every((s) => n(s, 0) === 6 && n(s, 1) === 4 && n(s, 2) === 2), 'three infantry, two casters and a siege a side on each lane', first.length); say(first.every((q) => q.shade), 'each with its shadow', '');
   const sizes = [0, 1, 2].map((k) => (first.find((q) => q.kind === k).size / (1.765 / 2.4)).toFixed(2)); say([1.3, 1.49, 2.05].every((v, i) => Math.abs(v - sizes[i]) < 0.02), 'as big as the owner said', sizes.join());
   const me = () => E(() => { const g = window.__dg; return { side: g.war.side(), hp: g.P.hp, x: g.P.x, y: g.P.y, w: g.war.info().w && { kd: g.war.info().w.kd, score: g.war.info().w.score, lv: g.war.info().w.lv } }; }), put = (x, y, f, yaw) => E(([x, y, f, yaw]) => { const g = window.__dg; Object.assign(g.P, { x, y, face: f, z: 0 }); g.view3d.cam.yaw = yaw; g.view3d.cam.dist = 6; }, [x, y, f, yaw]);
   const my = (await me()).side; say(my === 0 || my === 1, 'a side of one\'s own', my); const way = my ? 1 : -1;      // (which way along the map the own side goes)
@@ -40,7 +40,7 @@ try {
   say(beaten.size > 0, 'struck often enough, one is beaten', beaten.size); say(/\+\d+ XP · Creep/.test(xp), 'which gives XP', xp);
   const w = (await me()).w, row = w.kd.find((x) => x[3] === my); say(row[4] === 0 && (!w.score || w.score.every((v) => !v)), 'and no kill, and nothing for the score', JSON.stringify([row.slice(3), w.score]));
   // the two waves meet
-  await put(8, 40, 0, Math.PI / 2); let met = false; for (let i = 0; i < 60 && !met; i++) { await sleep(1000); l = (await all()).filter((q) => !q.fell); met = l.some((q) => /^attack/.test(q.now || '')); }
+  await put(-12, 22, 0, Math.PI / 2); let met = false; for (let i = 0; i < 60 && !met; i++) { await sleep(1000); l = (await all()).filter((q) => !q.fell); met = l.some((q) => /^attack/.test(q.now || '')); }
   say(met, 'the two sides fight one another', l.map((q) => `${q.kind}${q.side ? 'r' : 'b'}`).join()); const at = l.find((q) => /^attack/.test(q.now || '')); if (at) { await put(at.x - 6, at.y, 0, -Math.PI / 2); await sleep(1500); await shot('6_war'); await sleep(1500); await shot('7_war'); }
   say(!errs.length, 'no script broke', errs.slice(0, 3).join(' | ') || 'none');
 } catch (e) { bad++; console.log('FAIL', e.stack); } finally { await b.close(); }

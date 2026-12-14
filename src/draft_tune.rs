@@ -128,7 +128,7 @@ pub async fn read_all(State(app): State<App>) -> Res {
     Ok(crate::draft::ok(v))
 }
 
-/// `POST /arcade/draft-game/tune`: `{"set": {"base.fountain": 3000, "base.stair": null}}`, from the game's menu (admins only).
+/// `POST /arcade/draft-game/tune`: `{"set": {"base.fountain": 3000, "tower.outer": null}}`, from the game's menu (admins only).
 pub async fn save(State(app): State<App>, h: HeaderMap, Json(body): Json<Value>) -> Res {
     if let Some(r) = crate::draft::may_change(&app, &h) {
         return Ok(r);
