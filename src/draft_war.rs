@@ -241,7 +241,9 @@ impl War {
         let kda = f64::from(was.kills + was.assists) / f64::from(was.deaths.max(1));
         self.counts.entry(who.k).or_default().deaths += 1;
         let mut l = self.hurts.remove(&who.k).unwrap_or_default();
-        l.retain(|x| now.saturating_duration_since(x.1) < PART);
+        // (somebody who struck them and has since come to their side has no part in it)
+        let own = |k: u32| self.bases && all.iter().any(|o| o.k == k && o.side == who.side);
+        l.retain(|x| now.saturating_duration_since(x.1) < PART && !own(x.0));
         let by = l.last().map(|x| x.0);
         if let Some(by) = by {
             self.levels.kill(by, &l[..l.len() - 1].iter().map(|x| x.0).collect::<Vec<_>>(), kda);
@@ -317,7 +319,7 @@ impl War {
             if now < f.2 {
                 return true;
             }
-            if all.iter().any(|o| o.k == f.1 && o.alive) {
+            if all.iter().any(|o| o.k == f.1 && o.alive && o.side != f.0) {
                 self.burnt.insert(f.1, now);
                 hit.push((f.1, blow()));
             }
@@ -423,8 +425,16 @@ mod tests {
         w.step(std::slice::from_ref(&v), false, t);
         w.hurt(2, 3, 5.0, t);
         v.alive = false;
-        w.step(&[a, b, v], false, t + Duration::from_secs(30));
+        w.step(&[a.clone(), b, v.clone()], false, t + Duration::from_secs(30));
         assert_eq!((c(&w, 2).0, c(&w, 3).1, w.score), (0, 2, [1, 0]));
+        // whoever struck them and then came to their side: nobody's kill
+        let (u, a) = (t + Duration::from_secs(40), One { side: 1, ..a });
+        v.alive = true;
+        w.step(&[a.clone(), v.clone()], false, u);
+        w.hurt(1, 3, 5.0, u);
+        v.alive = false;
+        w.step(&[a, v], false, u);
+        assert_eq!((c(&w, 1), c(&w, 3).1, w.score), ((1, 0, 0), 3, [1, 0]));
     }
 
     #[test]

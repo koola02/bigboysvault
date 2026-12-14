@@ -362,7 +362,7 @@ impl Brain {
         let landed: Vec<Shot> = landed;
         for x in landed {
             match x.who {
-                Ok(q) if all.iter().any(|o| o.k == q && o.alive && (o.x - x.spot.0).hypot(o.y - x.spot.1) <= x.wide) => out.hits.push((q, x.d * hard)),
+                Ok(q) if all.iter().any(|o| o.k == q && o.alive && (!sides || o.side != side) && (o.x - x.spot.0).hypot(o.y - x.spot.1) <= x.wide) => out.hits.push((q, x.d * hard)),
                 Err(p) => out.base.push((p, x.d * hard * tune::get("ai.base", ON_BASE * 100.0) / 100.0)),
                 _ => {}
             }

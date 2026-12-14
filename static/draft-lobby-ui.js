@@ -200,6 +200,7 @@ export function createLobbyUI({ root, CHARS, me, pickChar, go, place, stats, sho
     open, close: () => { if (screen === 'versus') return; if (screen === 'match' || screen === 'pick') leave(); shut(); }, shut, versus: () => screen === 'versus', peek(g) { shown = g; peeking = true; mineFar = 0.6; ends = performance.now() + 10000; open('versus'); setTimeout(() => { peeking = false; }, 9000); },      // (peek: to look at the loading screen by itself)
     isOpen: () => !!screen, wants: () => screen === 'match', resize, talk, chat: hear, news: heard, leave,
     // on the same side in a match's battle: 'mate', 'foe', or neither
+    sides: () => { const g = news.game; return !!(g && g.began && MODES[g.mode] && MODES[g.mode][1]); },      // (two teams, not everybody for themselves)
     side(k) { const g = news.game; if (!g || !g.began || !/^m/.test(place())) return ''; const a = g.mem.find((x) => x.k === news.k), b = g.mem.find((x) => x.k === k); return !a || !b ? '' : MODES[g.mode][1] && a.t === b.t ? 'mate' : 'foe'; },
     spot() { const g = news.game, i = g ? g.mem.findIndex((x) => x.k === news.k) : 0; return g && i >= 0 ? { t: g.mem[i].t, i: MODES[g.mode][1] ? g.mem.filter((x) => x.t === g.mem[i].t).findIndex((x) => x.k === news.k) : i, of: g.mem.length, sides: MODES[g.mode][1] } : null; },
     label() { const g = news.game; return g && MODES[g.mode] ? MODES[g.mode][0] : 'MATCH'; },

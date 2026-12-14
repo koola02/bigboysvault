@@ -644,7 +644,8 @@ impl Stage {
     /// Those on the same side as `k` in the battle `room`, themselves too (nobody, where there are no sides).
     fn safe(&self, k: u32, room: &str) -> Vec<u32> {
         if room != "field" {
-            return if match_room(room).is_some() { self.side_of(k) } else { Vec::new() };
+            // (nobody is hurt in the lobby)
+            return if match_room(room).is_some() { self.side_of(k) } else { self.players.values().map(|p| p.k).collect() };
         }
         let mine = self.team(room, k);
         self.players.values().filter(|p| p.camp == Some(mine)).map(|p| p.k).collect()
@@ -789,16 +790,20 @@ impl Stage {
         let ms = |t: Instant| t.saturating_duration_since(began).as_millis() as u64;
         let t = ms(now);
         let k = self.players.get(id).filter(|p| p.bot.is_none())?.k;
+        if let Some(a) = s.act.take() {
+            self.act(k, &a, now);
+        }
         // a match's battle is for those in it, once it has begun
         if match_room(&s.r).is_some_and(|n| !self.matches.get(&n).is_some_and(|m| m.began && m.has(k))) {
             s.r = "lobby".into();
         }
-        if let Some(a) = s.act.take() {
-            self.act(k, &a, now);
-        }
         self.camp(id, &s.r);
         self.bots(&s.r, now);
         let safe = self.safe(k, &s.r);
+        // (the owner, 14 Dec 2026: no attack goes for somebody of the same team) whom her cat or his swords hold is told to everybody, and holds them in their own game: never one of their own
+        if u32::try_from(s.ct).is_ok_and(|c| safe.contains(&c)) {
+            s.ct = 0;
+        }
         let p = self.players.get_mut(id)?;
         let (hits, slowed, thrown) = (std::mem::take(&mut s.hits), std::mem::take(&mut s.slow), std::mem::take(&mut s.push));
         let shits = std::mem::take(&mut s.shits);
@@ -1110,8 +1115,13 @@ mod tests {
         let sides: Vec<u64> = (1..=4).map(|i| s.tick(&format!("p{i}"), on("field"), t).unwrap()["war"]["side"].as_u64().unwrap()).collect();
         assert_eq!(sides, [0, 1, 0, 1]);
         // the first hits a teammate (3) and an enemy (2): only the enemy feels it
-        s.tick("p1", Live { hits: vec![(2, 10.0), (3, 10.0)], slow: vec![2, 3], ..on("field") }, t);
+        s.tick("p1", Live { hits: vec![(2, 10.0), (3, 10.0)], slow: vec![2, 3], push: vec![(2, 1.0, 0.0), (3, 1.0, 0.0)], shits: vec![(2, 0, 5.0), (3, 0, 5.0)], ct: 3, ..on("field") }, t);
         let of = |s: &mut Stage, i: u32| s.tick(&format!("p{i}"), on("field"), t).unwrap();
+        // nor is a teammate thrown back, nor their shadows struck, nor held by a cat
+        let felt = |v: Value| (v["push"][0].as_u64(), v["shurt"][0].as_f64(), v["people"].as_array().unwrap().iter().find(|p| p["k"] == 1).unwrap()["ct"].as_i64());
+        assert_eq!((felt(of(&mut s, 2)), felt(of(&mut s, 3))), ((Some(1), Some(5.0), Some(0)), (Some(0), Some(0.0), Some(0))));
+        s.tick("p1", Live { ct: 2, ..on("field") }, t);
+        assert_eq!(felt(of(&mut s, 2)).2, Some(2), "an enemy is held");
         assert_eq!((of(&mut s, 2)["hurt"].as_f64(), of(&mut s, 3)["hurt"].as_f64(), of(&mut s, 3)["slow"].as_u64()), (Some(10.0), Some(0.0), Some(0)));
         // two of one team leave: nobody is moved in the middle of the battle; whoever comes back goes to the smaller team
         s.tick("p2", on("lobby"), t);
@@ -1141,6 +1151,7 @@ mod tests {
         let a = s.tick("aaa", Live { hits: vec![(3, 10.0), (2, 10.0)], ..on("lobby") }, t).unwrap();
         assert_eq!((a["people"].as_array().unwrap().len(), a["people"][0]["k"].as_u64(), a["on"].as_u64()), (1, Some(2), Some(3)));
         assert_eq!(s.tick("ccc", on("field"), t).unwrap()["hurt"].as_f64(), Some(0.0), "a hit doesn't reach another place");
+        assert_eq!(s.tick("bbb", on("lobby"), t).unwrap()["hurt"].as_f64(), Some(0.0), "and nobody is hurt in the lobby");
         // an older page doesn't say where it is: the battle map; and training is always alone
         assert_eq!(s.tick("aaa", at(10.0), t).unwrap()["people"][0]["k"].as_u64(), Some(3));
         s.tick("bbb", on("training"), t);

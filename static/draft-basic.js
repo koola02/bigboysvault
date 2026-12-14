@@ -57,7 +57,7 @@ export function createBasic({ THREE, scene, model, aim, clearTo, drop, land, nea
     for (let n = 0; n < 5; n++) set.push({ s: sprite(bubble, 10), size: rnd(0.09, 0.17), r: rnd(0.12, 0.2), a: (n * Math.PI * 2) / 5 + rnd(-0.4, 0.4), lag: 0.1 + n * 0.09 });
     for (const b of set) { b.s.position.copy(tip); b.s.scale.setScalar(0.01); }
     const tail = new THREE.Mesh(tailGeo, new THREE.MeshBasicMaterial({ color: 0xff6f9f, transparent: true, opacity: 0.5, depthWrite: false })); tail.renderOrder = 9; tail.frustumCulled = false; tail.visible = false; tail.quaternion.setFromUnitVectors(UP1, d); scene.add(tail);
-    streaks.push({ tail, set, p: tip.clone(), d: d.clone(), side, up, t: 0, L, T, turn: Math.random() < 0.5 ? 11 : -11 }); if (onShot && free >= 1) onShot(p, T, 1);
+    streaks.push({ by: p, tail, set, p: tip.clone(), d: d.clone(), side, up, t: 0, L, T, turn: Math.random() < 0.5 ? 11 : -11 }); if (onShot && free >= 1) onShot(p, T, 1);
     const y = tip.y; grow(hoop, tip.x, y, tip.z, 0.08, 0.62, 0.15); grow(star, tip.x, y, tip.z, 0.75, 0.3, 0.09); bit(spark, tip.x, y, tip.z, 0, 0, 0, 0.09, 0.55); for (let n = 0; n < 5; n++) bit(bubble, tip.x, y, tip.z, d.x * rnd(0.6, 2) + rnd(-0.7, 0.7), rnd(-0.2, 0.9), d.z * rnd(0.6, 2) + rnd(-0.7, 0.7), rnd(0.25, 0.45), rnd(0.05, 0.09), -0.8);
   }
   function stepGun(p, dt) {
@@ -98,7 +98,7 @@ export function createBasic({ THREE, scene, model, aim, clearTo, drop, land, nea
   function fling(p, from, who = null) {
     const to = aim(p).clone(); if (there(who) && (aim(p).who !== who || Math.hypot(who.e.x - to.x, who.e.y - to.z) < AWAY)) to.set(who.e.x, up1(who, to.y), who.e.y); else who = null; const free = clearTo(from, to); if (free < 1) { to.lerpVectors(from, to, free); who = null; } const d = to.clone().sub(from), L = Math.max(0.01, d.length()); d.multiplyScalar(1 / L); const T = Math.max(0.07, L / DARK), side = new THREE.Vector3(-d.z, 0, d.x).normalize(), up = new THREE.Vector3().crossVectors(side, d);
     const tail = new THREE.Mesh(tailGeo, new THREE.MeshBasicMaterial({ color: 0x1a0430, transparent: true, opacity: 0.62, depthWrite: false })); tail.renderOrder = 8; tail.frustumCulled = false; tail.visible = false; tail.quaternion.setFromUnitVectors(UP1, d); scene.add(tail);
-    blobs.push({ m: ink(0.13), glow: sprite(halo, 9), little: [0, 1, 2, 3].map((n) => ({ m: ink(0.2), a: n * 1.571 + rnd(-0.4, 0.4), r: rnd(0.2, 0.32), s: rnd(0.035, 0.075), lag: 0.12 + n * 0.11 })), tail, from, to, who, d, side, up, L, T, t: 0, spit: 0, turn: Math.random() < 0.5 ? 10 : -10 }); if (onShot && free >= 1) onShot(p, T, 1, to, who);
+    blobs.push({ by: p, m: ink(0.13), glow: sprite(halo, 9), little: [0, 1, 2, 3].map((n) => ({ m: ink(0.2), a: n * 1.571 + rnd(-0.4, 0.4), r: rnd(0.2, 0.32), s: rnd(0.035, 0.075), lag: 0.12 + n * 0.11 })), tail, from, to, who, d, side, up, L, T, t: 0, spit: 0, turn: Math.random() < 0.5 ? 10 : -10 }); if (onShot && free >= 1) onShot(p, T, 1, to, who);
     grow(loop, from.x, from.y, from.z, 0.1, 0.62, 0.15); for (let n = 0; n < 7; n++) bit(wisp, from.x, from.y, from.z, d.x * rnd(0.5, 2.4) + rnd(-0.8, 0.8), rnd(-0.3, 0.9), d.z * rnd(0.5, 2.4) + rnd(-0.8, 0.8), rnd(0.2, 0.36), rnd(0.12, 0.24));
   }
   function stepBlobs(dt) {
@@ -107,7 +107,7 @@ export function createBasic({ THREE, scene, model, aim, clearTo, drop, land, nea
       if (a.who && there(a.who)) { const e = a.who.e, x = e.x - a.to.x, z = e.y - a.to.z, l = Math.hypot(x, z), k = l > 1e-4 ? Math.min(1, (CHASE * dt) / l) : 0; a.to.x += x * k; a.to.z += z * k; a.to.y += (up1(a.who, a.to.y) - a.to.y) * Math.min(1, dt * 12); a.d.copy(a.to).sub(a.from); a.L = Math.max(0.01, a.d.length()); a.d.multiplyScalar(1 / a.L); a.tail.quaternion.setFromUnitVectors(UP1, a.d); }
       const far = Math.min(a.L, a.t * a.L / a.T), k = mid(far / 1.1), down = (o) => drop(o.x, o.z) * k; a.m.material.uniforms.uT.value += dt;
       if (a.t >= a.T) {
-        const x = a.to.x, z = a.to.z, y = a.to.y - drop(x, z), who = near(a.to); bursts.push({ m: a.m, x, y, z, t: 0, who }); unink2(a); blobs.splice(i, 1); if (who && onPop) onPop(who);
+        const x = a.to.x, z = a.to.z, y = a.to.y - drop(x, z), who = near(a.to, a.by); bursts.push({ m: a.m, x, y, z, t: 0, who }); unink2(a); blobs.splice(i, 1); if (who && onPop) onPop(who);
         for (let n = 0; n < 12; n++) { const A = (n / 12) * 6.283, r = who ? 0.7 : 0.5; bit(wisp, x + a.side.x * Math.cos(A) * r, y + Math.sin(A) * r, z + a.side.z * Math.cos(A) * r, -a.side.x * Math.cos(A) * r * 7, -Math.sin(A) * r * 7, -a.side.z * Math.cos(A) * r * 7, 0.13, rnd(0.16, 0.28)); } grow(loop, x, y, z, 1.1, 0.1, 0.13); continue;
       }
       const o = a.m.position.copy(a.from).addScaledVector(a.d, far); o.y -= down(o); const beat = 1 + 0.08 * Math.sin(a.t * 40), w = WIDE * 0.5 * (0.45 + 0.55 * k); a.m.scale.set(w / beat, w / beat, w * beat); a.glow.position.copy(o); a.glow.scale.setScalar(w * 4.4); a.glow.material.rotation = a.t * 5;
@@ -195,7 +195,7 @@ export function createBasic({ THREE, scene, model, aim, clearTo, drop, land, nea
     for (let i = streaks.length - 1; i >= 0; i--) {
       const s = streaks[i]; s.t += dt;
       if (s.t >= s.T) {                                  // it pops
-        const e = v.copy(s.p).addScaledVector(s.d, s.L); e.y -= drop(e.x, e.z); const who = near(u.copy(s.p).addScaledVector(s.d, s.L)); grow(bubble, e.x, e.y, e.z, BIG, 0.7, 0.1);
+        const e = v.copy(s.p).addScaledVector(s.d, s.L); e.y -= drop(e.x, e.z); const who = near(u.copy(s.p).addScaledVector(s.d, s.L), s.by); grow(bubble, e.x, e.y, e.z, BIG, 0.7, 0.1);
         // on somebody: a star, two rings, light thrown out all round, and they start; on the ground or a rock a smaller one
         if (who) { grow(star, e.x, e.y, e.z, 0.5, 1.35, 0.14); grow(hoop, e.x, e.y, e.z, 0.25, 1.35, 0.22); grow(hoop, e.x, e.y, e.z, 0.1, 0.8, 0.3); for (let n = 0; n < 9; n++) { const A = (n / 9) * 6.283 + rnd(-0.2, 0.2), f = rnd(2.6, 4); bit(spark, e.x, e.y, e.z, s.side.x * Math.cos(A) * f, Math.sin(A) * f, s.side.z * Math.cos(A) * f, rnd(0.14, 0.22), rnd(0.12, 0.2)); } if (onPop) onPop(who); } else { grow(star, e.x, e.y, e.z, 0.35, 0.8, 0.1); grow(hoop, e.x, e.y, e.z, 0.15, 0.75, 0.2); }
         scene.remove(s.tail); s.tail.material.dispose();
