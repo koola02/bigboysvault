@@ -42,7 +42,12 @@ export const edge = (x, y) => at(E, x, y);
 // bare earth: under 0 on the rocky ground, the lanes and the crossing, over 0 out on the grass, its rim a little uneven
 const wave = (x, y) => 0.9 * Math.sin(0.31 * y + 0.12 * x + 1) + 0.7 * Math.sin(0.23 * x - 0.47 * y + 0.6), rim = (x, y) => 0.4 * Math.sin(0.9 * y + 0.5 * x);
 // (the owner, 15 Dec 2026: "add thin strip of grassy area on the side of safe road") along both edges of the crossing, where the titans' ground begins, from lane to lane
-const verge = (x, y, k) => Math.min(1.7, 1.75 + 0.3 * Math.sin(0.37 * x - 0.21 * y) - Math.abs(C[k] - VERGE - 0.25 * Math.sin(0.5 * x + 0.8 * y)), L[k] - LANE + rim(x, y)) * 6.5;      // (steep: meadow all through, as anywhere else, not earth with tufts)
+// ("the entrance should have thinner grass area to signify an entrance") thinner where one goes in between the rocks: from where to where along the crossing, on its one side; on the other the same from its other end
+const GATES = [[12, 22.5], [53, 77], [90, 105]], WAY = (() => { const l = crossing(8), s = [0]; for (let i = 1; i < l.length; i++) s.push(s[i - 1] + Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1])); return { l, s }; })();
+// how far from the nearest of these entrances: under 0 in it
+export function gate(x, y) { const { l, s } = WAY, all = s[s.length - 1]; let best = 1e9, at = 0, left = true; for (let i = 0; i + 1 < l.length; i++) { const [a, b] = l[i], u = l[i + 1][0] - a, v = l[i + 1][1] - b, t = Math.max(0, Math.min(1, ((x - a) * u + (y - b) * v) / (u * u + v * v))), d = Math.hypot(x - a - u * t, y - b - v * t); if (d < best) { best = d; at = s[i] + t * (s[i + 1] - s[i]); left = u * (y - b) - v * (x - a) > 0; } } if (!left) at = all - at; return Math.min(...GATES.map(([a, b]) => Math.max(a - at, at - b))); }
+const thick = (x, y) => { const t = Math.max(0, Math.min(1, (gate(x, y) + 2.5) / 3.5)); return 0.85 + 0.9 * t * t * (3 - 2 * t); };
+const verge = (x, y, k) => C[k] > 9 ? -99 : Math.min(1.7, thick(x, y) + 0.3 * Math.min(1, thick(x, y) - 0.5) * Math.sin(0.37 * x - 0.21 * y) - Math.abs(C[k] - VERGE - 0.25 * Math.sin(0.5 * x + 0.8 * y)), L[k] - LANE + rim(x, y)) * 6.5;      // (steep: meadow all through, as anywhere else, not earth with tufts)
 const B = new Float32Array(GW * GH), W = new Float32Array(GW * GH); for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) { const k = j * GW + i, x = GX + i, y = GY + j, p = Math.min(L[k] - LANE, C[k] - CROSS); W[k] = p; B[k] = Math.max(Math.min(F[k] + wave(x, y), (p + rim(x, y)) * 1.8), verge(x, y, k)); }
 export const bd = (x, y) => at(B, x, y);
 // the titans' own ground: under 0 on it. Never the lanes, the crossing or the bases' paving
