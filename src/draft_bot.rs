@@ -14,7 +14,7 @@
 
 use crate::draft_bot_shades::{Shadow, ALONE, GREAT, MONK, SPEAR, TOGETHER, WARLOCK};
 use crate::draft_live::Live;
-use crate::draft_shop::{spell, Stats, SHIELDED, VENGEFUL};
+use crate::draft_shop::{fx, spell, Stats, SHIELDED, VENGEFUL};
 use crate::draft_tune as tune;
 use crate::draft_war::{seen, stair, AT, FLOOR, FOOT, STAIRS};
 use std::collections::VecDeque;
@@ -779,7 +779,7 @@ impl Brain {
         self.mana = kit.mana(s.plus);
         self.mana[0] += s.bag.mana;
         self.mana[1] += s.bag.regen / 5.0;
-        self.mp = (self.mp + (self.mana[1] / self.mana[0] + if s.gifts.spring { 0.012 } else { 0.0 } + if sides && seen(usize::from(side), me.x, me.y).0 < FLOOR { tune::within("base.mana", 10.0, 0.0, 100.0) / 100.0 } else { 0.0 }) * dt).min(1.0);
+        self.mp = (self.mp + (self.mana[1] / self.mana[0] + if s.gifts.spring { fx("spring", "gives") / 100.0 / fx("spring", "each").max(0.1) } else { 0.0 } + if sides && seen(usize::from(side), me.x, me.y).0 < FLOOR { tune::within("base.mana", 10.0, 0.0, 100.0) / 100.0 } else { 0.0 }) * dt).min(1.0);
         me.mp = Some((self.mp * 100.0).round());
         let grown = t < self.grown;
         let (hard, frail, fast) = kit.levelled(s.plus + if grown { 1.0 } else { 0.0 });
@@ -810,10 +810,10 @@ impl Brain {
         }
         if told.chill != self.chill {
             self.chill = told.chill;
-            self.chilled = t + 1.5;
+            self.chilled = t + fx("frost", "secs");
         }
-        if s.gifts.phoenix && self.hp > 0.0 && self.hp < 30.0 && t >= self.rebirth {
-            (self.rebirth, self.cover) = (t + 60.0, (t + 4.0, 25.0));
+        if s.gifts.phoenix && self.hp > 0.0 && self.hp < fx("phoenix", "below") && t >= self.rebirth {
+            (self.rebirth, self.cover) = (t + fx("phoenix", "each"), (t + fx("phoenix", "secs"), fx("phoenix", "shield")));
         }
         // its battle spell: Vengeance for those who fight close by, Aegis for the others, when a fight goes badly
         if hurt > 0.0 && self.hp > 0.0 && self.hp < 45.0 && t >= self.spell && s.fight {
@@ -822,7 +822,7 @@ impl Brain {
             self.spell = t + spell(id, "wait");
             self.glow = (t + secs, bit);
             if bit == SHIELDED {
-                self.cover = (t + secs, spell(id, "power") + 2.0 * (s.plus + 3.0));
+                self.cover = (t + secs, spell(id, "power") + spell(id, "more") * (s.plus + 3.0));
             }
         }
         me.bf = if t < self.glow.0 { self.glow.1 } else if t < self.cover.0 && self.cover.1 > 0.0 { SHIELDED } else { 0 };
@@ -831,8 +831,8 @@ impl Brain {
             if sides && seen(usize::from(side), me.x, me.y).0 < FLOOR {
                 more += tune::get("base.mend", 10.0);
             }
-            if s.gifts.heart && t - self.struck > 5.0 {
-                more += 2.0;
+            if s.gifts.heart && t - self.struck > fx("giant", "after") {
+                more += fx("giant", "heals");
             }
             if t < self.mending {
                 more += tune::get("c.yuna.heal", 12.0);
@@ -1018,8 +1018,8 @@ impl Brain {
         }
 
         let mut pace = kit.speed * fast * quick_run * (1.0 + s.bag.go / 100.0);
-        pace *= if t < self.chilled { 0.8 } else { 1.0 };
-        let quick = quick * (1.0 + s.bag.spd / 100.0) * if s.gifts.cold { 0.8 } else { 1.0 };
+        pace *= if t < self.chilled { 1.0 - (fx("frost", "slow") / 100.0).min(0.9) } else { 1.0 };
+        let quick = quick * (1.0 + s.bag.spd / 100.0) * if s.gifts.cold { 1.0 - (fx("winter", "slow") / 100.0).min(0.9) } else { 1.0 };
         pace *= if t < self.slowed { 1.0 - tune::within("c.reaper.hold", 50.0, 0.0, 100.0) / 100.0 } else { 1.0 };
         pace *= if t < self.drag.0 { self.drag.1 } else { 1.0 };
         pace *= cat.map_or(1.0, |c| (0.5 - c * 0.07).max(0.3));

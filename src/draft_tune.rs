@@ -18,7 +18,7 @@ use std::sync::RwLock;
 
 const KEY: &str = "draft_tune";
 /// No more names than this, and no number bigger than this.
-const MANY: usize = 900;
+const MANY: usize = 2000;
 const MOST: f64 = 1_000_000.0;
 
 type Map = BTreeMap<String, f64>;

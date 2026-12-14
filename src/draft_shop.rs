@@ -11,7 +11,7 @@ use crate::draft_tune::{get, within};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{HashMap, VecDeque};
-use std::sync::LazyLock;
+use std::sync::{LazyLock, RwLock};
 use std::time::{Duration, Instant};
 
 pub const SLOTS: usize = 6;
@@ -55,6 +55,8 @@ struct Item {
     cost: f64,
     from: Vec<String>,
     stats: Stats,
+    #[serde(default)]
+    fx: HashMap<String, f64>,
 }
 #[derive(Deserialize)]
 struct Spell {
@@ -62,6 +64,8 @@ struct Spell {
     wait: f64,
     secs: f64,
     power: f64,
+    #[serde(default)]
+    fx: HashMap<String, f64>,
 }
 #[derive(Deserialize)]
 struct Data {
@@ -80,16 +84,57 @@ fn item(id: &str) -> usize {
 fn cost(i: usize) -> f64 {
     within(&format!("item.{}.cost", DATA.items[i].id), DATA.items[i].cost, 1.0, 1e6).round()
 }
+/// What an item gives, as the admins have it. (Asked for at every blow and every step of everybody: worked out once for each round of changes.)
+fn gives(i: usize) -> Stats {
+    static NOW: RwLock<(Option<u32>, Vec<Stats>)> = RwLock::new((None, Vec::new()));
+    let turn = crate::draft_tune::turn();
+    if let Ok(n) = NOW.read() {
+        if n.0 == Some(turn) {
+            return n.1[i];
+        }
+    }
+    let all: Vec<Stats> = DATA.items.iter().map(tuned).collect();
+    let mine = all[i];
+    if let Ok(mut n) = NOW.write() {
+        *n = (Some(turn), all);
+    }
+    mine
+}
+fn tuned(i: &Item) -> Stats {
+    let (s, n) = (i.stats, |k: &str, own: f64| within(&format!("item.{}.{k}", i.id), own, 0.0, 10_000.0));
+    Stats {
+        atk: n("atk", s.atk),
+        mag: n("mag", s.mag),
+        spd: n("spd", s.spd),
+        def: n("def", s.def),
+        mdef: n("mdef", s.mdef),
+        hp: n("hp", s.hp),
+        go: n("move", s.go),
+        mana: n("mana", s.mana),
+        regen: n("regen", s.regen),
+        cd: n("cd", s.cd),
+        steal: n("steal", s.steal),
+    }
+}
+/// One of the numbers in what an item does.
+pub fn fx(id: &str, what: &str) -> f64 {
+    within(&format!("item.{id}.{what}"), DATA.items[item(id)].fx.get(what).copied().unwrap_or(0.0), 0.0, 10_000.0)
+}
+/// The same as a part of one, and never more than all of it.
+fn share(id: &str, what: &str) -> f64 {
+    (fx(id, what) / 100.0).min(1.0)
+}
 pub fn spells() -> usize {
     DATA.spells.len()
 }
-/// One of a spell's numbers: wait, secs or power.
+/// One of a spell's numbers: wait, secs, power, or one of what it does besides.
 pub fn spell(id: &str, what: &str) -> f64 {
     let s = DATA.spells.iter().find(|s| s.id == id);
     let own = s.map_or(0.0, |s| match what {
         "wait" => s.wait,
         "secs" => s.secs,
-        _ => s.power,
+        "power" => s.power,
+        _ => s.fx.get(what).copied().unwrap_or(0.0),
     });
     within(&format!("spell.{id}.{what}"), own, 0.0, 10_000.0)
 }
@@ -281,7 +326,7 @@ impl Shop {
     pub fn stats(&self, k: u32) -> Stats {
         let mut s = Stats::default();
         for i in self.of.get(&k).map(|p| p.bag.as_slice()).unwrap_or_default() {
-            let t = DATA.items[*i].stats;
+            let t = gives(*i);
             s.atk += t.atk;
             s.mag += t.mag;
             s.spd += t.spd;
@@ -302,7 +347,7 @@ impl Shop {
     pub fn harder(&self, k: u32, skill: bool) -> f64 {
         let s = self.stats(k);
         if skill {
-            (1.0 + s.mag / 100.0) * if self.has(k, "orb") { 1.1 } else { 1.0 }
+            (1.0 + s.mag / 100.0) * if self.has(k, "orb") { 1.0 + fx("orb", "all") / 100.0 } else { 1.0 }
         } else {
             1.0 + s.atk / 100.0
         }
@@ -323,39 +368,40 @@ impl Shop {
         let p = self.purse(by);
         if skill {
             p.sage = sage;
-            if thunder && p.thunder.is_none_or(|t| now.saturating_duration_since(t) >= Duration::from_secs(6)) {
+            if thunder && p.thunder.is_none_or(|t| now.saturating_duration_since(t) >= Duration::from_secs_f64(fx("thunder", "each"))) {
                 p.thunder = Some(now);
-                d += 8.0;
+                d += fx("thunder", "bolt");
             }
         } else {
             p.hits = p.hits.wrapping_add(1);
-            if storm && p.hits % 4 == 0 {
+            if storm && p.hits % (fx("storm", "every").round().max(1.0) as u32) == 0 {
                 d *= 2.0;
             }
             if std::mem::take(&mut p.sage) && sage {
-                d *= 1.6;
+                d *= 1.0 + fx("sage", "next") / 100.0;
             }
         }
-        if hp < 50.0 && self.has(by, "ruin") {
-            d *= 1.15;
+        if self.has(by, "ruin") && hp < fx("ruin", "below") {
+            d *= 1.0 + fx("ruin", "more") / 100.0;
         }
         let mut def = if skill { his.mdef } else { his.def };
-        if self.has(by, if skill { "pierce" } else { "breaker" }) {
-            def *= 0.65;
+        let past = if skill { "pierce" } else { "breaker" };
+        if self.has(by, past) {
+            def *= 1.0 - share(past, "skip");
         }
         if !skill && on & INSPIRED != 0 {
-            def *= 0.6;
-            out.mend += 3.0;
+            def *= 1.0 - (spell("inspire", "skip") / 100.0).min(1.0);
+            out.mend += spell("inspire", "heal");
         }
         if theirs & FLASHED != 0 {
-            def += 60.0;
+            def += spell("flicker", "guard");
         }
         d *= Shop::through(def);
         if skill {
             let guard = self.has(who, "guard");
             let w = self.purse(who);
-            if guard && w.skilled.is_some_and(|t| now.saturating_duration_since(t) < Duration::from_secs(3)) {
-                d *= 0.8;
+            if guard && w.skilled.is_some_and(|t| now.saturating_duration_since(t) < Duration::from_secs_f64(fx("guard", "secs"))) {
+                d *= 1.0 - share("guard", "less");
             }
             w.skilled = Some(now);
         }
@@ -365,7 +411,7 @@ impl Shop {
             d *= 1.0 - part;
         }
         if !skill && self.has(who, "thorn") {
-            out.back += d * 0.2;
+            out.back += d * share("thorn", "thorns");
         }
         out.back *= Shop::through(mine.mdef);
         if !skill {
@@ -430,6 +476,26 @@ mod tests {
         }
         assert_eq!(spells(), 6);
         assert!(DATA.best.values().all(|l| l.len() == SLOTS && l.iter().all(|f| DATA.items[item(f)].id == *f)));
+    }
+
+    #[test]
+    fn every_number_in_what_an_item_or_a_spell_does_has_a_name() {
+        let t = include_str!("../static/draft-items.js");
+        let v: Value = serde_json::from_str(t.split_once("/*{*/").unwrap().1.split_once("/*}*/").unwrap().0).unwrap();
+        for list in ["items", "spells"] {
+            for i in v[list].as_array().unwrap() {
+                let (does, none) = (i["does"].as_str().unwrap(), serde_json::Map::new());
+                let fx = i["fx"].as_object().unwrap_or(&none);
+                let said: Vec<&str> = does.split('{').skip(1).map(|x| x.split('}').next().unwrap()).collect();
+                assert!(said.iter().all(|k| fx.contains_key(*k) || (list == "spells" && ["wait", "secs", "power"].contains(k))), "{does}");
+                assert!(fx.keys().all(|k| said.contains(&k.as_str()) && i["stats"].get(k).is_none() && k != "cost"), "{does}");
+                // (a number written out would go on saying the old one)
+                let plain: String = does.split('{').enumerate().map(|(n, x)| if n == 0 { x } else { x.split_once('}').unwrap().1 }).collect();
+                assert!(!plain.bytes().any(|b| b.is_ascii_digit()), "{does}");
+            }
+        }
+        assert_eq!((fx("storm", "every"), fx("phoenix", "each"), spell("aegis", "more"), fx("sword", "every")), (4.0, 60.0, 2.0, 0.0));
+        assert_eq!(gives(item("storm")), DATA.items[item("storm")].stats);
     }
 
     #[test]

@@ -7,9 +7,10 @@ export const BITS = { inspire: 1, vengeance: 2, aegis: 4, sprint: 8, purify: 16,
 const KEEP = 'draftSpell', own = (id) => SPELLS.find((s) => s.id === id) || SPELLS[0];
 const get = () => { try { return own(localStorage.getItem(KEEP)).id; } catch (_) { return SPELLS[0].id; } }; let mine = get();
 export const chosen = () => mine; export function choose(id) { mine = own(id).id; try { localStorage.setItem(KEEP, mine); } catch (_) { /* private browsing */ } }
-export const n = (id, what) => tune(`spell.${id}.${what}`, own(id)[what]);
+export const n = (id, what) => { const s = own(id); return tune(`spell.${id}.${what}`, s[what] ?? ((s.fx && s.fx[what]) || 0)); };
+const says = (id) => own(id).does.replace(/\{(\w+)\}/g, (_, k) => n(id, k));
 // the six to choose from (the lobby's: static/draft-lobby-ui.js)
-export const choices = () => `<section class="sp-pick"><div role="radiogroup" aria-label="Battle Spell">${SPELLS.map((s) => `<button type="button" role="radio" aria-checked="${s.id === mine}" data-spell="${s.id}"><img src="${spellPic(s.id)}" alt="" draggable="false"><b>${s.name}</b></button>`).join('')}</div><p><b>${own(mine).name}:</b> ${own(mine).does}. <i>Ready Again After ${Math.round(n(mine, 'wait'))} Seconds</i></p></section>`;
+export const choices = () => `<section class="sp-pick"><div role="radiogroup" aria-label="Battle Spell">${SPELLS.map((s) => `<button type="button" role="radio" aria-checked="${s.id === mine}" data-spell="${s.id}"><img src="${spellPic(s.id)}" alt="" draggable="false"><b>${s.name}</b></button>`).join('')}</div><p><b>${own(mine).name}:</b> ${says(mine)}. <i>Ready Again After ${Math.round(n(mine, 'wait'))} Seconds</i></p></section>`;
 
 // `flash(metres)`: the player to as far as that on their way, if there is anywhere to stand; `free()`: nothing holds them any more; `cover(amount, secs)`: the shield; `others(k)`: what is on somebody else
 export function createSpells({ btn, P, can, hear, flash, free, cover, others, level }) {
@@ -17,13 +18,13 @@ export function createSpells({ btn, P, can, hear, flash, free, cover, others, le
   const is = (id) => on === id && go > 0;
   function cast() {
     if (left > 0 || !can()) { hear('ui_tap', { vol: 0.6, rate: 0.6 }); return; } const id = mine, secs = n(id, 'secs');
-    if (id === 'flicker' && !flash(n(id, 'power'))) { hear('ui_tap', { vol: 0.6, rate: 0.6 }); return; } if (id === 'purify' || id === 'sprint') free(); if (id === 'aegis') cover(n(id, 'power') + 2 * Math.max(0, level() - 1), secs);
+    if (id === 'flicker' && !flash(n(id, 'power'))) { hear('ui_tap', { vol: 0.6, rate: 0.6 }); return; } if (id === 'purify' || id === 'sprint') free(); if (id === 'aegis') cover(n(id, 'power') + n(id, 'more') * Math.max(0, level() - 1), secs);
     on = id; go = secs; left = n(id, 'wait'); at = Date.now(); hear(id === 'flicker' ? 'power_throw' : 'power_charge', { vol: 0.8, rate: { flicker: 1.5, inspire: 1.2, sprint: 1.5, aegis: 0.9, purify: 1.35, vengeance: 0.7 }[id] });
   }
   btn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); cast(); }); btn.addEventListener('click', (e) => { if (e.detail === 0) cast(); }); btn.addEventListener('contextmenu', (e) => e.preventDefault());
   addEventListener('keydown', (e) => { if (e.repeat || e.target instanceof HTMLInputElement || (e.key !== 'r' && e.key !== 'R') || btn.hidden) return; cast(); });
   return {
-    is, bits: (k) => (k == null ? (go > 0 ? BITS[on] : 0) : others(k)), cast, left: () => left,
+    is, n, bits: (k) => (k == null ? (go > 0 ? BITS[on] : 0) : others(k)), cast, left: () => left,
     // Sprint and Purify: faster, and nothing holds them
     pace: () => (is('sprint') ? 1 + n('sprint', 'power') / 100 : is('purify') ? 1 + n('purify', 'power') / 100 : 1), steady: () => is('purify'), light: () => is('sprint') || is('purify'),
     again() { left = go = 0; },      // (a new battle)

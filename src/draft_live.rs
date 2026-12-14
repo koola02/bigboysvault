@@ -678,7 +678,7 @@ impl Stage {
             for (k, c) in &names {
                 w.shop.spend(*k, c);
                 let at = all.iter().find(|o| o.k == *k).map_or((0.0, 0.0), |o| (o.x, o.y));
-                let cold = all.iter().any(|o| o.alive && foes(*k, o.k) && (o.x - at.0).hypot(o.y - at.1) < 5.0 / 1.36 && w.shop.has(o.k, "winter"));
+                let cold = all.iter().any(|o| o.alive && foes(*k, o.k) && (o.x - at.0).hypot(o.y - at.1) < crate::draft_shop::fx("winter", "near") / 1.36 && w.shop.has(o.k, "winter"));
                 bags.insert(*k, (w.shop.stats(*k), draft_bot::Gifts { heart: w.shop.has(*k, "giant"), phoenix: w.shop.has(*k, "phoenix"), spring: w.shop.has(*k, "spring"), cold }));
             }
         }

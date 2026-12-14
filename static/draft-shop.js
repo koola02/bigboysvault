@@ -2,12 +2,16 @@
 // bag, and works out every blow between players and on creeps with them (src/draft_shop.rs); what there is to buy: static/draft-items.js. Here: the gold and what has just given some, the window, and what the bag does
 // that only this player's own game can: moving, attack speed, shorter waits, mana, more health, titans' blows, and the passives that are a matter of time. Open anywhere, as Mobile Legends' shop is.
 import { ITEMS, SLOTS, BACK, BEST } from '/static/draft-items.js?v=201';
-import { tune } from '/static/draft-tune.js?v=201';
+import { tune, onTune } from '/static/draft-tune.js?v=201';
 const V = 1, NONE = { atk: 0, mag: 0, spd: 0, def: 0, mdef: 0, hp: 0, move: 0, mana: 0, regen: 0, cd: 0, steal: 0 };
 export const pic = (id) => `/static/draft-shop/${id}.webp?v=${V}`;
-const STAT = { atk: ['Basic Attack Damage', '%'], mag: ['Magic Damage', '%'], spd: ['Attack Speed', '%'], def: ['Defense', ''], mdef: ['Magic Defense', ''], hp: ['Health', ''], move: ['Movement Speed', '%'], mana: ['Mana', ''], regen: ['Mana Back In 5 Seconds', ''], cd: ['Shorter Waits', '%'], steal: ['Health Back From Basic Hits', '%'] };
+export const STAT = { atk: ['Basic Attack Damage', '%'], mag: ['Magic Damage', '%'], spd: ['Attack Speed', '%'], def: ['Defense', ''], mdef: ['Magic Defense', ''], hp: ['Health', ''], move: ['Movement Speed', '%'], mana: ['Mana', ''], regen: ['Mana Back In 5 Seconds', ''], cd: ['Shorter Waits', '%'], steal: ['Health Back From Basic Hits', '%'] };
 const KINDS = [['best', 'Best For You'], ['attack', 'Attack'], ['magic', 'Magic'], ['defense', 'Defense'], ['mana', 'Mana'], ['boots', 'Boots']];
 const WHY = ['Kill', 'Shadow', 'Titan', 'Stair Broken', 'Kill', 'Creep', 'Sold'], of = (id) => ITEMS.findIndex((i) => i.id === id), num = (n) => Math.floor(n).toLocaleString('en-US');
+// one of the numbers in what an item does, what an item gives, and what it says it does: all as the admins have them (static/draft-adjust.js)
+export const fx = (id, k) => { const i = ITEMS[of(id)]; return tune(`item.${id}.${k}`, (i.fx && i.fx[k]) || 0); };
+let gives = []; onTune(() => { gives = ITEMS.map((i) => { const o = {}; for (const k in STAT) { const v = tune(`item.${i.id}.${k}`, i.stats[k] || 0); if (v > 0) o[k] = v; } return o; }); });
+const says = (i) => i.does.replace(/\{(\w+)\}/g, (_, k) => fx(i.id, k)), most = (id, k, top = 1) => Math.min(top, fx(id, k) / 100);
 export const cost = (i) => Math.round(Math.max(1, tune(`item.${ITEMS[i].id}.cost`, ITEMS[i].cost)));
 // what is left to pay for `i` with this in the bag, and the bag after: the same sum as the server's
 export function price(bag, i) {
@@ -15,7 +19,7 @@ export function price(bag, i) {
   const pay = take(i); b.push(i); return [pay, b];
 }
 export const fits = (b) => b.length <= SLOTS && b.filter((i) => ITEMS[i].kind === 'boots').length <= 1 && b.every((i, n) => ITEMS[i].tier < 3 || b.indexOf(i) === n);
-export function sum(bag) { const s = { ...NONE }; for (const i of bag) for (const k in ITEMS[i].stats) s[k] += ITEMS[i].stats[k]; s.cd = Math.min(40, s.cd); return s; }
+export function sum(bag) { const s = { ...NONE }; for (const i of bag) for (const k in gives[i]) s[k] += gives[i][k]; s.cd = Math.min(40, s.cd); return s; }
 
 // `foes`: where everybody on the other side is, [k, metres away]; `spells`: the battle spells (static/draft-spells.js), which have their say in the same sums
 export function createShop({ root, P, on, act, hear, foes, spells, mend, who }) {
@@ -25,6 +29,7 @@ export function createShop({ root, P, on, act, hear, foes, spells, mend, who }) 
   for (const e of [btn, purse, news, ask, win]) { e.hidden = true; root.append(e); }
   let all = new Map(), me = 0, gold = 0, bag = [], mine = { ...NONE }, seen = null, kind = 'best', pick = -1, from = -1, saw = '', asked = '', shield = null, hurtT = 99, springT = 0, kept = null, phoenix = 0, chillT = 0, drawn = '';
   const has = (id, b = bag) => b.includes(of(id)), bagOf = (k) => (k === me ? bag : all.get(k) || []);
+  onTune(() => { mine = sum(bag); drawn = ''; asked = '-'; draw(); });
   // ---------------------------------------------------------------- the news from the server
   function take(n, k) {
     if (!n) { if (!btn.hidden) { close(); all = new Map(); gold = 0; bag = []; mine = { ...NONE }; seen = null; shield = null; asked = saw = ''; for (const e of [btn, purse, news, ask]) e.hidden = true; news.textContent = ''; } return; }
@@ -34,7 +39,7 @@ export function createShop({ root, P, on, act, hear, foes, spells, mend, who }) 
   }
   function say(why, g) {
     const p = el('p', why === 0 || why === 2 ? 'big' : ''); p.textContent = `+${g} ${WHY[why] || ''}`; news.hidden = false; news.prepend(p); while (news.children.length > 3) news.lastChild.remove(); setTimeout(() => { p.remove(); if (!news.children.length) news.hidden = true; }, 2400); hear('ui_tap', { vol: 0.5, rate: 1.7 });
-    if (why === 5 && has('demon')) P.mp = Math.min(1, P.mp + 0.08);
+    if (why === 5 && has('demon')) P.mp = Math.min(1, P.mp + fx('demon', 'gives') / 100);
   }
   // ---------------------------------------------------------------- the next thing on the list that can be bought: one tap, without the window, as those games have it
   const list = () => (BEST[who()] || BEST.kaede).map(of);
@@ -48,7 +53,7 @@ export function createShop({ root, P, on, act, hear, foes, spells, mend, who }) 
   function details(i) {
     if (i < 0) return '<p class="sh-tip">Tap An Item To See What It Does</p>'; const t = ITEMS[i], [pay, b] = price(bag, i), ok = fits(b), into = ITEMS.map((x, n) => (x.from.includes(t.id) ? n : -1)).filter((n) => n >= 0), mini = (n) => `<button type="button" class="${bag.includes(n) ? 'got' : ''}" data-i="${n}" aria-label="${ITEMS[n].name}"><img src="${pic(ITEMS[n].id)}" alt="" draggable="false"></button>`;
     return `<div class="sh-top ${t.kind}"><img src="${pic(t.id)}" alt="" draggable="false"><div><h3>${t.name}</h3><small>${num(cost(i))} Gold</small></div></div>
-      <ul>${Object.entries(t.stats).map(([k, v]) => `<li><b>+${v}${STAT[k][1]}</b> ${STAT[k][0]}</li>`).join('')}</ul>${t.does ? `<p>${t.does}</p>` : ''}
+      <ul>${Object.entries(gives[i]).map(([k, v]) => `<li><b>+${v}${STAT[k][1]}</b> ${STAT[k][0]}</li>`).join('')}</ul>${t.does ? `<p>${says(t)}</p>` : ''}
       <div class="sh-ways">${t.from.length ? `<div class="sh-way"><small>Upgrade From</small><span>${t.from.map((f) => mini(of(f))).join('')}</span></div>` : ''}${into.length ? `<div class="sh-way"><small>Upgrades Into</small><span>${into.map(mini).join('')}</span></div>` : ''}</div>
       ${from >= 0 ? `<button type="button" class="sh-go sell" data-sell="${from}">Sell For ${num((cost(i) * back()) / 100)}</button>` : `<button type="button" class="sh-go ${pay <= gold && ok ? '' : 'off'}" data-buy="${i}">${!ok ? (t.kind === 'boots' ? 'You Already Have Boots' : bag.includes(i) ? 'You Already Have This' : 'Your Bag Is Full') : pay > gold ? `${num(pay - gold)} More Gold Needed` : `Buy For ${num(pay)}`}</button>`}`;
   }
@@ -76,18 +81,18 @@ export function createShop({ root, P, on, act, hear, foes, spells, mend, who }) 
   return {
     take, open, close, isOpen: () => !win.hidden, buy, sell, has, stats: () => mine, pace: () => 1 + mine.move / 100, soon: () => 1 - mine.cd / 100, mana: () => mine.mana, regen: () => mine.regen,
     // how fast somebody's basic attacks go, beside their own speed; `cold`: an enemy with a Winter Plate stands close to this player (the server slows the AI players)
-    haste: (k = me) => (1 + sum(bagOf(k)).spd / 100) * (inspired(k) ? 1 + tune('spell.inspire.power', 70) / 100 : 1) * (k === me && chillT > 0 ? 0.8 : 1),
+    haste: (k = me) => (1 + sum(bagOf(k)).spd / 100) * (inspired(k) ? 1 + tune('spell.inspire.power', 70) / 100 : 1) * (k === me && chillT > 0 ? 1 - most('winter', 'slow', 0.9) : 1),
     // a blow of this player's on what the server doesn't work out with the bag: titans, stairs, the fountain; and the health it gives back
-    harder: (skill) => (1 + (skill ? mine.mag : mine.atk) / 100) * (skill && has('orb') ? 1.1 : 1), steals: (d, skill) => { if (!skill && d > 0) mend((d * mine.steal) / 100 + (spells.is('inspire') ? 3 : 0)); },
+    harder: (skill) => (1 + (skill ? mine.mag : mine.atk) / 100) * (skill && has('orb') ? 1 + fx('orb', 'all') / 100 : 1), steals: (d, skill) => { if (!skill && d > 0) mend((d * mine.steal) / 100 + (spells.is('inspire') ? spells.n('inspire', 'heal') : 0)); },
     // a blow on this player: their items' health (every blow is less of the whole), their defense against titans and the like, the shield first of all
     frail: (t, k = me) => t / (1 + (sum(bagOf(k)).hp * t) / 100), armour: () => 100 / (100 + mine.def),
     absorb(d) { hurtT = 0; if (!shield || shield.left <= 0) return d; const a = Math.min(d, shield.has); shield.has -= a; if (shield.has <= 0) shield = null; return d - a; },
-    cover(n, secs) { shield = { has: n, left: secs }; }, covered: () => !!shield, tough: () => (has('tough') ? 0.75 : 1),
+    cover(n, secs) { shield = { has: n, left: secs }; }, covered: () => !!shield, tough: () => (has('tough') ? 1 - most('tough', 'short') : 1), chilled: () => 1 - most('frost', 'slow', 0.9), chill: () => fx('frost', 'secs'),
     step(dt) {
       hurtT += dt; if (shield && (shield.left -= dt) <= 0) shield = null; phoenix = Math.max(0, phoenix - dt); if (btn.hidden) return; if (!on()) { close(); return; }
-      if (P.down) return; if (has('giant') && hurtT > 5 && P.hp > 0 && P.hp < 100) P.hp = Math.min(100, P.hp + 2 * dt);
-      if (has('phoenix') && phoenix <= 0 && P.hp > 0 && P.hp < 30) { phoenix = 60; shield = { has: 25, left: 4 }; hear('power_ready', { vol: 0.8 }); }
-      if (has('spring') && (springT += dt) >= 10) { springT = 0; P.mp = Math.min(1, P.mp + 0.12); } chillT = Math.max(0, chillT - dt); if (foes().some(([k, m]) => m < 5 && has('winter', bagOf(k)))) chillT = 0.2;
+      if (P.down) return; if (has('giant') && hurtT > fx('giant', 'after') && P.hp > 0 && P.hp < 100) P.hp = Math.min(100, P.hp + fx('giant', 'heals') * dt);
+      if (has('phoenix') && phoenix <= 0 && P.hp > 0 && P.hp < fx('phoenix', 'below')) { phoenix = fx('phoenix', 'each'); shield = { has: fx('phoenix', 'shield'), left: fx('phoenix', 'secs') }; hear('power_ready', { vol: 0.8 }); }
+      if (has('spring') && (springT += dt) >= fx('spring', 'each')) { springT = 0; P.mp = Math.min(1, P.mp + fx('spring', 'gives') / 100); } chillT = Math.max(0, chillT - dt); const near = fx('winter', 'near'); if (foes().some(([k, m]) => m < near && has('winter', bagOf(k)))) chillT = 0.2;
     },
     info: () => ({ gold, bag: bag.map((i) => ITEMS[i].id), shield, all: [...all], next: next() }),
   };

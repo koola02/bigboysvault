@@ -6,6 +6,7 @@ import { SHADES, KEYS, holds } from '/static/draft-shades.js?v=214';
 import { TITANS, LEVELS, CHASE, healthOwn, harmOwn, sightOwn } from '/static/draft-titans.js?v=219';
 import { CREEPS } from '/static/draft-creeps.js?v=201';
 import { ITEMS, SPELLS, BACK } from '/static/draft-items.js?v=201';
+import { STAT } from '/static/draft-shop.js?v=201';
 import { MANA, MORE, HOME } from '/static/draft-mana.js?v=201';
 import { SHADOWS, LEAST, shadowFarOwn, shadowHits, shadowFar, shadowMost, shadowWas, pushOwn } from '/static/draft-stats.js?v=229';
 
@@ -15,6 +16,12 @@ const BLOWS = {
   bigeye: ['Grab And Bite', 'Flying Belly Flop', 'Head Slam', 'Double Slap', 'Crawling Head Snap', 'Flying Grab', 'Wild Swings'], snout: ['Lunge Bite', 'Arm Sweep', 'Rear And Slam', 'Snap Combo', 'Trample', 'Long Pounce', 'Double Backhand'],
   longhair: ['Flying Punch', 'Stomp', 'Leaping Bite', 'Back-Claw Combo', 'Crawling Bite', 'Sky Pounce', 'Spinning Backfist'], smiling: ['Stamp', 'Both Hands Down', 'Scoop', 'Clap', 'Crawling Bite', 'Belly Flop', 'Kick'],
 };
+// the numbers in what an item or a battle spell does, and the most of each (the owner, 15 Dec 2026: "Add the items to the adjustable menu as well ... including price damage speed etc")
+const DOES = { short: ['Slows And Stuns Shorter (%)', 100], gives: ['Mana Given Back (%)', 100], more: ['More Damage (%)', 1000], below: ['Below This Health (%)', 100], every: ['Twice Every ... Hits', 100, 1], skip: ['Defense Ignored (%)', 100], next: ['Next Hit Harder (%)', 1000], all: ['More Magic Power (%)', 1000], each: ['Every ... Seconds', 600, 0.5],
+  bolt: ['Lightning Damage', 1000], slow: ['Slower (%)', 90], secs: ['Lasts (Seconds)', 60], thorns: ['Damage Given Back (%)', 100], less: ['Less From Skills (%)', 100], after: ['Not Hit For (Seconds)', 600], heals: ['Health Back A Second', 100], shield: ['Shield', 1000], near: ['Within (Metres)', 50], guard: ['More Defense', 1000], heal: ['Health Back Each Hit', 100] };
+const CAP = { cd: 40, steal: 100, move: 200, spd: 400, regen: 1000 }, BOX = { atk: 'Attack Damage (%)', mag: 'Magic Damage (%)', spd: 'Attack Speed (%)', def: 'Defense', mdef: 'Magic Defense', hp: 'Health', move: 'Run Speed (%)', mana: 'Mana', regen: 'Mana Back In 5 Seconds', cd: 'Shorter Waits (%)', steal: 'Health Back (%)' };
+const does = (what, x) => Object.entries(x.fx || {}).map(([k, v]) => { const [label, most, least = 0] = DOES[k]; return [`${what}.${x.id}.${k}`, what === 'spell' && k === 'more' ? 'More Each Level' : label, v, least, most]; });
+const ware = (i) => ({ id: i.id, name: i.name, pic: `/static/draft-shop/${i.id}.webp?v=1`, cells: [F([`item.${i.id}.cost`, 'Price (Gold)', i.cost, 1, 100000]), ...Object.keys(STAT).map((k) => F([`item.${i.id}.${k}`, BOX[k], i.stats[k] || 0, 0, CAP[k] || 1000])), ...does('item', i).map((x) => F(x))] });
 const one = (n) => (n >= 100 ? Math.round(n) : Math.round(n * 10) / 10);
 // what one character's powers do, besides the damage
 const OWN = {
@@ -92,9 +99,9 @@ function lists({ CHARS, STATS, portrait, cmOf, MIN_CM, MAX_CM }) {
       { title: 'Everybody', note: 'Gold', cols: ['Gold'], rows: rows(['gold.start', 'At The Start', 300, 0, 100000], ['gold.second', 'Every Second', 4, 0, 10000]) },
       { title: 'For The Last Hit', note: 'Only Who Strikes Last Gets It', cols: ['Gold'], rows: rows(['gold.kill', 'A Player', 200, 0, 100000], ['gold.streak', 'More For Each Kill Of Theirs In A Row', 40, 0, 10000], ['gold.titan', 'A Titan', 300, 0, 100000], ['gold.shadow', 'A Shadow, Before It Vanishes', 30, 0, 100000], ['gold.shield', 'A Stair’s Shield', 150, 0, 100000], ['gold.melee', 'Infantry Creep', 35, 0, 100000], ['gold.caster', 'Caster Creep', 45, 0, 100000], ['gold.siege', 'Siege Creep', 90, 0, 100000]) },
       { title: 'More', note: 'Per Cent', cols: ['Number'], rows: rows(['gold.creepmore', 'More From Creeps Each Wave (%)', 15, 0, 1000], ['gold.back', 'Back When You Sell (%)', BACK, 0, 100]) },
-      { title: 'Items', note: 'Whole Price, In Gold', cols: ['Price'], rows: rows(...ITEMS.map((i) => [`item.${i.id}.cost`, i.name, i.cost, 1, 100000])) },
     ]],
-    ['spells', 'Spells', [{ title: 'Battle Spells', note: 'Seconds, And How Strong', cols: ['Ready Again', 'Lasts', 'Strength'], rows: SPELLS.map((s) => ({ name: s.name, pic: `/static/draft-shop/spell_${s.id}.webp?v=1`, cells: [F([`spell.${s.id}.wait`, 'Ready Again (Seconds)', s.wait, 0, 600]), F([`spell.${s.id}.secs`, 'Lasts (Seconds)', s.secs, 0, 60]), F([`spell.${s.id}.power`, { flicker: 'Metres', aegis: 'Shield' }[s.id] || 'Per Cent', s.power, 0, 1000])] })) }]],
+    ['items', 'Items', [['attack', 'Attack'], ['magic', 'Magic'], ['defense', 'Defense'], ['mana', 'Mana'], ['boots', 'Boots']].map(([k, title]) => ({ title, note: 'Price, And What Each One Gives', loose: true, rows: ITEMS.filter((i) => i.kind === k).sort((a, b) => a.tier - b.tier || a.cost - b.cost).map(ware) }))],
+    ['spells', 'Spells', [{ title: 'Battle Spells', note: 'Seconds, And How Strong', loose: true, rows: SPELLS.map((s) => ({ id: s.id, name: s.name, pic: `/static/draft-shop/spell_${s.id}.webp?v=1`, cells: [F([`spell.${s.id}.wait`, 'Ready Again (Seconds)', s.wait, 0, 600]), F([`spell.${s.id}.secs`, 'Lasts (Seconds)', s.secs, 0, 60]), F([`spell.${s.id}.power`, { flicker: 'How Far (Metres)', aegis: 'Shield', inspire: 'Faster Attacks (%)', vengeance: 'Less And Back (%)' }[s.id] || 'Faster Running (%)', s.power, 0, 1000]), ...does('spell', s).map((x) => F(x))] })) }]],
     ['powers', 'Powers', [{ title: 'Characters', note: 'What Their Powers Do Besides The Damage', loose: true, rows: people((c) => powers(c.id).map((x) => F(x))) }]],
     ['names', 'Names', [{ title: 'Characters', note: 'Name, Height And Up To Two Roles', loose: true, rows: people((c) => {
       const s = STATS.STATS[c.id], mine = s ? s.kind.filter((r) => ROLES.includes(r)) : [], own = s ? STATS.gameOwn(c.id).kind : [];
@@ -134,7 +141,9 @@ export function compare(el, box, G, said = '') {
     const b = el('button', null, label), page = pages[k] = el('div', 'dc-page'); b.type = 'button'; b.dataset.list = k; b.setAttribute('role', 'tab'); b.addEventListener('click', () => { turn(k); box.scrollTop = 0; }); tabs.append(b); page.setAttribute('role', 'tabpanel'); page.setAttribute('aria-label', label);
     for (const g of groups) {
       const s = el('section', g.loose ? 'dc-group loose' : 'dc-group'), h = el('h2', 'dc-head'), t = el('span', null, g.title); t.append(el('small', null, g.note)); h.append(t); for (const c of g.cols || []) h.append(el('b', null, c)); s.style.setProperty('--n', (g.cols || []).length); s.append(h);
-      for (const r of g.rows) { const d = el('div', 'dc-row'), n = el('div', 'dc-who'); if (r.id) d.dataset.id = r.id; if (r.pic) { let p = r.pic; if (typeof p === 'string') { p = el('img', 'dg-face'); p.src = r.pic; p.alt = ''; } n.append(p); } n.append(el('span', null, r.name)); d.append(n); const into = g.loose ? el('div', 'dc-boxes') : d; for (const c of r.cells) into.append(cell(c, r.name, k, g.loose)); if (g.loose) d.append(into); s.append(d); }
+      for (const r of g.rows) { const d = el('div', 'dc-row'), n = el('div', 'dc-who'); if (r.id) d.dataset.id = r.id; if (r.pic) { let p = r.pic; if (typeof p === 'string') { p = el('img', 'dg-face'); p.src = r.pic; p.alt = ''; } n.append(p); } n.append(el('span', null, r.name)); d.append(n); const into = g.loose ? el('div', 'dc-boxes') : d, bare = []; for (const c of r.cells) if (g.loose && c && c.own === 0 && c.val === 0) bare.push(c); else into.append(cell(c, r.name, k, g.loose));
+        // (what it doesn't give: a box for each, when asked for)
+        if (bare.length) { const b = el('button', 'dc-own dc-more', '+ Another Power'); b.type = 'button'; b.setAttribute('aria-label', `${r.name}: Another Power`); b.addEventListener('click', () => { for (const c of bare) into.append(cell(c, r.name, k, true)); b.remove(); }); n.append(b); } if (g.loose) d.append(into); s.append(d); }
       page.append(s);
     }
   }
