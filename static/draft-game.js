@@ -846,7 +846,7 @@
     requestAnimationFrame((t) => { last = t; loop(t); });
   });
   document.querySelector('.dg-pill').addEventListener('click', (e) => { if (!inLobby()) e.preventDefault(); });      // (in a battle it isn't there)
-  import('/static/draft-lobby-ui.js?v=211').then((m) => {
+  import('/static/draft-lobby-ui.js?v=212').then((m) => {
     ui = m.createLobbyUI({ root: dgEl, CHARS, me: () => me, pickChar, go, place: () => place, stats: () => STATS, show: (t) => { if (view3d) view3d.show(t); }, say: (t) => { if (net) net.say(t); }, act: (a) => { if (net) net.act(a); }, settings: openOld, hideMe: (v) => { if (view3d) view3d.hideMe(v); } }); ui.resize(VW, VH, phone.matches); ui.place(place);
   }).catch((err) => console.error(err));
   let surrender = null; const goHome = () => { if (inMatch() && ui) ui.leave(); go('lobby'); };

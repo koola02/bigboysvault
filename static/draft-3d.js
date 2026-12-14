@@ -15,7 +15,7 @@ import { createRocky, bd, BD } from '/static/draft-rocky.js?v=212';
 import { createBorder, pavePicture, PAVING, CLEAR, edge, keep as fence, height as wallAt } from '/static/draft-border.js?v=202';      // (14 Dec 2026) the curved wall round the map, and the paving round the bases
 import { createBases, spot, OFF, BASES, FOOT, seen } from '/static/draft-bases.js?v=205';      // (13 Dec 2026) the two sides' bases
 import { createGuard } from '/static/draft-guard.js?v=205';      // and what guards them
-import { createBasic, MOVES as FIGHT, ROUND } from '/static/draft-basic.js?v=212';      // (release 137)
+import { createBasic, MOVES as FIGHT, ROUND } from '/static/draft-basic.js?v=213';      // (release 137)
 import { createSkill, longAim, LASER } from '/static/draft-skill.js?v=211';      // (release 141)
 import { createPower } from '/static/draft-power.js?v=208';
 import { createCrows } from '/static/draft-crows.js?v=207';
@@ -297,7 +297,7 @@ export function start(ctx) {
   const CT = { target: -1, enemy: -2, mate: -3 }, ctOf = (n) => (n === ctx.me() ? people[0] : n === -1 ? target : n === -2 ? enemy : n === -3 ? mate : crowd.get(n));
   const friends = () => [mate, ...[...crowd.values()].filter((q) => sideOf(q) === 'mate')].filter(hits);
   // (the owner, 12 Dec 2026) Yuna's scissors, her string of light and her angel. Each player's game heals, slows and moves its own player, and shows the same of everybody else
-  const sideOf = (p) => (p === people[0] || p === mate ? 'mate' : ctx.side && p.k ? ctx.side(p.k) : '');
+  const sideOf = (p) => (!p ? '' : p === people[0] || p === mate ? 'mate' : ctx.side && p.k ? ctx.side(p.k) : '');
   // her string pulls whoever it holds towards her, all the way, to a step in front of her (the owner, 13 Dec 2026: "Pull all the way rather"; static/draft-angel.js STRING). From the moment it is round them they are held still (`wait`), so
   // that every game has them in the same place as they begin to go; and how they go is worked out there once: stopped by rocks and walls, and never nearer her than a step
   const hauls = new Map(), HAUL = { wait: STRING.pull - STRING.catch, go: STRING.end - STRING.pull, near: 0.75, step: 0.34, body: 0.22 };
