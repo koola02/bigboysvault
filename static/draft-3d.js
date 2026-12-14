@@ -148,7 +148,7 @@ export function start(ctx) {
   const blows = [], harm = (p, mv) => dealt(p.c.id, mv, big(p)) * (p.fury > 0 && /^attack_throw/.test(mv) ? FURY.more : 1);      // (release 126) by whose it is
   // (release 122) big rocks, trees and walls stop what flies at them: how much of the way from a to b is clear (1: all of it)
   const clearTo = (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, n = Math.max(1, Math.ceil(Math.hypot(dx, dy, dz) / 0.08)); for (let i = 3; i < n - 2; i++) { const k = i / n; if (W.heightAt(a.x + dx * k, a.z + dz * k) > a.y + dy * k) return k; } return 1; };
-  const waist = (p) => ({ x: p.e.x, y: (p.e.other ? p.e.z || 0 : p.e.up || 0) + tall(p) * 0.6, z: p.e.y }), sees = (a, q) => clearTo(a, waist(q)) >= 1;
+  const waist = (p) => ({ x: p.e.x, y: (p.e.other ? p.e.z || 0 : p.e.up || 0) + tall(p) * 0.6, z: p.e.y }), sees = (a, q) => q.fort || clearTo(a, waist(q)) >= 1;      // (a tower stands out in the open and is itself what is in the way)
   // (the owner, 14 Dec 2026: "character's any attack shouldnt target another character in the same team") the one rule of who may be struck: every attack, the player's own and everybody else's as this game
   // shows them, looks for people here and nowhere else, and nobody ever finds their own side. What heals looks in `friends`
   const owner = (p) => (p && p.ally ? p.ally.by : p), same = (a, b) => { a = owner(a); b = owner(b); if (!a || !b || a.titan || b.titan) return false; if (a === b) return true; const m = sideOf(a), n = sideOf(b); return (m === 'mate' && n === 'mate') || (m === 'foe' && n === 'foe' && !!ctx.sides && ctx.sides()); };      // (a shadow is of the side of whoever called it; where everybody is against everybody, two others are no team)
