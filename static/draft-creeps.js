@@ -25,7 +25,7 @@ export function createCreeps({ THREE, scene, W, phone, mine, sound, warm }) {
   }
   function ready(rest = async () => {}) {
     if (coming) return coming; coming = (async () => {
-      const [{ GLTFLoader }, SU] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/utils/SkeletonUtils.js')]), L = new GLTFLoader(); Skel = SU.clone;
+      const [{ GLTFLoader }, SU, { DRACOLoader }] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/utils/SkeletonUtils.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js')]), L = new GLTFLoader(), dr = new DRACOLoader(); Skel = SU.clone; dr.setDecoderPath('/static/vendor/three/draco/'); L.setDRACOLoader(dr);
       for (const [i, K] of CREEPS.entries()) {
         await rest(); const f = (n) => `${DIR}${K.id}${n}?v=${V}`, [near, far, ...pic] = await Promise.all([L.loadAsync(f('.glb')), L.loadAsync(f('-far.glb')), picture(f('-blue.webp')), picture(f('-red.webp'))]);
         const G = { near, far, paint: pic.map((map) => new THREE.MeshBasicMaterial({ map, toneMapped: false })), clips: new Map(near.animations.map((c) => [c.name, c])) }; let side = THREE.FrontSide;
