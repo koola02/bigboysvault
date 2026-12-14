@@ -418,7 +418,7 @@ export function createSwords({ THREE, scene, camera, maxAniso, land, drop, aim, 
     P.needsUpdate = true; m.visible = true; crosses.push({ m, p, hit: p.hit, t: 0, out: 0 });
   }
   function drawMarked(o, dt) {
-    const on = o.p.hit === o.hit, u2 = o.m.material.uniforms; if (on) o.t = o.hit.t; else { o.t += dt; } if (!on || o.t > OMNI.cut[5]) o.out += dt; const t = o.t; u2.uT.value = t; u2.uShow.value = 1.25 * out3(mid(t / 0.3)); u2.uOp.value = 1 - soft(mid(o.out / 0.4));
+    /* (cut down in the middle of it, his move stops where it was and never ends: the marks went on lying there until the battle was over, and into the lobby) */ o.still = o.hit.t === o.was ? (o.still || 0) + dt : 0; o.was = o.hit.t; const on = o.p.hit === o.hit && o.still < 0.3 && !!o.p.root.parent, u2 = o.m.material.uniforms; if (on) o.t = o.hit.t; else { o.t += dt; } if (!on || o.t > OMNI.cut[5]) o.out += dt; const t = o.t; u2.uT.value = t; u2.uShow.value = 1.25 * out3(mid(t / 0.3)); u2.uOp.value = 1 - soft(mid(o.out / 0.4));
     for (let a = 0; a < 3; a++) { const go = OMNI.go[a * 2] - 0.3, there = OMNI.cut[a * 2] + 0.14, back = OMNI.cut[a * 2 + 1]; u2.uArm.value.setComponent(a, t > back ? 0.55 * (1 - mid((t - back) / 0.3)) : 0.55 + 0.4 * soft(mid((t - go) / 0.2))); u2.uWay.value.setComponent(a, t > there ? -1 : 1); }
     return o.out < 0.4;
   }

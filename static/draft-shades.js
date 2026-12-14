@@ -101,7 +101,7 @@ export function createShades({ THREE, scene, renderer, aim, land, drop, feet, in
           a *= smoothstep(k * 1.3 - 0.3, k * 1.3, n(vec2(q.x * 9.0, d * 5.0) + seed) * 0.75 + (1.0 - q.x) * 0.25); if (a < 0.01) discard; gl_FragColor = vec4(c, min(a, 1.0)); }` }));
     m.frustumCulled = false; m.renderOrder = 10; scene.add(m); return { m, at: [] };
   }
-  const unlay = (r) => { scene.remove(r.m); r.m.geometry.dispose(); r.m.material.dispose(); };
+  /* (one of each kind of paint stays, so that its drawing program need not be made again for the next blow) */ const paints = new Map(); const unlay = (r) => { scene.remove(r.m); r.m.geometry.dispose(); const m = r.m.material, k = m.fragmentShader || m.type; if (!paints.has(k) || paints.get(k) === m) paints.set(k, m); else m.dispose(); };
   // ------------------------------------------------------------------ her fan
   // the one in her hand is part of her model; thrown, a copy of it flies, big. In her super it is a dark one with blades for points
   const DARK = pic(512, (x, n) => {

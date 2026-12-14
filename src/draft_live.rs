@@ -457,6 +457,14 @@ impl Stage {
             m.check(now, &now_as);
             m.opens(now, &|k| last.get(&k).is_some_and(|t| now.saturating_duration_since(*t) < LOAD_LOST));
         }
+        // an AI player is called after whoever it has picked, from that moment on
+        for m in self.matches.values().filter(|m| m.pick.is_some()) {
+            for p in self.players.values_mut().filter(|p| p.bot.is_some() && m.has(p.k)) {
+                if let Some(c) = m.picks.iter().find(|x| x.0 == p.k) {
+                    p.name = draft_bot::name(&c.1).into();
+                }
+            }
+        }
         // the AI players of a custom match go to its battle as who they have chosen
         for (n, m) in self.matches.iter().filter(|(_, m)| m.began && m.mode != "casual") {
             for p in self.players.values_mut().filter(|p| p.bot.is_some() && p.s.r == "lobby" && m.has(p.k)) {
@@ -1080,7 +1088,8 @@ impl Stage {
         let war = self.war(me, &room, &struck, beaten, wild, &met, &creeps, now);
         self.dark_gold(&room, &dark);
         let (hurt, mend, chill) = self.players.get(id).map_or((0.0, 0.0, 0), |p| (p.hurt, p.mend, p.chill));
-        let mut others: Vec<&Player> = self.players.values().filter(|p| p.k != me && !p.s.c.is_empty() && p.s.r == room && room != "training" && p.heard(now)).collect();
+        // (an AI player waiting in a Custom window stands nowhere in the lobby: every page there would load its whole character for nothing)
+        let mut others: Vec<&Player> = self.players.values().filter(|p| p.k != me && (p.bot.is_none() || room != "lobby") && !p.s.c.is_empty() && p.s.r == room && room != "training" && p.heard(now)).collect();
         others.sort_by_key(|p| p.k);
         let people: Vec<Value> =
             others.iter().map(|p| json!({ "k": p.k, "ai": p.bot.is_some(), "n": p.name, "c": p.s.c, "x": p.s.x, "y": p.s.y, "z": p.s.z, "f": p.s.f, "m": p.s.m, "w": p.s.w, "g": p.s.g, "emo": p.s.emo, "h": p.s.h, "mp": p.s.mp, "bf": p.s.bf, "sl": p.slow, "ct": p.s.ct, "sh": p.s.sh, "t": ms(p.at) })).collect();

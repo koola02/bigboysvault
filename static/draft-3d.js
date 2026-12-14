@@ -409,10 +409,10 @@ export function start(ctx) {
     const src = await models.get(url);
     // (14 Dec 2026) Emisari's shadows: measured once, not all four of them again every time they rise (that stopped the picture for a third of a second on a phone)
     if (!src.measured && /shade_/.test(url)) { src.measured = true; src.scene.updateMatrixWorld(true); src.scene.traverse((o) => { if (o.isSkinnedMesh) { o.computeBoundingBox(); o.computeBoundingSphere(); o.boundingSphere.radius *= 1.3; } }); }
-    const sc0 = cloneSkinned(src.scene); if (light) oneSkeleton(src.scene, sc0); lodify(sc0);
+    const sc0 = cloneSkinned(src.scene); oneSkeleton(src.scene, sc0); lodify(sc0);
     return { scene: sc0, clips: src.animations || [] };
   }
-  // (release 170, the owner: "if not smooth out why and fix", "Speed changes on the lobby only") for the other players in the lobby: a copy of a model gets a skeleton of its
+  // (release 170, the owner: "if not smooth out why and fix", "Speed changes on the lobby only") for the other players in the lobby, and since 15 Dec 2026 for everybody everywhere: a copy of a model gets a skeleton of its
   // own for every piece of it (Kaede has 35); the pieces that had one between them in the model have one between them here too, so its bones are worked out once
   function oneSkeleton(from, to) {
     const a = [], b = [], had = new Map(); from.traverse((o) => { if (o.isSkinnedMesh) a.push(o); }); to.traverse((o) => { if (o.isSkinnedMesh) b.push(o); }); if (a.length !== b.length) return;

@@ -15,7 +15,8 @@ export function createAuras({ THREE, scene, waist }) {
     else { const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3)); h.dots = new THREE.Points(b, new THREE.PointsMaterial({ ...add, map: dot, color: c, size: 0.2, opacity: 0 })); h.dots.frustumCulled = false; g.add(h.dots); }
     scene.add(g); return h;
   }
-  const drop = (h) => { scene.remove(h.g); h.g.traverse((o) => { if (o.material) o.material.dispose(); if (o === h.dots) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); };
+  /* (one of each kind of paint stays, so that its drawing program need not be made again for the next spell) */ const paints = new Map(), unpaint = (o, m) => { const k = `${o.type}${o.isInstancedMesh ? 'many' : ''} ${m.type}`; if (!paints.has(k) || paints.get(k) === m) paints.set(k, m); else m.dispose(); };
+  const drop = (h) => { scene.remove(h.g); h.g.traverse((o) => { if (o.material) unpaint(o, o.material); if (o === h.dots) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); };
   function flash(x, y, z) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ ...add, map: dot, color: 0xc9a8ff })), r = new THREE.Mesh(flat, new THREE.MeshBasicMaterial({ ...add, map: hoop, color: 0x9a6bff })); m.position.set(x, y, z); r.position.set(x, y - 0.65, z); scene.add(m, r); flashes.push({ m, r, t: 0 }); }
   // somebody's spells now
   function set(p, bits) {
@@ -33,7 +34,7 @@ export function createAuras({ THREE, scene, waist }) {
       }
       if (gone) on.delete(p);
     }
-    for (let i = flashes.length - 1; i >= 0; i--) { const f = flashes[i], k = (f.t += dt) / 0.42; if (k >= 1) { scene.remove(f.m, f.r); f.m.material.dispose(); f.r.material.dispose(); flashes.splice(i, 1); continue; } f.m.scale.setScalar(0.6 + 2.6 * Math.sqrt(k)); f.m.material.opacity = (1 - k) ** 1.5; f.r.scale.setScalar(0.5 + 2.4 * k); f.r.material.opacity = 1 - k; }
+    for (let i = flashes.length - 1; i >= 0; i--) { const f = flashes[i], k = (f.t += dt) / 0.42; if (k >= 1) { scene.remove(f.m, f.r); unpaint(f.m, f.m.material); unpaint(f.r, f.r.material); flashes.splice(i, 1); continue; } f.m.scale.setScalar(0.6 + 2.6 * Math.sqrt(k)); f.m.material.opacity = (1 - k) ** 1.5; f.r.scale.setScalar(0.5 + 2.4 * k); f.r.material.opacity = 1 - k; }
   }
   return { set, update, count: () => [...on.values()].reduce((a, l) => a + l.h.size, flashes.length) };
 }
