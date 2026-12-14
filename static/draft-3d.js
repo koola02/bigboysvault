@@ -8,7 +8,7 @@
 // background, and the character - a blank stage for the new design. Release 105: the floor is a drawn anime meadow.
 import * as THREE from 'three';
 import { createCameraRig } from '/static/draft-camera.js?v=231';
-import { createTitans } from '/static/draft-titans.js?v=218';
+import { createTitans } from '/static/draft-titans.js?v=219';
 import { createFalls } from '/static/draft-falls.js?v=203';
 import { createGrass } from '/static/draft-grass.js?v=207';
 import { createRocky, bd, BD } from '/static/draft-rocky.js?v=212';
@@ -47,12 +47,12 @@ const HIS = { taurion: { attack_cut1: [0.85, 0.1, 0.5, 0.525], attack_cut2: [0.7
 // begins to grow, `up` that takes, `long` he stays so, `down` back again; `size` how many times as big
 const GROW = { busy: 1.05, at: 0.3, up: 0.6, get long() { return tune('c.taurion.grow', 10); }, down: 0.6, get size() { return tune('c.taurion.size', 1.8); } };
 const cutBy = (p, mv) => (HIS[p.c.id] && HIS[p.c.id][mv]) || CUTS[mv];
-import { createSlim } from '/static/draft-slim.js?v=202';      // (14 Dec 2026) on phones: everything kept once
+import { createSlim } from '/static/draft-slim.js?v=203';      // (14 Dec 2026) on phones: everything kept once
 import { createBackdrop } from '/static/draft-backdrop.js?v=203';
 
 export function start(ctx) {
   const { host, world: W, P, opt, frameOf, dirOfAngle, ready, things } = ctx;
-  const PHONE = matchMedia('(pointer: coarse)').matches, LIGHT = (window.__safe && window.__safe.light) || 0, slim = PHONE ? createSlim({ THREE, light: LIGHT }) : null;      // (LIGHT: static/draft-safe.js)
+  const PHONE = matchMedia('(pointer: coarse)').matches, LIGHT = (window.__safe && window.__safe.light) || 0, slim = PHONE ? createSlim({ THREE, inner: (m) => renderer.properties.get(m).uniforms, light: LIGHT }) : null;      // (LIGHT: static/draft-safe.js)
   const renderer = new THREE.WebGLRenderer({ antialias: LIGHT < 2 || (LIGHT === 3 && screen.width * screen.height < 6e5), alpha: true, powerPreference: 'high-performance' });
   // (the owner, 12 Dec 2026: "Why are his lines broken") on a plain computer screen everything is drawn twice as fine and then halved, so thin lines stay whole; a slow one goes back (`eased`)
   const DPR = Math.min(devicePixelRatio || 1, [2, 1.6, 1.4, 1][LIGHT]), FINE = matchMedia('(pointer: coarse)').matches ? DPR : 2; let fine = { n: 0, t: 0, was: 0 }; renderer.setPixelRatio(FINE);
@@ -736,7 +736,7 @@ export function start(ctx) {
   let all0 = null; const everybody = () => all0 || (all0 = (async () => { await titans.ready(rest); for (const c of [ctx.npc && ctx.chars.find((x) => x.id === 'emissary'), NEAR === 5 ? null : pal]) if (c && c.model) { try { await rest(); const { scene: o } = await model(c.model); await rest(); flat(o); await settle1(o); } catch (err) { console.error(err); } } await rest(); if (ctx.npc) await fetchShades(rest); })());      // (Emisari and her shadows only where she stands to be practised on: ?npc. Whoever plays her brings them)
   // (begun in the lobby, a piece at a time, whenever the player has stood still a moment; on the way into the battle, `hurry`, all at once)
   let hurry = false, waited = 0; const rest = () => (hurry || !inLobby ? Promise.resolve() : new Promise((ok) => { let still = 0; const look = () => { still = P.move === 'stand' ? still + 1 : 0; if (hurry || still > 4) ok(); else setTimeout(look, 150); }; look(); }));
-  titans = createTitans({ pass: (x, y, X, Y) => !ctx.war || !ctx.war() || ctx.war().pass(x, y, X, Y, -1), open: (x, y) => !ctx.war || !ctx.war() || ctx.war().open(x, y, -1), THREE, scene, W, P, model, flat, shadow, clearTo, sound: ctx.sound, others: wildPrey, me: () => people[0], onSeize: ctx.onSeize, onDrain: ctx.onDrain, warm: settle1, onHurt: ctx.onMine, onShove: ctx.onShove, phone: matchMedia('(pointer: coarse)').matches });
+  titans = createTitans({ pass: (x, y, X, Y) => !ctx.war || !ctx.war() || ctx.war().pass(x, y, X, Y, -1), open: (x, y) => !ctx.war || !ctx.war() || ctx.war().open(x, y, -1), THREE, scene, W, P, model, flat, shadow, clearTo, sound: ctx.sound, others: wildPrey, me: () => people[0], onSeize: ctx.onSeize, onDrain: ctx.onDrain, warm: settle1, onHurt: ctx.onMine, onShove: ctx.onShove, phone: matchMedia('(pointer: coarse)').matches, field: () => !inLobby });
   const head = createHead({ THREE });
   const body = createBody({ THREE }), CUT = /^attack_(cut\d|draw|dash\d|leap\d|heavy|poise|omni)/;      // (release 125) Russ Guy1's: static/draft-body.js, and his sword's moves
   const falls = createFalls({ THREE, W, model, bases: ctx.bases, onLand: (p, hard, n) => { const s = ctx.sound(); if (s) s.at(hard > 0.8 ? 'slam' : n === 1 ? 'hit_ground' : 'land_rock', p.e.x, p.e.y, 0.25 + 0.55 * hard * (p.c.id === 'taurion' ? 1.4 : 1)); } });
@@ -821,6 +821,7 @@ export function start(ctx) {
     if ([people[0], ...crowd.values()].some((p) => p && p.c.id === 'emissary')) await Promise.race([fetchShades(), wait(8000)]); say(0.7, '');
     // (drawn once, whichever way the camera looks: nothing is handed over for the first time in the middle of a fight)
     try { await Promise.race([compiled(scene, camera), wait(6000)]); const off = []; scene.traverseVisible((o) => { if ((o.isMesh || o.isLine || o.isPoints) && o.frustumCulled) { o.frustumCulled = false; off.push(o); } }); try { renderer.render(scene, camera); } finally { for (const o of off) o.frustumCulled = true; } rehearse(); } catch (err) { console.error(err); }
+    if (titans && !inLobby) await Promise.race([titans.prepare(), wait(6000)]).catch((err) => console.error(err));
     say(0.85, ''); beats = []; const t1 = performance.now(); while (performance.now() - t1 < 5000) { await wait(60); const l = beats.slice(-12); if (l.length === 12 && l.every((d) => d < 50)) break; say(0.85 + 0.14 * Math.min(1, (performance.now() - t1) / 2500), ''); } say(1, '');
   }
   // (release 101) the character picked takes over once its model or picture is loaded; until then the old one stays

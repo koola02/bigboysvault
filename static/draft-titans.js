@@ -41,7 +41,7 @@ export const sideOf = (n, seed) => { const roll = dice(seed), a = roll() < 0.5 ?
 export const TITANS = KIND, healthOwn = (K) => 100 / (TOUGH * (K.tough || 1)), harmOwn = (K, k) => (K.harm[k] || 18) * (K.big ? 1 : TWICE), sightOwn = (K) => K.see || SEE, LEVELS = MIGHT;
 const healthOf = (K) => tune(`titan.${K.id}.health`, healthOwn(K)), harmOf = (K, k) => tune(`titan.${K.id}.${k}`, harmOwn(K, k)), sightOf = (K) => tune(`titan.${K.id}.see`, sightOwn(K) * 1.36) / 1.36;
 
-export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo, sound, others = () => [], me = () => null, onHurt, onShove, onSeize = () => {}, onDrain = () => {}, warm = async () => {}, phone, pass = () => true, open = () => true }) {
+export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo, sound, others = () => [], me = () => null, onHurt, onShove, onSeize = () => {}, onDrain = () => {}, warm = async () => {}, phone, pass = () => true, open = () => true, field = () => true }) {
   const all = [], V3 = (x, y, z) => new THREE.Vector3(x, y, z), rnd = (a, b) => a + Math.random() * (b - a); let t0 = 0, shown = false, coming = null, lost = 0;
   // ---------------------------------------------------------------- dust and steam: soft puffs, a fixed few
   const puffs = [], puffPic = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 2, 32, 32, 31); g.addColorStop(0, 'rgba(255,255,255,.95)'); g.addColorStop(0.55, 'rgba(255,255,255,.5)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
@@ -322,8 +322,15 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
   const jv = V3(0, 0, 0); function breath(q) { if (!q.jaw) return; q.jaw.getWorldPosition(jv); puff(jv.x + Math.cos(q.e.face) * 0.7 * q.B, jv.y, jv.z + Math.sin(q.e.face) * 0.7 * q.B, rnd(0.3, 0.6) * q.B, 0.5, 0.7, 0.5, true); }
   // (the owner, 13 Dec 2026: "why does it lag when the titans appear on the map? They should appear instantly in the map even if not seen") all of them are fetched, unpacked, measured and handed to the graphics
   // card while the map is still being opened, so they stand there from the first moment and nothing stops for them later
+  // (the owner, 14 Dec 2026: "whenever a titan dies it costs lag") the paint it steams away in is another drawing program than the one it lives in, and was only made when the first steam rose: the whole game stood still for it.
+  // Both are made, and drawn once out of sight, while the place is still being opened; in the battle's own light (`field`), for another light makes it another program again
+  async function paints(q) {
+    const at = field(), seen = q.root.visible, both = (o) => { fade(q, o); if (q.locked) q.locked.edge.fade(); }; q.root.visible = true;
+    try { for (const o of [0.5, 1]) { both(o); await warm(q.root); } } finally { q.root.visible = seen; q.drawn = at; }
+  }
+  async function prepare() { if (coming) await coming; for (const q of all) if (!q.drawn && q.mode !== 'die') await paints(q); }
   function ready(rest = async () => {}) {
-    return coming || (coming = (async () => { for (let n = 0; n < KIND.length; n++) { if (all.some((q) => q.k === `t${n}`)) continue; try { await rest(); const q = await bring(KIND[n], n); await rest(); q.balls = null; skin(q); await warm(q.root, shown); if (!here(n, markNow())) away(q); all.push(q); all.sort((a, b) => (a.k < b.k ? -1 : 1)); if (shown) scene.add(q.root); } catch (err) { console.error(err); lost++; } } coming = null; })());
+    return coming || (coming = (async () => { for (let n = 0; n < KIND.length; n++) { if (all.some((q) => q.k === `t${n}`)) continue; try { await rest(); const q = await bring(KIND[n], n); await rest(); q.balls = null; skin(q); await paints(q); if (!here(n, markNow())) away(q); all.push(q); all.sort((a, b) => (a.k < b.k ? -1 : 1)); if (shown) scene.add(q.root); } catch (err) { console.error(err); lost++; } } coming = null; })());
   }
   // ---------------------------------------------------------------- called by the game, every picture
   function update(dt, on, camera) {
@@ -343,5 +350,5 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
     for (const z of puffs) { if (!z.s.visible) continue; z.t += dt; const k = z.t / z.life; if (k >= 1) { z.s.visible = false; continue; } z.s.position.addScaledVector(z.v, dt); z.v.multiplyScalar(1 - 1.6 * dt); z.s.scale.setScalar(z.r * (0.6 + 1.5 * k)); z.s.material.opacity = z.o * Math.min(1, k * 8) * (1 - k); }
   }
   const up1 = (q) => q.mode !== 'dead' && q.mode !== 'die' && q.root.parent;
-  return { update, hurt, ready, war, share, send, together, alone: () => { together.alone = true; share(null); }, level: () => levelAt(clock()), clock, carry: meals, roam, stats: { TWICE, SEE }, list: () => (shown ? all.filter(up1) : []), parts: () => (shown ? all.filter(up1).flatMap((q) => (q.felt && q.parts ? q.parts : [q])) : []), bodies: () => (shown ? all.filter((q) => q.mode !== 'dead') : []), slow: (q, s, left = 0.5) => { q = q.whole || q; claim(q, s); if (q.slow <= 0 || left <= (q.slowTo || 1)) q.slowTo = left; q.slow = Math.max(q.slow, s); }, stun: (k, s) => { const q = all.find((z) => z.k === k); if (q) { claim(q, s); q.stun = Math.max(q.stun, s); if (q.meal && s > 0.3) { letGo(q); hunt(q, 0.2); } } }, all: () => all, folk: () => folk };
+  return { update, hurt, ready, prepare, war, share, send, together, alone: () => { together.alone = true; share(null); }, level: () => levelAt(clock()), clock, carry: meals, roam, stats: { TWICE, SEE }, list: () => (shown ? all.filter(up1) : []), parts: () => (shown ? all.filter(up1).flatMap((q) => (q.felt && q.parts ? q.parts : [q])) : []), bodies: () => (shown ? all.filter((q) => q.mode !== 'dead') : []), slow: (q, s, left = 0.5) => { q = q.whole || q; claim(q, s); if (q.slow <= 0 || left <= (q.slowTo || 1)) q.slowTo = left; q.slow = Math.max(q.slow, s); }, stun: (k, s) => { const q = all.find((z) => z.k === k); if (q) { claim(q, s); q.stun = Math.max(q.stun, s); if (q.meal && s > 0.3) { letGo(q); hunt(q, 0.2); } } }, all: () => all, folk: () => folk };
 }
