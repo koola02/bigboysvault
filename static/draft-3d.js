@@ -14,7 +14,7 @@ import { createFalls } from '/static/draft-falls.js?v=203';
 import { createGrass } from '/static/draft-grass.js?v=208';
 import { createRocky, bd } from '/static/draft-rocky.js?v=213';
 import { LAND, landPicture, TOWERS } from '/static/draft-land.js?v=201'; import { createTowers } from '/static/draft-towers.js?v=201'; import { createBorder, pavePicture, PAVING, CLEAR, edge, keep as fence, height as wallAt } from '/static/draft-border.js?v=203';      // (14 Dec 2026) the curved wall round the map, and the paving round the bases
-import { createBases, spot, OFF, BASES, FOOT, seen } from '/static/draft-bases.js?v=205';      // (13 Dec 2026) the two sides' bases
+import { createBases, spot, OFF, BASES, FOOT, seen } from '/static/draft-bases.js?v=206';      // (13 Dec 2026) the two sides' bases
 import { createGuard } from '/static/draft-guard.js?v=206';      // and what guards them
 import { createBasic, MOVES as FIGHT, ROUND } from '/static/draft-basic.js?v=214';      // (release 137)
 import { createSkill, longAim, LASER } from '/static/draft-skill.js?v=211';      // (release 141)

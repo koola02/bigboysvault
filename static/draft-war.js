@@ -1,7 +1,7 @@
 // Vault War's war for the bases, as this player lives it (the owner, 13 Dec 2026). The server keeps it (src/draft_war.rs): how much is left of each tower (two on either lane for
 // each side: the owner, 15 Dec 2026, "Remove stairs shield protection and lets add towers") and of the fountains (nothing heals), whom the towers and the bases' powers are after, who has beaten whom, and who has won. Here: nobody gets into a base but by a stair; what
 // this player strikes of the enemy's base; the bars, the notices, the score; Retreat; and "Victory" or "Defeat". What is drawn in the world itself: static/draft-guard.js.
-import { BASES, FLOOR, FOOT, BODY, seen, stairAt, UPON } from '/static/draft-bases.js?v=205';
+import { BASES, FLOOR, FOOT, BODY, seen, stairAt, UPON } from '/static/draft-bases.js?v=206';
 import { TOWERS, wild } from '/static/draft-land.js?v=201';
 import { tune } from '/static/draft-tune.js?v=201';
 // the parts of a side's base: 0 the left lane's outer tower, 1 its inner one, 2 and 3 the right lane's, 4 the fountain. WIDE: how far a tower's foot goes from its middle, TOP: its height

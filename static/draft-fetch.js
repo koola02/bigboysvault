@@ -8,7 +8,7 @@
 export const EXTRA = [
   ['map', '/static/draft-border/', 3, ['wall.bin', 'paving.webp', 'trees.webp']],
   ['map', '/static/draft-rocky/', 5, ['rocky.bin', 'heights.bin', 'map.webp', 'codex.webp', 'cracks.webp', 'mine.webp']],
-  ['map', '/static/draft-bases/', 3, ['blue.bin', 'dark.bin', 'blue_heights.bin', 'dark_heights.bin', 'blue_floor.webp', 'dark_floor.webp', 'dark_ground.webp', 'blue_shade.webp', 'dark_shade.webp', 'tile.webp']],
+  ['map', '/static/draft-bases/', 4, ['blue.bin', 'dark.bin', 'blue_heights.bin', 'dark_heights.bin', 'blue_floor.webp', 'dark_floor.webp', 'dark_ground.webp', 'blue_shade.webp', 'dark_shade.webp', 'tile.webp']],
   ['map', '/static/draft-towers/', 2, ['blue.bin', 'dark.bin']],
   ['map', '/static/draft-grass/', 1, ['ground.webp', 'pieces.bin', 'pieces.webp']],
   ['map', '/static/draft-backdrop/', 2, ['alps1.webp', 'alps2.webp']],

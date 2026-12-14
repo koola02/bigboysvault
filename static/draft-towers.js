@@ -10,7 +10,7 @@ export const SHOT = { charge: 0.28, flight: 0.42 }, AREA = 14, BREAK = 1.5;     
 export const SIZE = { foot: 1.32, body: 0.98, tall: 4.9, bar: 5.45, rubble: 0.8 };      // squares: the foot's reach (nobody walks in it), the body to aim at, how tall, where its health bar goes
 const HUE = [['#37c8ff', '#c4f6ff', '#6f7dff'], ['#ff2f8a', '#ffc0dc', '#a844ff']], NAMES = ['blue', 'dark'];
 
-export function createTowers({ THREE, scene, W, phone = false, maxAniso = 4, warm = null, noise = () => {}, dir = DIR, tiles = '/static/draft-bases/tile.webp?v=3', area = AREA }) {
+export function createTowers({ THREE, scene, W, phone = false, maxAniso = 4, warm = null, noise = () => {}, dir = DIR, tiles = '/static/draft-bases/tile.webp?v=4', area = AREA }) {
   const T = { value: 0 }, V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = (a, b) => a + Math.random() * (b - a), C = (h) => new THREE.Color().setStyle(h, THREE.LinearSRGBColorSpace), cols = HUE.map((h) => h.map(C)), lerp = (a, b, k) => a + (b - a) * k, ease = (k) => k * k * (3 - 2 * k), clamp = (v) => Math.max(0, Math.min(1, v));
   const root = new THREE.Group(); root.name = 'Towers'; scene.add(root); const kinds = [], all = new Map(); let on = false, tris = 0, late = null;
   // ---------------------------------------------------------------- the paint: the bases' own (static/draft-bases.js), with the pieces that can fall, the cracks of a hurt one, and the ink in the same stroke

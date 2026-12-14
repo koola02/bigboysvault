@@ -1,7 +1,7 @@
 // What lies over a battle (the owner, 15 Dec 2026, with three pictures of Mobile Legends): "Upper left corner mini map", "At the top is the game time then on the side are team kill score ... on its left are the profile pics of my
 // teammates with a tiny health bar (death cooldown appears as well just like in reference). Right are the enemy which only shows when they die still in cooldown"; and, right under the score, whoever is being fought.
 // The score itself, the clock and the K D A: static/draft-war.js; the gold, which opens the shop: static/draft-shop.js; everybody's bar over their head, this player's too: static/draft-game.js; the looks: static/draft-hud.css.
-import { BASES } from '/static/draft-bases.js?v=205';
+import { BASES } from '/static/draft-bases.js?v=206';
 import { TOWERS } from '/static/draft-land.js?v=201';
 import { tune } from '/static/draft-tune.js?v=201';
 const X0 = -42, Y0 = -112, WIDE = 140, LONG = 280;      // (the piece of the land in static/draft-shop/map.webp, a picture of the battle map itself from straight above)
