@@ -3,8 +3,8 @@
 // (16 Dec 2026: "Make the mini map clickable to view bigger picture of the map - still showing active movement" and "dont show the location of the titans and enemy characters in the mini map, unless theyre a team mate or their power seen
 // them") A tap on the map opens the same map large in the middle, the battle going on round it; the enemy's people, shadows and creeps and the titans are on both only while this side sees them.
 // The score itself, the clock and the K D A: static/draft-war.js; the gold, which opens the shop: static/draft-shop.js; everybody's bar over their head, this player's too: static/draft-game.js; the looks: static/draft-hud.css.
-import { BASES } from '/static/draft-bases.js?v=206';
-import { TOWERS, edge, MAP } from '/static/draft-land.js?v=202';
+import { BASES } from '/static/draft-bases.js?v=207';
+import { TOWERS, edge, MAP } from '/static/draft-land.js?v=203';
 import { tune } from '/static/draft-tune.js?v=201';
 const X0 = MAP.x0, Y0 = MAP.y0, WIDE = MAP.x1 - X0, LONG = MAP.y1 - Y0;      // (the piece of the land in static/draft-shop/map.webp, a picture of the battle map itself from straight above)
 const SIGHT = 24, EYE = 1.2, LOOK = 0.25, FIGHT = 5, TINT = { me: '#ffd83a', mate: '#4fe06a', foe: '#ff4d57' };

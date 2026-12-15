@@ -2,10 +2,10 @@
 // down. Every patch lies turned to another part of the drawing, so nothing repeats. Nobody walks through the boulders, but (release 113)
 // anyone can walk up their slopes, jump onto them and stand on top: heights.bin says how high the land is everywhere
 // (heights.py made it). They never move the camera (release 122). Nothing moves. The land is flat (release 117).
-import { CLEAR } from '/static/draft-border.js?v=204'; import { HOME, T } from '/static/draft-grass.js?v=208';
+import { CLEAR } from '/static/draft-border.js?v=205'; import { HOME, T } from '/static/draft-grass.js?v=209';
 const DIR = '/static/draft-rocky/', V = 6, LO = -24, SP = 104, ZLO = -88, ZSP = 232, STRIPS = 7;
 // where the bare earth is: static/draft-land.js (15 Dec 2026, the two-lane map: the rocky field in the middle with its bowed walls of rock, a lane on either side, the safe crossing)
-export { bd } from '/static/draft-land.js?v=202'; import { LAND, landPicture } from '/static/draft-land.js?v=202';
+export { bd } from '/static/draft-land.js?v=203'; import { LAND, landPicture } from '/static/draft-land.js?v=203';
 
 // (a rock between the eye and one's own character is thinned out just there, so that nobody is lost behind the tall ones; the view itself never moves by that)
 export const SEEN = `float gone(vec3 q) { vec3 a = cameraPosition, d = uMe - a; float l = dot(d, d), t = clamp(dot(q - a, d) / l, 0.0, 1.0), r = length(q - a - d * t), far = sqrt(l) * (1.0 - t); return (1.0 - smoothstep(0.55, 1.05, r)) * smoothstep(0.35, 0.8, far); } bool holed(vec3 q) { float k = gone(q); if (k <= 0.0) return false; vec2 f = mod(floor(gl_FragCoord.xy), 4.0); float z = mod(f.x * 5.0 + f.y * 7.0 + floor(f.y * 0.5) * 3.0, 16.0); return k * 16.0 > z + 0.5; }`;

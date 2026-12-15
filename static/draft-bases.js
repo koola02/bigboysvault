@@ -4,7 +4,7 @@
 // is 2.4 squares up, with real steps to it: <name>_heights.bin says how high everything is, so anybody can walk the stairs, jump the rails and stand on the walls.
 const DIR = '/static/draft-bases/', V = 5, Q = 16, N = 640, UNIT = 0.03;
 // where each stands: its middle, and which way its front looks along the map's y. Side 0 of a match starts in the blue one, side 1 in the dark one
-import { MIDDLES, DOORS, FLOOR, FOOT } from '/static/draft-land.js?v=202';
+import { MIDDLES, DOORS, FLOOR, FOOT } from '/static/draft-land.js?v=203';
 export const BASES = [{ id: 'blue', ...MIDDLES[0], way: -1, r: 17.15 }, { id: 'dark', ...MIDDLES[1], way: 1, r: 18.2 }];
 // the floor's height; the two stairs, left and right as whoever comes from the field sees them, each facing its lane: from which angle to which (static/draft-land.js; the server's are made from it); how far out the floor goes, the
 // stairs, and the fountain's own body

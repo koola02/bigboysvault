@@ -8,14 +8,14 @@
 // background, and the character - a blank stage for the new design. Release 105: the floor is a drawn anime meadow.
 import * as THREE from 'three';
 import { createCameraRig } from '/static/draft-camera.js?v=231';
-import { createTitans } from '/static/draft-titans.js?v=223';
+import { createTitans } from '/static/draft-titans.js?v=224';
 import { createCreeps } from '/static/draft-creeps.js?v=203';
 import { createFalls } from '/static/draft-falls.js?v=203';
-import { createGrass } from '/static/draft-grass.js?v=208';
-import { createRocky, bd } from '/static/draft-rocky.js?v=214';
-import * as PLAN from '/static/draft-land.js?v=202'; const { LAND, landPicture, TOWERS, MAP } = PLAN; import { createTowers } from '/static/draft-towers.js?v=201'; import { createBushes } from '/static/draft-bushes.js?v=201'; import { createBorder, pavePicture, PAVING, CLEAR, LIP, edge, keep as fence, height as wallAt } from '/static/draft-border.js?v=204';      // (14 Dec 2026) the wall round the map, and the paving round the bases
-import { createBases, spot, OFF, BASES, FOOT, seen } from '/static/draft-bases.js?v=206';      // (13 Dec 2026) the two sides' bases
-import { createGuard } from '/static/draft-guard.js?v=206';      // and what guards them
+import { createGrass } from '/static/draft-grass.js?v=209';
+import { createRocky, bd } from '/static/draft-rocky.js?v=215';
+import * as PLAN from '/static/draft-land.js?v=203'; const { LAND, landPicture, TOWERS, MAP } = PLAN; import { createTowers } from '/static/draft-towers.js?v=202'; import { createBushes } from '/static/draft-bushes.js?v=202'; import { createBorder, pavePicture, PAVING, CLEAR, LIP, edge, keep as fence, height as wallAt } from '/static/draft-border.js?v=205';      // (14 Dec 2026) the wall round the map, and the paving round the bases
+import { createBases, spot, OFF, BASES, FOOT, seen } from '/static/draft-bases.js?v=207';      // (13 Dec 2026) the two sides' bases
+import { createGuard } from '/static/draft-guard.js?v=207';      // and what guards them
 import { createBasic, MOVES as FIGHT, ROUND } from '/static/draft-basic.js?v=214';      // (release 137)
 import { createSkill, longAim, LASER } from '/static/draft-skill.js?v=211';      // (release 141)
 import { createPower } from '/static/draft-power.js?v=208';
@@ -30,12 +30,12 @@ import { dealt, slowing, pushing, reachOf, farther, farPart, centreOf, shadowOf,
 import { createYuna } from '/static/draft-yuna.js?v=204';      // Yuna: what moves on her
 import { createEmissary } from '/static/draft-emissary.js?v=203';      // the White Emissary: what moves on her, and on her shadows
 import { createShades, THROW, CALL, ALL, strikes } from '/static/draft-shades.js?v=216';      // and her powers
-import { createAngel, SHEAR, STRING, SEND } from '/static/draft-angel.js?v=211';      // and her powers
+import { createAngel, SHEAR, STRING, SEND } from '/static/draft-angel.js?v=212';      // and her powers
 import { createKairi } from '/static/draft-kairi.js?v=202';      // (the owner, 12 Dec 2026) Kairi the mage: his head by the side it is seen from, his rising hair
-import { createVolt, VOLT, ORBS } from '/static/draft-volt.js?v=205';      // and his black and white lightning
+import { createVolt, VOLT, ORBS } from '/static/draft-volt.js?v=206';      // and his black and white lightning
 import { createKaede } from '/static/draft-kaede.js?v=201';      // (release 168) what moves on Kaede as she fights
 import { createAuras } from '/static/draft-auras.js?v=202';
-import { createHeal } from '/static/draft-heal.js?v=202';
+import { createHeal } from '/static/draft-heal.js?v=203';
 import { createCats, CAT } from '/static/draft-cats.js?v=209';      // (release 135) Sora's (felis)
 import { createFury, FURY } from '/static/draft-fury.js?v=202';      // (release 169) her killer instinct
 import { createBody } from '/static/draft-body.js?v=210';
@@ -50,7 +50,7 @@ const HIS = { taurion: { attack_cut1: [0.85, 0.1, 0.5, 0.525], attack_cut2: [0.7
 const GROW = { busy: 1.05, at: 0.3, up: 0.6, get long() { return tune('c.taurion.grow', 10); }, down: 0.6, get size() { return tune('c.taurion.size', 1.8); } };
 const cutBy = (p, mv) => (HIS[p.c.id] && HIS[p.c.id][mv]) || CUTS[mv];
 import { createSlim } from '/static/draft-slim.js?v=203';      // (14 Dec 2026) on phones: everything kept once
-import { createBackdrop } from '/static/draft-backdrop.js?v=203';
+import { createBackdrop } from '/static/draft-backdrop.js?v=204';
 
 export function start(ctx) {
   const { host, world: W, P, opt, frameOf, dirOfAngle, ready, things } = ctx;

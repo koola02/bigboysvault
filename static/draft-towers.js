@@ -5,7 +5,7 @@
 //   towers.set([{ id, side, x, y, hp, dead, hot, face }]);      hp 0 to 1; hot: an enemy is inside its area (left out: worked out from `me`); face: which way its crystal rests, as a turn from straight ahead
 //   towers.shoot(id, () => [x, y, z]);      the target as the map has it: x, y, and z how high; asked every moment, null once it is gone (the light then goes on to where it last was)
 //   towers.step(dt, me);      me: { x, y, side } of this player
-import { PAVED, edge } from '/static/draft-land.js?v=202';
+import { PAVED, edge } from '/static/draft-land.js?v=203';
 const DIR = '/static/draft-towers/', V = 2, MAX = 8, PIECES = 10, UP = 14, PULL = 0.35;
 export const SHOT = { charge: 0.28, flight: 0.42 }, AREA = 14, BREAK = 1.5;      // seconds from shoot() to its leaving, and from there to its landing; squares; seconds
 export const SIZE = { foot: 1.32, body: 0.98, tall: 4.9, bar: 5.45, rubble: 0.8 };      // squares: the foot's reach (nobody walks in it), the body to aim at, how tall, where its health bar goes

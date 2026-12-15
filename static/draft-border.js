@@ -1,7 +1,7 @@
 // The battle map's border (the owner, 14 to 16 Dec 2026: "around the map to signify map borders - and make sure that the far away back ground drawing is still visible"; "I dont want the border curvy"; "make the border walls
 // shorter with diamonds on pillar that match each base diamonds"; "Extend each base tiles to the ground but the extension isnt considered part of the base"): the line it follows (static/draft-land.js), the low stone wall along it with the bases' diamonds on its pillars, the land's edge outside, and the paving round both bases. Made by GPTcode/3d/out/low_walls (low_wall.py) and small_map (tiles.py).
 const DIR = '/static/draft-border/', V = 4;
-export { edge, LAND as EDGE } from '/static/draft-land.js?v=202'; import { edge, LAND as EDGE, PAVED, MAP } from '/static/draft-land.js?v=202';
+export { edge, LAND as EDGE } from '/static/draft-land.js?v=203'; import { edge, LAND as EDGE, PAVED, MAP } from '/static/draft-land.js?v=203';
 // e is brought back inside, at least `pad` squares from the wall's foot. Gives true if it had to be
 export function keep(e, pad = 1.05) {
   let moved = false; for (let i = 0; i < 5; i++) { const d = edge(e.x, e.y) + pad; if (d <= 1e-4) break; moved = true; const h = 0.01, gx = edge(e.x + h, e.y) - edge(e.x - h, e.y), gy = edge(e.x, e.y + h) - edge(e.x, e.y - h), l = Math.hypot(gx, gy) || 1; e.x -= (gx / l) * d; e.y -= (gy / l) * d; } return moved;
