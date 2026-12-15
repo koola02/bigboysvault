@@ -20,7 +20,9 @@ try {
     await x.goto(`${BASE}/arcade/draft-game?field&npc`); await x.waitForFunction(() => window.__dg && __dg.view3d && __dg.ui && __dg.war && document.getElementById('dg3d').style.visibility !== 'hidden' && __dg.view3d.titans().all().length === 8, { timeout: 150000 }); await sleep(1500);
     await x.evaluate(async () => { if (__dg.enemy) __dg.enemy.step = () => ''; const src = (n) => [...performance.getEntriesByType('resource')].map((r) => r.name).find((u) => u.includes(`/static/${n}.js?v=`)); window.M = { tune: await import(src('draft-tune')), stats: await import(src('draft-stats')) }; });
   };
-  await load(p); const v0 = await E(() => fetch('/arcade/draft-game/tune').then((r) => r.json())); if (Object.keys(v0.set).length) { console.error('This copy has numbers set already:', JSON.stringify(v0.set)); process.exit(2); } await load(q);
+  // (the super is locked at first since the attack points, 16 Dec 2026: open from the start here; read when somebody enters)
+  const open1 = (v) => p.evaluate((v) => fetch('/arcade/draft-game/tune', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ set: { 'rule.superopen': v } }) }).then((r) => r.ok), v);
+  await p.goto(`${BASE}/arcade`); const v0 = await E(() => fetch('/arcade/draft-game/tune').then((r) => r.json())); if (Object.keys(v0.set).length) { console.error('This copy has numbers set already:', JSON.stringify(v0.set)); process.exit(2); } await open1(1); await load(p); await load(q);
   const get = (x, l) => x.evaluate((l) => l.map((k) => M.tune.tune(k, null)), l), shut = () => E(() => { const d = document.getElementById('dgMenu'); if (!d.hidden) document.getElementById('dgDone').click(); });
   // through the menu itself: the boxes' numbers (none: the game's own again, with the button under the box), Save
   const set = async (o) => {
@@ -75,6 +77,7 @@ try {
   await q.deleteCookie({ name: 'marcuru_admin', domain: host, path: '/' });
   const no = await q.evaluate(async () => { const r = await fetch('/arcade/draft-game/tune', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"set":{"titan.snout.run":300}}' }); return [r.ok, (await r.json()).ok]; }); say(no[0] === false || no[1] === false, 'somebody who is no admin is refused', no.join()); await q.goto(`${BASE}/arcade/draft-game`); say(await q.evaluate(() => !document.getElementById('dgChars')), 'and has no such menu');
   // ---------------------------------------------------------------- the "Game:" buttons: all as it was
+  await open1(null);
   { const now = Object.keys((await E(() => fetch('/arcade/draft-game/tune').then((r) => r.json()))).set); console.log('     ', now.join()); say(await set(OWN(...now)), 'every one put back with its button'); }
   // (a shadow's number set long ago on Emisari herself is still there underneath: over that one the game's own number has to be kept, so it is written down)
   await E(async () => { const s = (await (await fetch('/arcade/draft-game/tune')).json()).set, old = (__dg.CHARS.find((c) => c.id === 'emissary').asset || {}).stats || {}, o = {}; for (const k in s) { const m = /^shade\.(\w+)\.(hit|far)$/.exec(k); if (m && old[m[2] === 'hit' ? m[1] : `${m[1]}Far`] != null) o[k] = null; } if (Object.keys(o).length) await M.tune.save(o); });
