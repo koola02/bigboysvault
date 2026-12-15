@@ -442,6 +442,12 @@ pub(crate) fn clear(a: (f64, f64), b: (f64, f64)) -> bool {
     })
 }
 
+/// Whose lane is which: everybody of a side in turn, the left one and the right one, so that both sides are on both of them. (By their number alone a whole side went down
+/// one lane and the other side down the other, when they had been put in by turns.) The fallen count too: nobody changes lanes because somebody else fell.
+fn lane_of(k: u32, side: u8, all: &[Body]) -> usize {
+    all.iter().filter(|o| o.side == side && o.k < k && !crate::draft_creep::is(o.k)).count() % 2
+}
+
 /// The shortest way from one square to another, without the first. Empty: there is none.
 pub(crate) fn way(from: usize, to: usize, free: &dyn Fn(usize) -> bool) -> VecDeque<usize> {
     let mut back = vec![u32::MAX; N];
@@ -566,6 +572,8 @@ struct Now<'a> {
     free: &'a dyn Fn(usize) -> bool,
     towers: [[f64; 4]; 2],
     aims: [[u32; 4]; 2],
+    /// Its own lane.
+    lane: usize,
     /// Its own side's creeps, the enemy's, and how far a tower strikes.
     wave: &'a [(f64, f64)],
     theirs: &'a [(f64, f64)],
@@ -1113,7 +1121,7 @@ impl Brain {
         pace *= if self.doing.as_ref().is_some_and(|d| d.what == What::Storm && d.t > 0.78) { 1.8 } else { 1.0 };
         let anger = if self.cat.is_some() { 1.0 + tune::get("c.felis.fury", 20.0) / 100.0 } else { 1.0 };
         let dark = if self.called == Some(true) { 1.0 + tune::get("c.emissary.fan", 60.0) / 100.0 } else { 1.0 };
-        let n = Now { kit, k, side, sides, foes: &foes, mates: &mates, hits: [basic * anger * dark, second, power], quick, go: dt * pace, dt, free: &free, towers, aims: s.aims, wave: &wave, theirs: &theirs, tower: reach_of_tower(), hp: self.hp };
+        let n = Now { kit, k, side, sides, foes: &foes, mates: &mates, hits: [basic * anger * dark, second, power], quick, go: dt * pace, dt, free: &free, towers, aims: s.aims, lane: lane_of(k, side, s.all), wave: &wave, theirs: &theirs, tower: reach_of_tower(), hp: self.hp };
         if self.go_on(me, &n, &mut out, again, reload) || t < self.still {
             return out;
         }
@@ -1798,7 +1806,7 @@ impl Brain {
     }
     /// The lane it plays on: its own, or the other one when that needs it more: its side's tower there is being struck, with nobody by it, or its own is done.
     fn lane(&self, n: &Now) -> usize {
-        let (own, side, foe) = ((n.k % 2) as usize, usize::from(n.side), usize::from(1 - n.side));
+        let (own, side, foe) = (n.lane, usize::from(n.side), usize::from(1 - n.side));
         let pressed = |l: usize| next(&n.towers[side], l).is_some_and(|i| n.theirs.iter().filter(|c| to_tower(side, i, c.0, c.1) < n.tower).count() >= 3 && !n.mates.iter().any(|m| to_tower(side, i, m.x, m.y) < n.tower + 8.0));
         if pressed(own) {
             own
@@ -1902,7 +1910,7 @@ mod tests {
         go(&mut b, &mut me, 1, 100);
         let was = (me.x, me.y);
         // (some way back on its own lane)
-        let to = *LANES[0][1].iter().filter(|q| (11.0..16.0).contains(&gap(**q, was)) && q.1 > was.1).min_by(|a, b| gap(**a, was).total_cmp(&gap(**b, was))).unwrap();
+        let to = *LANES[0][0].iter().filter(|q| (11.0..16.0).contains(&gap(**q, was)) && q.1 > was.1).min_by(|a, b| gap(**a, was).total_cmp(&gap(**b, was))).unwrap();
         b.signal(1, to, 10.0);
         go(&mut b, &mut me, 101, 95);
         assert!(gap((me.x, me.y), to) < 8.0 && gap(was, to) > 11.0, "{was:?} {to:?} {:?}", (me.x, me.y));
@@ -1915,16 +1923,30 @@ mod tests {
     }
 
     #[test]
+    fn both_sides_are_on_both_lanes_however_they_were_put_in() {
+        for by in [|i: u32| (i % 2) as u8, |i: u32| u8::from(i >= 5), |i: u32| u8::from(i % 4 > 1)] {
+            let all: Vec<Body> = (0..10).map(|i| body(AI + 1 + i, by(i), 0.0, 0.0, 100.0)).collect();
+            for side in [0, 1] {
+                let left = all.iter().filter(|o| o.side == side && lane_of(o.k, side, &all) == 0).count();
+                let of = all.iter().filter(|o| o.side == side).count();
+                assert!(left * 2 == of || left * 2 == of + 1, "{left} of {of}");
+            }
+        }
+    }
+
+    #[test]
     fn an_ai_goes_along_its_lane_with_the_creeps_takes_its_towers_then_the_fountain_fights_falls_and_comes_back() {
         for (i, c) in cast().enumerate() {
             let k = AI + 1 + i as u32;
-            let lane = (k % 2) as usize;
+            // (one before it, fallen, gives it the other lane)
+            let lane = i % 2;
+            let before: Vec<Body> = (0..lane as u32).map(|j| Body { alive: false, ..body(j + 1, 0, 28.0, 147.0, 0.0) }).collect();
             let (mut now, mut b, mut base) = (Instant::now(), Brain::new(1, k), [0.0; 5]);
             let mut me = Live { c: c.into(), ..Default::default() };
             let mut s = scene(k, &[]);
             // two of them keep it and no creep has gone before: it waits out of the tower's reach, on its lane
             let p = TOWERS[1][lane * 2];
-            let keep = [body(9001, 1, p.0, p.1 - 6.0, 100.0), body(9002, 1, p.0 + 2.0, p.1 - 6.0, 100.0)];
+            let keep: Vec<Body> = [body(9001, 1, p.0, p.1 - 6.0, 100.0), body(9002, 1, p.0 + 2.0, p.1 - 6.0, 100.0)].into_iter().chain(before.iter().copied()).collect();
             for j in 0..700 {
                 now += Duration::from_millis(100);
                 assert!(b.step(&mut me, &Scene { all: &keep, towers: s.towers, ..s }, &Told::default(), now).base.is_empty());
@@ -1937,7 +1959,7 @@ mod tests {
             for _ in 0..4000 {
                 now += Duration::from_millis(100);
                 let up = next(&s.towers[1], lane);
-                let there: Vec<Body> = up.map(|i| TOWERS[1][i]).into_iter().flat_map(|p| (0..3).map(move |q| body(crate::draft_creep::FIRST + q, 0, p.0 + 4.0 * (28.0 - p.0).signum(), p.1 + f64::from(q), 100.0))).collect();
+                let there: Vec<Body> = up.map(|i| TOWERS[1][i]).into_iter().flat_map(|p| (0..3).map(move |q| body(crate::draft_creep::FIRST + q, 0, p.0 + 4.0 * (28.0 - p.0).signum(), p.1 + f64::from(q), 100.0))).chain(before.iter().copied()).collect();
                 let scene = Scene { all: &there, towers: s.towers, ..s };
                 for (p, d) in b.step(&mut me, &scene, &Told::default(), now).base {
                     base[usize::from(p)] += d;
