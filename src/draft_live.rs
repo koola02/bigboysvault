@@ -799,19 +799,25 @@ impl Stage {
         let ties: Vec<(u32, bool)> = self.players.values().filter(|p| p.s.r == room && p.s.ct > 0 && p.s.h.unwrap_or(100.0) > 0.0).filter_map(|p| u32::try_from(p.s.ct).ok().filter(|q| foes(p.k, *q)).map(|q| (q, p.s.c == "felis"))).collect();
         let people: Vec<draft_bot::Body> = self.players.values().filter(|p| p.s.r == room).map(|p| draft_bot::Body {
             k: p.k, side: side_of(p.k), x: p.s.x, y: p.s.y, alive: p.s.h.unwrap_or(100.0) > 0.0, hp: p.s.h.unwrap_or(100.0),
-            taken: draft_bot::taken(&p.s.c, plus(p.k)), held: ties.iter().any(|t| t.0 == p.k) || p.mind().is_some_and(Brain::held),
+            taken: draft_bot::taken(&p.s.c, plus(p.k)), held: ties.iter().any(|t| t.0 == p.k) || p.mind().is_some_and(Brain::held), f: p.s.f, g: p.s.g, cast: draft_bot::cast_of(&p.s.emo),
         }).collect();
         // (the other side's creeps are there for an AI to strike as they are for a person; its own are nobody to heal)
-        let wild: Vec<draft_bot::Body> = self.wars.get(room).filter(|_| sides).map(|w| w.creeps.bodies().map(|(k, side, x, y, hp, taken)| draft_bot::Body { k, side, x, y, alive: true, hp, taken, held: false }).collect()).unwrap_or_default();
+        let wild: Vec<draft_bot::Body> = self.wars.get(room).filter(|_| sides).map(|w| w.creeps.bodies().map(|(k, side, x, y, hp, taken)| draft_bot::Body { k, side, x, y, alive: true, hp, taken, held: false, f: 0.0, g: 0, cast: 0 }).collect()).unwrap_or_default();
         let dark: Vec<draft_bot::Dark> = self.players.values().filter(|p| p.s.r == room).flat_map(|p| p.s.sh.iter().map(|q| draft_bot::Dark { by: p.k, kind: q.0, side: side_of(p.k), x: q.1, y: q.2, hp: q.6 })).collect();
+        let beasts: Vec<(f64, f64)> = self.wars.get(room).map(|w| w.titans.bodies().map(|b| (b.1, b.2)).collect()).unwrap_or_default();
         let (mut did, mut dark_beaten) = (Vec::new(), Vec::new());
         // (they shop as they go, and what they carry counts for them as for everybody)
         let mut bags: HashMap<u32, (crate::draft_shop::Stats, draft_bot::Gifts)> = HashMap::new();
         let mut ranks: HashMap<u32, [u8; 3]> = HashMap::new();
         let names: Vec<(u32, String)> = self.players.values().filter(|p| p.s.r == room && p.mind().is_some_and(|b| !b.asleep)).map(|p| (p.k, p.s.c.clone())).collect();
+        // how much of the harm each side does is magic
+        let magic = [0u8, 1].map(|s| {
+            let l: Vec<f64> = self.players.values().filter(|p| p.s.r == room && side_of(p.k) == s).map(|p| (0..3).map(|i| crate::draft_kits::of(&p.s.c, i).magic).sum::<f64>() / 300.0).collect();
+            if l.is_empty() { 0.5 } else { l.iter().sum::<f64>() / l.len() as f64 }
+        });
         if let Some(w) = self.wars.get_mut(room).filter(|_| fight) {
             for (k, c) in &names {
-                w.shop.spend(*k, c);
+                w.shop.spend(*k, c, if sides { magic[1 - usize::from(side_of(*k).min(1))] } else { 0.5 });
                 w.levels.choose(*k, draft_bot::basics(c));
                 w.shop.ranks = w.levels.ranks();
                 ranks.insert(*k, w.shop.ranks.get(k).copied().unwrap_or_default());
@@ -832,7 +838,7 @@ impl Stage {
             let told = draft_bot::Told { hurt: p.hurt, slow: p.slow, push: p.push, shurt: p.shurt, cat: ties.iter().any(|t| *t == (p.k, true)), pin: ties.iter().any(|t| *t == (p.k, false)), mend, chill, cold };
             let there: Vec<draft_bot::Body> = people.iter().chain(&wild).copied().collect();
             let were = p.s.sh.clone();
-            let out = b.step(&mut p.s, &draft_bot::Scene { k: p.k, side: side_of(p.k), all: &there, dark: &dark, towers, aims, sides, fight, plus: plus(p.k), ranks: ranks.get(&p.k).copied(), bag, gifts }, &told, now);
+            let out = b.step(&mut p.s, &draft_bot::Scene { k: p.k, side: side_of(p.k), all: &there, dark: &dark, towers, aims, sides, fight, beasts: &beasts, plus: plus(p.k), ranks: ranks.get(&p.k).copied(), bag, gifts }, &told, now);
             dark_beaten.extend(beaten_shades(&were, &p.s.sh, &mut p.dark, now));
             did.push((p.k, out));
         }
@@ -2017,6 +2023,88 @@ mod tests {
         assert!(b["war"]["lv"]["gains"].as_array().unwrap().iter().any(|g| g[1] == 2));
         let a = s.tick("aaa", on(blow(45.0)), t).unwrap();
         assert!(!a["war"]["lv"]["gains"].as_array().unwrap().iter().any(|g| g[1] == 2));
+    }
+
+    /// A battle of AI players alone, three a side (one person stands in the blue base and does nothing), for so many seconds: of the time they are on their feet, how much they stand about with nothing to do, are on
+    /// the titans' ground, and are at home or on the way there; what they did to towers; who won.
+    fn ai_battle(secs: u32, seed: u32) -> ([f64; 3], [f64; 2], Option<f64>, [f64; 5]) {
+        let (mut s, t) = (Stage::new(), Instant::now());
+        s.join("aaa".into(), Some(1), "Ana".into(), String::new(), t);
+        let l: Vec<&str> = draft_bot::cast().collect();
+        let mut mem = vec![(1, 0)];
+        for i in 0..6u32 {
+            let (k, c) = (draft_bot::AI + 1 + i, l[((i * 3 + seed * 5 + seed * i) as usize) % l.len()]);
+            let live = Live { c: c.into(), r: "m7".into(), m: "stand".into(), h: Some(100.0), ..Default::default() };
+            let p = Player { k, who: None, name: draft_bot::name(c).into(), pic: String::new(), at: t, checked: t, hurt: 0.0, shurt: [0.0; SHADES], dark: [None; SHADES], slow: 0, push: (0, 0.0, 0.0), mend: 0.0, chill: 0, cold: (0.0, 0.0), crits: (0, 0), spoke: None, camp: None, bot: Some(Brain::new(1, k)), away: false, stand: None, last: t, fell: None, s: live };
+            s.players.insert(format!("ai {k}"), p);
+            mem.push((k, (i % 2) as u8));
+        }
+        s.matches.insert(7, Match { mode: "custom".into(), host: 1, mem, inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: None, rd: vec![], began: true });
+        let (mut up, mut waits, mut wild, mut home) = (0.0, 0.0, 0.0, 0.0);
+        let mut were: HashMap<u32, (f64, f64, u32)> = HashMap::new();
+        // jumps, spells, falls; and at the end the level and the items of each, on the average
+        let (mut did, mut last): ([f64; 3], HashMap<u32, (bool, u8, bool)>) = ([0.0; 3], HashMap::new());
+        let end = |s: &Stage, d: [f64; 3]| {
+            let w = &s.wars["m7"];
+            let ks = (0..6u32).map(|i| draft_bot::AI + 1 + i);
+            let (a, b) = ks.fold((0.0, 0.0), |v, k| (v.0 + f64::from(w.levels.level(k)) / 6.0, v.1 + w.shop.worth_of(k) / 6.0));
+            [d[0], d[1], d[2], a, b]
+        };
+        for j in 0..secs * 10 {
+            let now = t + Duration::from_millis(100 * u64::from(j));
+            let mut me = Live { r: "m7".into(), ..at(28.0) };
+            (me.y, me.h) = (112.0, Some(100.0));
+            s.tick("aaa", me.clean(), now).unwrap();
+            let w = &s.wars["m7"];
+            if w.won.is_some() {
+                return ([waits / up, wild / up, home / up], [w.towers[0].iter().sum::<f64>() + w.fountain[0], w.towers[1].iter().sum::<f64>() + w.fountain[1]], Some(f64::from(j) / 10.0), end(&s, did));
+            }
+            for p in s.players.values().filter(|p| p.bot.is_some()) {
+                let is = (p.s.z > 0.0, p.s.bf, p.s.h == Some(0.0));
+                let was = last.insert(p.k, is).unwrap_or_default();
+                did[0] += f64::from(u8::from(is.0 && !was.0));
+                did[1] += f64::from(u8::from(is.1 != 0 && was.1 == 0));
+                did[2] += f64::from(u8::from(is.2 && !was.2));
+            }
+            let creeps: Vec<(u8, f64, f64)> = w.creeps.bodies().map(|c| (c.1, c.2, c.3)).collect();
+            let all: Vec<(u32, u8, f64, f64, f64)> = s.players.values().filter(|p| p.bot.is_some()).map(|p| (p.k, u8::from(p.k % 2 == 1), p.s.x, p.s.y, p.s.h.unwrap_or(100.0))).map(|p| (p.0, ((p.0 - draft_bot::AI - 1) % 2) as u8, p.2, p.3, p.4)).collect();
+            if j % 200 == 0 && std::env::var("AI_SEE").is_ok() && (0..2).any(|b| crate::draft_war::laid_open(&w.towers[b])) {
+                let mut l: Vec<String> = all.iter().map(|q| format!("{}{}:{:.0},{:.0}h{:.0}", ["b", "r"][usize::from(q.1)], q.0 % 10, q.2, q.3, q.4)).collect();
+                l.sort();
+                println!("  {}s f{:.0?} t{:.0?} {}", j / 10, w.fountain, w.towers, l.join(" "));
+            }
+            for (k, side, x, y, h) in &all {
+                if *h <= 0.0 {
+                    were.remove(k);
+                    continue;
+                }
+                up += 1.0;
+                let base = crate::draft_war::seen(usize::from(*side), *x, *y).0;
+                home += f64::from(u8::from(base < 13.0));
+                wild += f64::from(u8::from(draft_bot::den(draft_bot::cell(*x, *y))));
+                let quiet = all.iter().all(|q| q.1 == *side || q.4 <= 0.0 || (q.2 - x).hypot(q.3 - y) > 15.0) && creeps.iter().all(|c| c.0 == *side || (c.1 - x).hypot(c.2 - y) > 12.0);
+                let e = were.entry(*k).or_insert((*x, *y, 0));
+                if !quiet || (e.0 - x).hypot(e.1 - y) > 2.0 || base < 13.0 {
+                    *e = (*x, *y, 0);
+                } else {
+                    e.2 += 1;
+                    // (five seconds of Recall are no waiting)
+                    waits += f64::from(u8::from(e.2 > 52));
+                }
+            }
+        }
+        let w = &s.wars["m7"];
+        ([waits / up, wild / up, home / up], [w.towers[0].iter().sum::<f64>() + w.fountain[0], w.towers[1].iter().sum::<f64>() + w.fountain[1]], None, end(&s, did))
+    }
+
+    /// How they play, in figures: `cargo test how_the_ai_plays -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn how_the_ai_plays() {
+        for seed in std::env::var("AI_SEED").ok().and_then(|s| s.parse().ok()).map_or(0..6, |s: u32| s..s + 1) {
+            let (p, towers, won, d) = ai_battle(std::env::var("AI_SECS").ok().and_then(|s| s.parse().ok()).unwrap_or(900), seed);
+            println!("AI {seed}: standing about {:.0}%, titans' ground {:.0}%, at home {:.0}%, towers left {towers:.0?}, won after {won:.0?}; jumps {:.0}, spells {:.0}, falls {:.0}, level {:.1}, items {:.0} gold", p[0] * 100.0, p[1] * 100.0, p[2] * 100.0, d[0], d[1], d[2], d[3], d[4]);
+        }
     }
 
     #[test]

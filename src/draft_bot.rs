@@ -16,7 +16,7 @@
 use crate::draft_bot_shades::{Shadow, ALONE, GREAT, MONK, SPEAR, TOGETHER, WARLOCK};
 use crate::draft_kits::{BASIC, SECOND, SHADE, SUPER};
 use crate::draft_live::Live;
-use crate::draft_shop::{fx, spell, Stats, SHIELDED, VENGEFUL};
+use crate::draft_shop::{fx, spell, Stats, FLASHED, FREED, INSPIRED, SHIELDED, VENGEFUL};
 use crate::draft_tune as tune;
 use crate::draft_creep::LANES;
 use crate::draft_plan::TOWERS;
@@ -208,6 +208,20 @@ pub struct Body {
     pub taken: f64,
     /// Somebody's cat or blade holds them.
     pub held: bool,
+    /// Which way they look, the number of the last thing they did, and whether that was a skill (1 the second attack, 2 the super): what a good player gets out of the way of.
+    pub f: f64,
+    pub g: u32,
+    pub cast: u8,
+}
+/// What somebody's last move was, by its name: 2 a super, 1 a second attack that comes flying or running at one, 0 anything else.
+pub fn cast_of(emo: &str) -> u8 {
+    if emo.starts_with("attack_power") {
+        2
+    } else if ["attack_laser", "attack_orb", "attack_string", "attack_pounce", "attack_omni", "attack_call"].iter().any(|s| emo.starts_with(s)) {
+        1
+    } else {
+        0
+    }
 }
 /// Somebody's shadow.
 #[derive(Clone, Copy, Debug)]
@@ -291,6 +305,8 @@ pub struct Scene<'a> {
     pub aims: [[u32; 4]; 2],
     pub sides: bool,
     pub fight: bool,
+    /// Where the jungle's titans are.
+    pub beasts: &'a [(f64, f64)],
     /// Its level's: how much every stat of its is above or below its own (src/draft_level.rs: the first level is three below).
     pub plus: f64,
     /// How often its attacks have been upgraded (no battle with levels: nothing is said).
@@ -427,6 +443,16 @@ pub struct Brain {
     spell: f64,
     rebirth: f64,
     glow: (f64, u8),
+    /// The last thing each enemy did; getting out of the way of one: from when till when, and which way; since when it is off the ground in a jump, and when it may jump again.
+    acts: Vec<(u32, u32)>,
+    dodge: Option<(f64, f64, f64)>,
+    leap: Option<f64>,
+    hop: f64,
+    /// Nothing holds or slows it till then (Purify).
+    loose: f64,
+    /// The lane it has gone over to, till when; since when there has been nothing for it to do where it is.
+    over_to: Option<(usize, f64)>,
+    idle: Option<f64>,
     /// What somebody of its side has last said, where, and till when it goes by it.
     said: Option<(u8, (f64, f64), f64)>,
     /// It only minds somebody's character, and does nothing by itself (src/draft_live.rs, `stand`).
@@ -463,7 +489,34 @@ fn lane_of(k: u32, side: u8, all: &[Body]) -> usize {
     all.iter().filter(|o| o.side == side && o.k < k && !crate::draft_creep::is(o.k)).count() % 2
 }
 
-/// The shortest way from one square to another, without the first. Empty: there is none.
+/// How far (x, y) is from a line.
+fn off_line(l: &[(f64, f64)], x: f64, y: f64) -> f64 {
+    l.windows(2)
+        .map(|w| {
+            let ((a, b), (u, v)) = (w[0], (w[1].0 - w[0].0, w[1].1 - w[0].1));
+            let t = (((x - a) * u + (y - b) * v) / (u * u + v * v).max(1e-9)).clamp(0.0, 1.0);
+            (x - a - u * t).hypot(y - b - v * t)
+        })
+        .fold(f64::MAX, f64::min)
+}
+/// Is this square the titans' ground: between the two lanes, off the safe way across and away from the bases' feet? Worked out once.
+pub(crate) fn den(c: usize) -> bool {
+    use crate::draft_plan::{CROSSING, LEFT, RIGHT};
+    static DEN: std::sync::OnceLock<Vec<bool>> = std::sync::OnceLock::new();
+    DEN.get_or_init(|| {
+        let across = |l: &[(f64, f64)], y: f64| l.iter().min_by(|a, b| (a.1 - y).abs().total_cmp(&(b.1 - y).abs())).map_or(28.0, |p| p.0);
+        (0..N)
+            .map(|c| {
+                let (x, y) = middle(c);
+                x > across(&LEFT, y) && x < across(&RIGHT, y) && off_line(&LEFT, x, y).min(off_line(&RIGHT, x, y)) > 3.6 && off_line(&CROSSING, x, y) > 3.2 && AT.iter().all(|b| (x - b.0).hypot(y - b.1) > 20.5)
+            })
+            .collect()
+    })[c]
+}
+
+/// What a step over the titans' ground costs more than one on a lane (which is ten): six times as far round by the lanes is still better.
+const DEAR: u32 = 50;
+/// The shortest way from one square to another, without the first, by the lanes and the safe way across rather than over the titans' ground. Empty: there is none.
 pub(crate) fn way(from: usize, to: usize, free: &dyn Fn(usize) -> bool) -> VecDeque<usize> {
     let mut back = vec![u32::MAX; N];
     let mut cost = vec![u32::MAX; N];
@@ -483,7 +536,7 @@ pub(crate) fn way(from: usize, to: usize, free: &dyn Fn(usize) -> bool) -> VecDe
                 continue;
             }
             let t = (c as i32 + dx + dy * W as i32) as usize;
-            let g = cost[c] + if n % 2 == 1 { 14 } else { 10 } + if open(t) == 255 { 0 } else { 6 };
+            let g = cost[c] + if n % 2 == 1 { 14 } else { 10 } + if open(t) == 255 { 0 } else { 6 } + if den(t) { DEAR } else { 0 };
             if g < cost[t] && free(t) {
                 cost[t] = g;
                 back[t] = c as u32;
@@ -569,6 +622,18 @@ fn burst_of(id: &str) -> Option<Burst> {
     })
 }
 
+/// The battle spell each takes: to slip away or finish somebody, to strike faster, to give the blows back, to be free again, or a shield.
+fn spell_of(id: &str) -> &'static str {
+    match id {
+        "kaede" | "felis" | "ray" => "flicker",
+        "reaper" => "inspire",
+        "russguy" | "taurion" => "vengeance",
+        "yuna" => "purify",
+        _ => "aegis",
+    }
+}
+/// How fast it leaves the ground in a jump.
+const UP: f64 = 7.5;
 /// What it has to go by this moment, worked out once.
 struct Now<'a> {
     kit: &'static Kit,
@@ -589,7 +654,10 @@ struct Now<'a> {
     free: &'a dyn Fn(usize) -> bool,
     towers: [[f64; 4]; 2],
     aims: [[u32; 4]; 2],
-    /// Its own lane.
+    /// Where it is, and its own lane.
+    at: (f64, f64),
+    /// How far its level has brought it (src/draft_level.rs).
+    plus: f64,
     lane: usize,
     /// Its own side's creeps, the enemy's, and how far a tower strikes.
     wave: &'a [(f64, f64)],
@@ -698,6 +766,13 @@ impl Brain {
             spell: 12.0,
             rebirth: 0.0,
             glow: (0.0, 0),
+            acts: Vec::new(),
+            dodge: None,
+            leap: None,
+            hop: 0.0,
+            loose: 0.0,
+            over_to: None,
+            idle: None,
             said: None,
             asleep: false,
         }
@@ -817,7 +892,7 @@ impl Brain {
     fn side_step(&mut self, me: &mut Live, a: f64, d: f64, free: &dyn Fn(usize) -> bool) -> bool {
         let (x, y) = (me.x + a.cos() * d, me.y + a.sin() * d);
         let c = cell(x, y);
-        let good = open(c) == 255 && open(cell(me.x, me.y)) == 255 && free(c);
+        let good = open(c) == 255 && open(cell(me.x, me.y)) == 255 && free(c) && (!den(c) || den(cell(me.x, me.y)));
         if good {
             (me.x, me.y, me.f, me.m) = (x, y, a, "run".into());
             self.path.clear();
@@ -927,16 +1002,6 @@ impl Brain {
         }
         if s.gifts.phoenix && self.hp > 0.0 && self.hp < fx("phoenix", "below") && t >= self.rebirth {
             (self.rebirth, self.cover) = (t + fx("phoenix", "each"), (t + fx("phoenix", "secs"), fx("phoenix", "shield")));
-        }
-        // its battle spell: Vengeance for those who fight close by, Aegis for the others, when a fight goes badly
-        if hurt > 0.0 && self.hp > 0.0 && self.hp < 45.0 && t >= self.spell && s.fight {
-            let (id, bit) = if matches!(kit.id, "russguy" | "taurion") { ("vengeance", VENGEFUL) } else { ("aegis", SHIELDED) };
-            let secs = spell(id, "secs");
-            self.spell = t + spell(id, "wait");
-            self.glow = (t + secs, bit);
-            if bit == SHIELDED {
-                self.cover = (t + secs, spell(id, "power") + spell(id, "more") * (s.plus + 3.0));
-            }
         }
         me.bf = if t < self.glow.0 { self.glow.1 } else if t < self.cover.0 && self.cover.1 > 0.0 { SHIELDED } else { 0 };
         if self.hp > 0.0 {
@@ -1106,6 +1171,12 @@ impl Brain {
             _ => {}
         }
         let cat = self.caught.map(|c| t - c);
+        // (Purify: free of it all, when somebody is there to make use of it)
+        if spell_of(kit.id) == "purify" && t >= self.spell && (t + 0.3 < self.held || t + 0.5 < self.drag.0 || t + 0.5 < self.slowed || cat.is_some()) && foes.iter().any(|f| f.person() && gap(f.at(), (me.x, me.y)) < 14.0) && self.chance() < 0.3 {
+            let secs = spell("purify", "secs");
+            (self.spell, self.glow, self.loose) = (t + spell("purify", "wait"), (t + secs, FREED), t + secs);
+            (self.held, self.drag.0, self.slowed, self.chilled.1) = (t, t, t, t);
+        }
         if cat.is_some_and(|c| (3.0..3.0 + tune::within("c.felis.stun", 2.0, 0.0, 60.0)).contains(&c)) || told.pin {
             self.held = self.held.max(t + 0.15);
         }
@@ -1122,7 +1193,8 @@ impl Brain {
             self.stop(me, again, reload);
             return out;
         }
-        if t < self.held {
+        if t < self.held && t >= self.loose {
+            self.leap = None;
             self.stop(me, again, reload);
             return out;
         }
@@ -1140,19 +1212,135 @@ impl Brain {
 
         let mut pace = kit.speed * fast * quick_run * (1.0 + s.bag.go / 100.0);
         pace *= if t < self.chilled.1 { 1.0 - self.chilled.0 } else { 1.0 };
-        let quick = quick * (1.0 + s.bag.spd / 100.0) * if s.gifts.cold { 1.0 - (fx("winter", "slow") / 100.0).min(0.9) } else { 1.0 };
+        let on = |bit: u8| t < self.glow.0 && self.glow.1 == bit;
+        pace *= if on(FREED) { 1.0 + spell("purify", "power") / 100.0 } else { 1.0 };
+        let quick = quick * (1.0 + s.bag.spd / 100.0) * if on(INSPIRED) { 1.0 + spell("inspire", "power") / 100.0 } else { 1.0 } * if s.gifts.cold { 1.0 - (fx("winter", "slow") / 100.0).min(0.9) } else { 1.0 };
         pace *= if t < self.slowed { 1.0 - tune::within("c.reaper.hold", 50.0, 0.0, 100.0) / 100.0 } else { 1.0 };
         pace *= if t < self.drag.0 { self.drag.1 } else { 1.0 };
         pace *= cat.map_or(1.0, |c| (0.5 - c * 0.07).max(0.3));
         pace *= if self.doing.as_ref().is_some_and(|d| d.what == What::Storm && d.t > 0.78) { 1.8 } else { 1.0 };
         let anger = if self.cat.is_some() { 1.0 + tune::get("c.felis.fury", 20.0) / 100.0 } else { 1.0 };
         let dark = if self.called == Some(true) { 1.0 + tune::get("c.emissary.fan", 60.0) / 100.0 } else { 1.0 };
-        let n = Now { kit, k, side, sides, foes: &foes, mates: &mates, hits: [basic * anger * dark, second, power], mend: s.ranks.map_or(1.0, |r| crate::draft_kits::grown(2, r)), quick, go: dt * pace, dt, free: &free, towers, aims: s.aims, lane: lane_of(k, side, s.all), wave: &wave, theirs: &theirs, tower: reach_of_tower(), hp: self.hp };
-        if self.go_on(me, &n, &mut out, again, reload) || t < self.still {
+        let n = Now { kit, k, side, sides, foes: &foes, mates: &mates, hits: [basic * anger * dark, second, power], mend: s.ranks.map_or(1.0, |r| crate::draft_kits::grown(2, r)), quick, go: dt * pace, dt, free: &free, towers, aims: s.aims, at: (me.x, me.y), plus: s.plus, lane: lane_of(k, side, s.all), wave: &wave, theirs: &theirs, tower: reach_of_tower(), hp: self.hp };
+        self.beware(s.all, (me.x, me.y), side);
+        if self.go_on(me, &n, &mut out, again, reload) {
+            self.leap = None;
             return out;
         }
-        self.fight(me, &n, inside, &mut out);
+        if t >= self.still {
+            self.magic(me, &n, s.plus);
+            if !self.out_of_the_way(me, &n) && !self.away_from(me, &n, s.beasts) {
+                self.fight(me, &n, inside, &mut out);
+            }
+        }
+        // off the ground, as high as anybody jumps (static/draft-game.js)
+        if self.doing.is_none() {
+            let z = self.leap.map_or(0.0, |l| UP * (t - l) - 12.0 * (t - l) * (t - l));
+            if z > 0.0 {
+                me.m = "jump".into();
+            } else if self.leap.is_some_and(|l| t - l > 0.1) {
+                self.leap = None;
+            }
+            me.z = z.max(0.0);
+        }
         out
+    }
+
+    /// What the enemies do: somebody's skill, coming its way, is something to get out of the way of, after the moment anybody needs to see it, and not every time.
+    fn beware(&mut self, all: &[Body], at: (f64, f64), side: u8) {
+        self.acts.retain(|a| all.iter().any(|o| o.k == a.0));
+        for o in all.iter().filter(|o| o.side != side && o.alive && !crate::draft_creep::is(o.k)) {
+            let new = match self.acts.iter_mut().find(|a| a.0 == o.k) {
+                Some(a) => std::mem::replace(&mut a.1, o.g) != o.g,
+                None => {
+                    self.acts.push((o.k, o.g));
+                    false
+                }
+            };
+            let (d, way) = (gap((o.x, o.y), at), toward((o.x, o.y), at));
+            if new && o.cast > 0 && self.dodge.is_none() && (d < 5.0 || (d < 24.0 && turned(way - o.f).abs() < 0.5)) && self.chance() < if o.cast == 2 { 0.75 } else { 0.55 } {
+                let from = self.t + 0.16 + 0.24 * self.chance();
+                let left = if self.chance() < 0.5 { 1.0 } else { -1.0 };
+                self.dodge = Some((from, from + 0.62, way + left * if d < 5.0 { 0.9 } else { std::f64::consts::FRAC_PI_2 }));
+            }
+        }
+    }
+    /// Off the ground, unless it has only just been.
+    fn spring(&mut self) {
+        if self.leap.is_none() && self.t >= self.hop {
+            self.leap = Some(self.t);
+            self.hop = self.t + 2.5 + 3.0 * self.chance();
+        }
+    }
+    /// Is it getting out of the way of something? Then it does nothing else.
+    fn out_of_the_way(&mut self, me: &mut Live, n: &Now) -> bool {
+        let Some((from, till, way)) = self.dodge else { return false };
+        if self.t >= till || self.doing.is_some() {
+            self.dodge = None;
+            return false;
+        }
+        if self.t < from {
+            return false;
+        }
+        self.spring();
+        if !self.side_step(me, way, n.go, n.free) {
+            self.dodge = Some((from, till, way + std::f64::consts::PI));
+        }
+        true
+    }
+    /// A titan at its heels: off their ground, the shortest way to the lanes, and over its blows when it is close.
+    fn away_from(&mut self, me: &mut Live, n: &Now, beasts: &[(f64, f64)]) -> bool {
+        let at = (me.x, me.y);
+        let near = beasts.iter().map(|b| gap(*b, at)).fold(f64::MAX, f64::min);
+        if near > 11.0 || !den(cell(at.0, at.1)) || self.doing.is_some() {
+            return false;
+        }
+        if near < 5.0 {
+            self.spring();
+        }
+        use crate::draft_plan::CROSSING;
+        let Some(to) = LANES[usize::from(n.side)].iter().flat_map(|l| l.iter()).chain(CROSSING.iter()).min_by(|a, b| gap(**a, at).total_cmp(&gap(**b, at))) else { return false };
+        self.walk(me, cell(to.0, to.1), n.go, n.free);
+        true
+    }
+    /// Its battle spell, when it is the moment for it: each the one that suits it, as a good player of it would take.
+    fn magic(&mut self, me: &mut Live, n: &Now, plus: f64) {
+        let (t, at, id) = (self.t, (me.x, me.y), spell_of(n.kit.id));
+        if t < self.spell {
+            return;
+        }
+        let hit = t - self.struck < 0.7;
+        let target = self.after.and_then(|r| n.foe(r)).copied().filter(Foe::person);
+        let close = n.foes.iter().filter(|f| f.person()).min_by(|a, b| gap(at, a.at()).total_cmp(&gap(at, b.at()))).copied();
+        let bit = match id {
+            "aegis" if hit && self.hp < 55.0 && n.round(at, 20.0) > 0 => {
+                self.cover = (t + spell(id, "secs"), spell(id, "power") + spell(id, "more") * (plus + 3.0));
+                SHIELDED
+            }
+            "vengeance" if hit && self.hp < 65.0 && n.round(at, 5.0) > 0 => VENGEFUL,
+            "inspire" if !self.weak && self.hp > 25.0 && target.is_some_and(|f| f.m.left > 22.0 && gap(at, f.at()) < n.kit.far + 0.5) => INSPIRED,
+            "flicker" => {
+                let far = spell(id, "power") / METRE;
+                // out of somebody's reach, towards home; or after whoever one more blow would finish
+                let flee = self.hp < 42.0 && hit && close.is_some_and(|f| gap(at, f.at()) < 5.5);
+                let last = target.filter(|f| self.hp > 35.0 && f.m.left < 14.0 && (n.kit.far + 0.4..n.kit.far + far).contains(&gap(at, f.at())) && n.under(f.at()).is_none());
+                let way = match (flee, last) {
+                    (true, _) => close.map(|f| toward(f.at(), at)),
+                    (_, Some(f)) => Some(toward(at, f.at())),
+                    _ => None,
+                };
+                let Some(way) = way else { return };
+                // (the freest of a few ways)
+                let Some(to) = [0.0, 0.5, -0.5, 1.0, -1.0].iter().map(|a| n.till(at, (at.0 + (way + a).cos() * far, at.1 + (way + a).sin() * far))).find(|p| gap(at, *p) > far * 0.7 && (!den(cell(p.0, p.1)) || den(cell(at.0, at.1)))) else { return };
+                (me.x, me.y) = to;
+                self.path.clear();
+                FLASHED
+            }
+            _ => return,
+        };
+        self.spell = t + spell(id, "wait");
+        self.glow = (t + spell(id, "secs"), bit);
+        me.bf = bit;
     }
 
     /// A skill broken off: its wait begins.
@@ -1452,7 +1640,10 @@ impl Brain {
         };
         // (under their own tower they are let be, unless it has creeps to strike, or one more blow or two is enough)
         let safe = |f: &&Foe| n.under(f.at()).is_none_or(|i| n.covered(i) || (f.person() && f.m.left < 18.0) || gap(at, f.at()) < n.kit.far && n.under(at).is_none());
-        let best = n.foes.iter().filter(|f| gap(at, f.at()) < if f.person() { SEE } else { 8.0 }).filter(safe).min_by(|a, b| score(a).total_cmp(&score(b))).copied();
+        // (over the titans' ground nobody is followed, but for a blow or two that finishes them)
+        let here = den(cell(at.0, at.1));
+        let led = |f: &&Foe| !n.sides || here || !den(cell(f.m.x, f.m.y)) || gap(at, f.at()) < n.kit.far + 0.4 || (f.person() && f.m.left < 15.0 && gap(at, f.at()) < 7.0);
+        let best = n.foes.iter().filter(|f| gap(at, f.at()) < if f.person() { SEE } else { 13.0 }).filter(safe).filter(led).min_by(|a, b| score(a).total_cmp(&score(b))).copied();
         self.after = best.map(|f| f.m.who);
         self.look = self.t + 0.25 + 0.2 * self.chance();
         best
@@ -1661,8 +1852,8 @@ impl Brain {
         let own = seen(side, me.x, me.y).0;
         let (friends, enemies) = (1 + n.mates.iter().filter(|m| gap((m.x, m.y), at) < 13.0).count(), n.round(at, 13.0));
         // badly hurt, or hurt and outnumbered, it goes home to heal; or hurt, out of mana and nobody near
-        let dry = !self.can(2) && enemies == 0 && self.hp < 75.0;
-        self.weak = if self.weak { self.hp < 90.0 || self.mp < 0.8 } else { n.sides && (self.hp < WEAK || dry || (self.hp < 55.0 && enemies >= friends + 2)) };
+        let dry = !self.can(2) && enemies == 0 && (self.hp < 55.0 || self.mp < 0.12);
+        self.weak = if self.weak { self.hp < 90.0 || self.mp < 0.8 } else { n.sides && (self.hp < WEAK || dry || (self.hp < 50.0 && enemies > friends)) };
         let plain = self.doing.is_none();
         // the Heal button, once nobody is at it
         if plain && t >= self.heal && self.hp < 78.0 && t - self.struck > 1.5 && enemies == 0 && (!n.sides || own > FLOOR) {
@@ -1704,7 +1895,7 @@ impl Brain {
             let (x, y, way) = AT[side];
             let a = (me.y - y).atan2(me.x - x);
             // far from home and nobody near: by Recall
-            if self.weak && own > 30.0 && n.round(at, 19.0) == 0 && t - self.struck > 2.0 && n.under(at).is_none() && plain {
+            if self.weak && own > 24.0 && n.round(at, 15.0) == 0 && t - self.struck > 2.0 && n.under(at).is_none() && plain {
                 let since = *self.recall.get_or_insert(t);
                 if since >= t {
                     act(me, "retreat");
@@ -1724,6 +1915,25 @@ impl Brain {
             return;
         }
         self.recall = None;
+        let lane = self.lane(n);
+        let way = &LANES[side][lane];
+        let along = |p: (f64, f64)| way.iter().enumerate().map(|(i, q)| (i, gap(*q, p))).min_by(|a, b| a.1.total_cmp(&b.1)).unwrap_or((0, 0.0));
+        let here = along(at);
+        let post = next(&n.towers[side], lane).map_or(2, |i| along(TOWERS[side][i]).0 + 2);
+        if n.sides && enemies >= friends + 2 && own > 20.0 && here.0 > post && near.is_none_or(|d| d > 2.5) {
+            let back = way[here.0.saturating_sub(3).max(1)];
+            self.walk(me, cell(back.0, back.1), n.go, n.free);
+            return;
+        }
+        // (not alone: the base's own power makes short work of one; with somebody beside it, creeps before it, or hardly anybody left to keep it. Who is in already stays while it lasts)
+        let keepers = n.foes.iter().filter(|f| f.person()).count();
+        let within = seen(foe, at.0, at.1).0 < 14.0;
+        let storm = inside && (within || friends >= 2 || keepers <= 1 || n.mates.is_empty() || n.wave.iter().any(|c| seen(foe, c.0, c.1).0 < 26.0)) && !self.behind(at, way, n);
+        // Up there the fountain wins the battle, not whoever comes back to life beside it: those only when they are more, or right at it.
+        if storm && within && enemies <= friends && near.is_none_or(|d| d > 2.5) {
+            self.at_fountain(me, n, foe);
+            return;
+        }
         if let Some(f) = target {
             let (d, to) = (gap(at, f.at()), f.at());
             let blade = n.kit.blade();
@@ -1762,11 +1972,12 @@ impl Brain {
             return;
         }
         // a teammate in a fight, or a hurt one when Yuna's angel is ready: there
+        let quiet = !n.theirs.iter().any(|c| gap(*c, at) < 25.0) && !n.wave.iter().any(|c| gap(*c, at) < 12.0);
         let angel = n.kit.id == "yuna" && t >= self.sup;
         let needs = |m: &&Body| {
             let hurt = angel && m.hp < 55.0 && seen(side, m.x, m.y).0 > FOOT;
             let l = gap((m.x, m.y), at);
-            l > 3.0 && l < HELP + if hurt { 12.0 } else { 0.0 } && (hurt || n.round((m.x, m.y), 11.0) > 0) && (n.free)(cell(m.x, m.y))
+            l > 3.0 && l < HELP + if hurt { 12.0 } else { 0.0 } + if quiet { 38.0 } else { 0.0 } && (l < 15.0 || !den(cell(m.x, m.y))) && (hurt || n.round((m.x, m.y), 11.0) > 0) && (n.free)(cell(m.x, m.y))
         };
         let how = |m: &Body| m.hp * 0.2 + gap((m.x, m.y), at);
         if let Some(m) = n.mates.iter().filter(needs).min_by(|a, b| how(a).total_cmp(&how(b))) {
@@ -1774,20 +1985,8 @@ impl Brain {
             return;
         }
         // the enemy's base lies open: up to the fountain, along its lane
-        let lane = self.lane(n);
-        let way = &LANES[side][lane];
-        if inside && !self.behind(at, way, n) {
-            let (bx, by, way) = AT[foe];
-            let a = f64::from(n.k % 5) * 0.5 - 1.0;
-            let (x, y) = (bx + a.sin() * 7.3, by + way * a.cos() * 7.3);
-            if gap(at, (x, y)) < 1.6 {
-                if plain {
-                    me.f = toward(at, (bx, by));
-                    self.strike(me, n, Aim::Part(4), (bx, by), 4.0);
-                }
-            } else {
-                self.walk(me, cell(x, y), n.go, n.free);
-            }
+        if storm {
+            self.at_fountain(me, n, foe);
             return;
         }
         // the next tower of its lane, once creeps have gone before it
@@ -1808,21 +2007,47 @@ impl Brain {
             }
             return;
         }
-        // along it, a little behind the foremost of its own creeps; with none there, as far as its side's foremost tower; never alone into a tower's reach
-        let along = |p: (f64, f64)| way.iter().enumerate().map(|(i, q)| (i, gap(*q, p))).min_by(|a, b| a.1.total_cmp(&b.1)).unwrap_or((0, 0.0));
-        let here = along(at);
-        let front = n.wave.iter().map(|c| along(*c)).filter(|c| c.1 < 9.0).map(|c| c.0).max().map(|i| i.saturating_sub(1));
-        let post = next(&n.towers[side], lane).map_or(2, |i| along(TOWERS[side][i]).0 + 2);
-        let mut to = front.unwrap_or(0).max(post);
-        if let Some(i) = part {
-            let edge = way.iter().position(|q| to_tower(foe, i, q.0, q.1) < n.tower + 1.5).unwrap_or(way.len());
-            if !n.covered(i) {
-                to = to.min(edge.saturating_sub(1));
+        // Along it, in front: a step before the foremost of its own creeps, to be the first at whatever comes; with none there, on up the lane as far as the enemy's tower reaches, or up to whoever
+        // keeps it, so long as its side is as many there; else back by its own tower. (The owner, 16 Dec 2026: "They wait inside their tower for no reason ... They wait for the creeps to move forward and tail them".)
+        let front = n.wave.iter().map(|c| along(*c)).filter(|c| c.1 < 9.0).map(|c| c.0).max();
+        let on = |p: (f64, f64)| along(p).1 < 12.0;
+        let rivals = n.foes.iter().filter(|f| f.person() && on(f.at())).count();
+        let ours = 1 + n.mates.iter().filter(|m| m.hp > 40.0 && on((m.x, m.y))).count();
+        let edge = part.map_or(way.len().saturating_sub(if inside { 6 } else { 2 }), |i| way.iter().position(|q| to_tower(foe, i, q.0, q.1) < n.tower + 1.5).unwrap_or(way.len()).saturating_sub(1)).min(way.len() - 2);
+        let bold = self.hp > 45.0 && rivals <= ours + usize::from(front.is_some());
+        let mut to = match front {
+            Some(i) if bold => i + if n.kit.blade() { 2 } else { 1 },
+            Some(i) => i.saturating_sub(1),
+            None if bold => edge,
+            None => post,
+        }
+        .max(post);
+        if bold && front.is_some_and(|i| i < here.0) && here.0 >= post {
+            // (it doesn't walk back to meet its creeps: it keeps what it has)
+            to = to.max(here.0.min(edge));
+        }
+        if part.is_none_or(|i| !n.covered(i)) {
+            to = to.min(edge);
+        }
+        // nothing to strike, nobody to meet, for a while: over to the other lane, if there is more to do there; till then up and down a little, never rooted to the spot
+        let still = here.1 < 4.0 && here.0.abs_diff(to) < 2;
+        self.idle = if still { self.idle.or(Some(t)) } else if here.0.abs_diff(to) > 5 { None } else { self.idle };
+        if self.idle.is_some_and(|i| t - i > 5.0) && self.over_to.is_none_or(|o| t >= o.1) {
+            let other = &LANES[side][1 - lane];
+            let there = |p: (f64, f64)| other.iter().map(|q| gap(*q, p)).fold(f64::MAX, f64::min) < 12.0;
+            let (a, b) = (n.mates.iter().filter(|m| there((m.x, m.y))).count(), n.foes.iter().filter(|f| f.person() && there(f.at())).count());
+            let work = b > 0 || n.theirs.iter().any(|c| there(*c)) || n.wave.iter().any(|c| there(*c));
+            if work && a <= b + 1 && next(&n.towers[foe], 1 - lane).is_some() {
+                self.over_to = Some((1 - lane, t + 25.0));
             }
+            self.idle = None;
+        }
+        if still {
+            to = to.saturating_sub([0, 2, 1, 3][((t / 2.2) as usize + n.k as usize) % 4]).max(1);
         }
         let to = to.min(way.len() - 2);
         // (first on to the lane by the shortest way, then along it)
-        let step = if here.1 > 9.0 { here.0.max(1) } else if here.0 < to { (here.0 + 2).min(to) } else { here.0.saturating_sub(2).max(to) };
+        let step = if here.1 > 9.0 { here.0.max(1).min(to.max(1)) } else if here.0 < to { (here.0 + 2).min(to) } else { here.0.saturating_sub(2).max(to) };
         let p = way[step];
         let wide = [0.0, 1.4, -1.4, 0.7, -0.7][n.k as usize % 5];
         let p = if open(cell(p.0 + wide, p.1)) == 255 { (p.0 + wide, p.1) } else { p };
@@ -1830,17 +2055,51 @@ impl Brain {
             self.walk(me, cell(p.0, p.1), n.go, n.free);
         }
     }
+    /// Up to the enemy's fountain, each at its own side of it, and at it.
+    fn at_fountain(&mut self, me: &mut Live, n: &Now, foe: usize) {
+        let (bx, by, way) = AT[foe];
+        let a = f64::from(n.k % 5) * 0.5 - 1.0;
+        let (x, y) = (bx + a.sin() * 7.3, by + way * a.cos() * 7.3);
+        if gap((me.x, me.y), (x, y)) >= 1.6 {
+            self.walk(me, cell(x, y), n.go, n.free);
+        } else if self.doing.is_none() {
+            me.f = toward((me.x, me.y), (bx, by));
+            self.strike(me, n, Aim::Part(4), (bx, by), 4.0);
+        }
+    }
     /// The lane it plays on: its own, or the other one when that needs it more: its side's tower there is being struck, with nobody by it, or its own is done.
     fn lane(&self, n: &Now) -> usize {
         let (own, side, foe) = (n.lane, usize::from(n.side), usize::from(1 - n.side));
         let pressed = |l: usize| next(&n.towers[side], l).is_some_and(|i| n.theirs.iter().filter(|c| to_tower(side, i, c.0, c.1) < n.tower).count() >= 3 && !n.mates.iter().any(|m| to_tower(side, i, m.x, m.y) < n.tower + 8.0));
+        // (whoever is nearest goes to keep it, not everybody)
+        let mine = |l: usize| next(&n.towers[side], l).is_some_and(|i| { let p = TOWERS[side][i]; !n.mates.iter().any(|m| gap((m.x, m.y), p) < gap(n.at, p)) });
         if pressed(own) {
             own
-        } else if pressed(1 - own) || (laid_open(&n.towers[foe]) && next(&n.towers[foe], own).is_some()) {
+        } else if let Some((l, _)) = self.over_to.filter(|o| self.t < o.1) {
+            l
+        } else if let Some(l) = self.together(n) {
+            l
+        } else if (pressed(1 - own) && mine(1 - own)) || (laid_open(&n.towers[foe]) && next(&n.towers[foe], own).is_some()) {
             1 - own
         } else {
             own
         }
+    }
+    /// Once they are grown (level 6) a side goes together, as good teams do after the first minutes: down the lane where the enemy's towers have the least left; one of them, the one who was put in
+    /// first, keeps the other lane. With fewer than three nobody does.
+    fn together(&self, n: &Now) -> Option<usize> {
+        let mut all: Vec<u32> = n.mates.iter().map(|m| m.k).filter(|k| is(*k)).chain([n.k]).collect();
+        all.sort_unstable();
+        let foe = usize::from(1 - n.side);
+        // (the base lies open: everybody, down the lane that is free)
+        if laid_open(&n.towers[foe]) && all.len() > 1 {
+            return (0..2).find(|l| next(&n.towers[foe], *l).is_none());
+        }
+        if n.plus < 2.0 || all.len() < 3 || all[0] == n.k {
+            return None;
+        }
+        let left = |l: usize| n.towers[foe][l * 2].max(0.0) + n.towers[foe][l * 2 + 1].max(0.0);
+        (0..2).filter(|l| next(&n.towers[foe], *l).is_some()).min_by(|a, b| left(*a).total_cmp(&left(*b)))
     }
     /// Is it still on its own half, with the whole lane before it?
     fn behind(&self, at: (f64, f64), way: &[(f64, f64)], n: &Now) -> bool {
@@ -1877,10 +2136,10 @@ mod tests {
     use super::*;
     const SHUT: [[f64; 4]; 2] = [[1000.0; 4]; 2];
     fn body(k: u32, side: u8, x: f64, y: f64, hp: f64) -> Body {
-        Body { k, side, x, y, alive: true, hp, taken: 1.0, held: false }
+        Body { k, side, x, y, alive: true, hp, taken: 1.0, held: false, f: 0.0, g: 0, cast: 0 }
     }
     fn scene(k: u32, all: &[Body]) -> Scene<'_> {
-        Scene { k, side: 0, all, dark: &[], towers: SHUT, aims: [[0; 4]; 2], sides: true, fight: true, plus: 0.0, ranks: None, bag: Stats::default(), gifts: Gifts::default() }
+        Scene { k, side: 0, all, dark: &[], towers: SHUT, aims: [[0; 4]; 2], sides: true, fight: true, beasts: &[], plus: 0.0, ranks: None, bag: Stats::default(), gifts: Gifts::default() }
     }
 
     #[test]
@@ -2012,7 +2271,8 @@ mod tests {
                 assert!(o.slow.iter().chain(o.push.iter().map(|p| &p.0)).all(|q| *q == 1));
                 assert!(o.fates.iter().all(|f| (f.0 == 2) == matches!(f.2, Fate::Mend(..))));
             }
-            assert!(hit > 10.0, "{c} {hit}");
+            // (not for long: one who has got a few steps off from them goes on at the fountain)
+            assert!(hit > 5.0, "{c} {hit}");
             let (dead, none) = (Told { hurt: 5000.0, ..Default::default() }, Scene { all: &[], ..s });
             b.step(&mut me, &none, &dead, now);
             assert_eq!(me.h, Some(0.0));

@@ -156,6 +156,7 @@ pub fn spell(id: &str, what: &str) -> f64 {
 pub const INSPIRED: u8 = 1;
 pub const VENGEFUL: u8 = 2;
 pub const SHIELDED: u8 = 4;
+pub const FREED: u8 = 16;
 pub const FLASHED: u8 = 32;
 
 #[derive(Default)]
@@ -334,10 +335,33 @@ impl Shop {
         self.gain(k, cost(i) * within("gold.back", BACK, 0.0, 100.0) / 100.0, 6);
         true
     }
+    /// What suits this character against these enemies: its own list, with whatever keeps harm off turned to the kind of harm they do (`magic`: how much of it is magic, 0 to 1): Warrior Boots and Thorn
+    /// Armor against steel, Tough Boots and the Guardian Shield against magic; with both in the list, the one that helps more comes first. What is in the bag already stays. (The owner, 16 Dec 2026: "they are able to buy proper items suitable to their characters".)
+    fn suited(list: &[String], bag: &[usize], magic: f64) -> Vec<String> {
+        let mut l = list.to_vec();
+        for (steel, spell) in [("warrior", "tough"), ("thorn", "guard")] {
+            let has = |i: &str| bag.contains(&item(i));
+            let (good, bad) = match (has(steel), has(spell)) {
+                (true, true) => continue,
+                (true, false) => (steel, spell),
+                (false, true) => (spell, steel),
+                _ if (0.4..=0.6).contains(&magic) => continue,
+                _ if magic > 0.5 => (spell, steel),
+                _ => (steel, spell),
+            };
+            let at = |l: &[String], i: &str| l.iter().position(|x| x == i);
+            match (at(&l, good), at(&l, bad)) {
+                (Some(g), Some(b)) if g > b => l.swap(g, b),
+                (None, Some(b)) => l[b] = good.into(),
+                _ => {}
+            }
+        }
+        l
+    }
     /// An AI player spends what it has: the next thing on its list, or a piece of it.
-    pub fn spend(&mut self, k: u32, c: &str) {
+    pub fn spend(&mut self, k: u32, c: &str, magic: f64) {
         let Some(list) = DATA.best.get(c).or_else(|| DATA.best.get("kaede")) else { return };
-        for id in list {
+        for id in &Shop::suited(list, &self.purse(k).bag, magic) {
             let i = item(id);
             let bag = &self.purse(k).bag;
             if bag.contains(&i) {
@@ -371,6 +395,11 @@ impl Shop {
     pub fn has(&self, k: u32, id: &str) -> bool {
         let i = item(id);
         self.of.get(&k).is_some_and(|p| p.bag.contains(&i))
+    }
+    /// What all of it has cost.
+    #[cfg(test)]
+    pub fn worth_of(&self, k: u32) -> f64 {
+        self.of.get(&k).map_or(0.0, |p| p.bag.iter().map(|i| cost(*i)).sum())
     }
     pub fn stats(&self, k: u32) -> Stats {
         let mut s = Stats::default();
@@ -711,12 +740,37 @@ mod tests {
     }
 
     #[test]
+    fn an_ai_player_buys_against_the_harm_its_enemies_do() {
+        let has = |c: &str, magic: f64, n: usize| {
+            let mut s = rich(1, 0.0);
+            for _ in 0..n {
+                s.purse(1).gold += 120.0;
+                s.spend(1, c, magic);
+            }
+            assert!(n < 200 || s.of[&1].bag.len() == SLOTS, "{c}: it goes on to the end of its list");
+            move |i: &str| s.has(1, i)
+        };
+        // the tank: against magic the Guardian Shield first, against steel Warrior Boots and Thorn Armor
+        let (m, p) = (has("taurion", 0.9, 24), has("taurion", 0.1, 24));
+        assert!(m("tough") && m("guard") && !m("thorn"));
+        assert!(p("warrior") && p("thorn") && !p("guard"));
+        // Yuna's one shield is the one that helps
+        assert!(has("yuna", 0.0, 200)("thorn") && has("yuna", 1.0, 200)("guard"));
+        // the enemies change on the way: it doesn't buy a second pair of boots, nor get stuck
+        let mut s = rich(1, 0.0);
+        for i in 0..220 {
+            s.purse(1).gold += 120.0;
+            s.spend(1, "taurion", if i < 10 { 0.0 } else { 1.0 });
+        }
+        assert_eq!(s.of[&1].bag.len(), SLOTS);
+    }
+    #[test]
     fn an_ai_player_ends_up_with_everything_on_its_list() {
         for c in crate::draft_bot::cast() {
             let mut s = rich(1, 0.0);
             for _ in 0..200 {
                 s.purse(1).gold += 120.0;
-                s.spend(1, c);
+                s.spend(1, c, 0.5);
             }
             let b = &s.of[&1].bag;
             assert!(b.len() == SLOTS && b.iter().all(|i| DATA.items[*i].tier == 3), "{c}: {:?}", b.iter().map(|i| &DATA.items[*i].id).collect::<Vec<_>>());
