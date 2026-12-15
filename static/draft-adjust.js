@@ -3,7 +3,7 @@
 // (static/draft-game.js, showAdjust). What is set is kept by the server for everybody (static/draft-tune.js, src/draft_tune.rs); a box that says the game's own number keeps nothing.
 import { tune, save } from '/static/draft-tune.js?v=201';
 import { SHADES, KEYS, holds } from '/static/draft-shades.js?v=216';
-import { TITANS, BITE, LEVELS, FAROFF, healthOwn, harmOwn, sightOwn } from '/static/draft-titans.js?v=222';
+import { TITANS, BITE, LEVELS, FAROFF, healthOwn, harmOwn, sightOwn } from '/static/draft-titans.js?v=223';
 import { CREEPS } from '/static/draft-creeps.js?v=202';
 import { ITEMS, SPELLS, BACK } from '/static/draft-items.js?v=203';
 import { STAT } from '/static/draft-shop.js?v=205';
