@@ -133,6 +133,89 @@ pub(crate) async fn content(State(app): State<App>, Path(name): Path<String>, re
     serve(app, req, name).await
 }
 
+// Generate a short animation envelope for a private companion. The caller
+// supplies only normalized controller samples, never text or a profile ID.
+// No session state is stored. All durations are game seconds.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Sample {
+    level: f64,
+    effort: f64,
+    carry: f64,
+    gap: f64,
+    fatigue: f64,
+    echo: bool,
+}
+
+fn envelope(s: Sample) -> Option<serde_json::Value> {
+    if [s.level, s.effort, s.carry, s.gap, s.fatigue]
+        .iter()
+        .any(|n| !(0.0..=1.0).contains(n))
+    {
+        return None;
+    }
+    let threshold = 0.935 + 0.035 * s.fatigue - 0.021 * s.effort;
+    if s.level < threshold || (s.gap > 0.86 && s.carry < 0.38) {
+        return Some(serde_json::json!({"phase":"settle"}));
+    }
+    let cut = s.gap > 0.16 && s.carry < 0.58;
+    let amplitude = (0.64 + s.effort * 0.36 - s.fatigue * 0.23).clamp(0.32, 1.0);
+    let spacing = 0.74 + 0.12 * s.fatigue + 0.08 * (1.0 - s.effort);
+    let count = if cut { 2 } else if s.echo { 6 } else if amplitude > 0.86 { 5 } else { 4 };
+    let mut beats = Vec::with_capacity(count);
+    for i in 0..count {
+        let k = i as f64;
+        beats.push(0.18 + spacing * k + 0.045 * k * k);
+    }
+    let duration = beats[count - 1] + if cut { 0.55 } else { 0.89 };
+    let rest = (if cut { 5.5 } else { 14.0 }) + 23.0 * s.fatigue + 5.0 * s.effort;
+    Some(serde_json::json!({
+        "phase": if cut { "interrupted" } else { "peak" },
+        "amplitude": if cut { amplitude * 0.38 } else { amplitude },
+        "beats": beats, "duration": duration, "rest": rest,
+    }))
+}
+
+pub(crate) async fn response_curve(
+    State(app): State<App>,
+    Path(name): Path<String>,
+    req: Request,
+) -> Response {
+    if name != "extra/_curve" { return missing(); }
+    let Some(base) = permitted(&app, req.headers(), None).await else { return missing() };
+    let (db, uploads) = (app.db_path.clone(), app.uploads.clone());
+    if !matches!(tokio::task::spawn_blocking(move || base.companion(&db, &uploads)).await, Ok(Some(_))) {
+        return missing();
+    }
+    if req.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()) != Some("application/json") {
+        return headers(StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response());
+    }
+    let Ok(bytes) = axum::body::to_bytes(req.into_body(), 512).await else {
+        return headers(StatusCode::PAYLOAD_TOO_LARGE.into_response());
+    };
+    let Some(curve) = serde_json::from_slice::<Sample>(&bytes).ok().and_then(envelope) else {
+        return headers(StatusCode::BAD_REQUEST.into_response());
+    };
+    headers(axum::Json(curve).into_response())
+}
+
+#[test]
+fn private_curve_has_distinct_responses_and_ordered_beats() {
+    let make = |level, gap, carry, fatigue| envelope(Sample {
+        level, gap, carry, fatigue, effort: 0.8, echo: false,
+    });
+    assert!(make(1.1, 0.0, 0.9, 0.0).is_none());
+    assert_eq!(make(0.4, 0.0, 0.5, 0.0).unwrap()["phase"], "settle");
+    let cut = make(1.0, 0.4, 0.2, 0.0).unwrap();
+    assert_eq!(cut["phase"], "interrupted");
+    let full = make(1.0, 0.0, 0.8, 0.0).unwrap();
+    assert_eq!(full["phase"], "peak");
+    let beats = full["beats"].as_array().unwrap();
+    assert!(beats.windows(2).all(|p| p[0].as_f64() < p[1].as_f64()));
+    assert!(cut["rest"].as_f64() < full["rest"].as_f64());
+    assert!(full["rest"].as_f64() < make(1.0, 0.0, 0.8, 0.9).unwrap()["rest"].as_f64());
+}
+
 #[cfg(test)]
 mod checks {
     use super::*;
