@@ -25,7 +25,7 @@ try {
   const shot = async (n) => { if (OUT) await A.screenshot({ path: `${OUT}/${n}.png` }); };
   const now = () => A.evaluate(() => { const g = __dg, l = g.levels, me = l.info().me; return { level: l.level(me), ranks: l.ranks(), sent: (l.info().all.find((x) => x[0] === me) || []).slice(4), ups: [0, 1, 2].map((i) => !document.querySelector(`.lv-plus.p${i}`).hidden), lock: !document.querySelector('.lv-lock').hidden }; });
   const tap = async (sel) => { const r = await A.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, sel); await A.touchscreen.tap(...r); await sleep(120); };
-  const to = async (n) => { for (let i = 0; i < 120 && (await now()).level < n; i++) { await A.evaluate(() => __dg.war.beat(1)); await sleep(160); } await sleep(700); return now(); };
+  const to = async (n) => { for (let i = 0; i < 120 && (await now()).level < n; i++) { const xp = () => A.evaluate(() => { const l = __dg.levels.info(), m = l.all.find((x) => x[0] === l.me); return m[1] * 1e5 + m[2]; }), was = await xp(); await A.evaluate(() => __dg.war.beat(1)); for (let k = 0; k < 40 && (await xp()) === was; k++) await sleep(60); }      // (one at a time: each is there before the next) await sleep(700); return now(); };
   const heavy = () => A.evaluate(() => [0, 1, 2].map((k) => +__dg.shop.harder(k).toFixed(3)));
   await A.evaluate(() => { __dg.P.hp = 100; });
 
