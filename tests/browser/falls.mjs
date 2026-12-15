@@ -43,7 +43,7 @@ try {
   { const x = await B.evaluate(() => window.__dg.view3d.bodies().length), y = await A.evaluate(() => window.__dg.view3d.bodies().length); say(was === 1 && x === 1 && y === 1 && !(await there(A)), 'a beaten shadow falls and lies there, in both games', JSON.stringify([was, x, y])); }
   // the practice enemy
   await A.evaluate(() => { const g = window.__dg; g.enemy.step = g.enemy.step0; g.enemy.st.hp = 0; }); await sleep(1500); say(await A.evaluate(() => window.__dg.enemy.e.dead), 'the practice enemy falls'); for (let i = 0; i < 130 && (await A.evaluate(() => window.__dg.enemy.e.dead)); i++) await sleep(100);
-  { const e = await A.evaluate(() => { const e = window.__dg.enemy; return [e.st.hp, e.e.y]; }); say(e[0] === 100 && Math.abs(e[1] - 88) < 3, 'and comes back to her place', JSON.stringify(e)); }
+  { const e = await A.evaluate(() => { const e = window.__dg.enemy; return [e.st.hp, e.e.y]; }); say(e[0] === 100 && Math.abs(e[1] - 76) < 3, 'and comes back to her place', JSON.stringify(e)); }
   say(!errs.length, 'no script broke', errs.slice(0, 3).join(' | ') || 'none');
 } finally { await b.close(); }
 process.exit(bad ? 1 : 0);

@@ -752,7 +752,7 @@
   const onMine = (d) => { if ($('dgMenu').hidden) hurt(P, d * (shop ? shop.armour() : 1), P.c.id); };      // (a titan's blow: the items' Defense helps)
   // (the owner, 13 Dec 2026: "Remove emisari as npc") nobody stands there to practise on any more; for a check that needs somebody: ?npc
   const NPC = /[?&]npc\b/.test(location.search);
-  function startEnemy() { const c = NPC && CHARS.find((x) => x.id === 'emissary'); if (c) import('/static/draft-enemy.js?v=213').then((m) => { enemy = m.createEnemy({ c, P, W: WORLD, speedOf, stepCycle, AWAY: T('base.away', 10), back: () => ({ x: 28.5, y: 88, f: Math.PI / 2 }) }); }).catch((err) => console.error(err)); }
+  function startEnemy() { const c = NPC && CHARS.find((x) => x.id === 'emissary'); if (c) import('/static/draft-enemy.js?v=213').then((m) => { enemy = m.createEnemy({ c, P, W: WORLD, speedOf, stepCycle, AWAY: T('base.away', 10), back: () => ({ x: 28.5, y: 76, f: Math.PI / 2 }) }); }).catch((err) => console.error(err)); }
   function onHit(k, d, slow, away, kind = 0) { if (hud && d > 0) hud.struck(k); if (STATS && lvPlus()) d *= STATS.harder(P.c.id, lvPlus());
     // (what the bag does to a blow on a player or a creep the server works out; on the rest it is done here: src/draft_shop.rs)
     if (shop && d > 0) { if (/^(t\d|enemy|target|b\d)$/.test(k)) d *= shop.harder(kind); if (/^(t\d|enemy|target)$/.test(k)) { const c = shop.lucky(kind); d *= c; if (c > 1) crit(k); } if (/^t\d$/.test(k) || isCreep(k)) shop.steals(isCreep(k) ? d * shop.harder(kind) : d, kind); }

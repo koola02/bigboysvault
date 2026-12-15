@@ -6,13 +6,13 @@
 //
 // What isn't a character's own file: [whose it is, the folder's files, the folder's V in its own module]. src/draft.rs has a test that these numbers are the modules' own.
 export const EXTRA = [
-  ['map', '/static/draft-border/', 4, ['wall.bin', 'paving.webp', 'trees.webp']],
+  ['map', '/static/draft-border/', 4, ['wall.bin', 'paving.webp']],
   ['map', '/static/draft-rocky/', 6, ['rocky.bin', 'heights.bin', 'map.webp', 'codex.webp', 'cracks.webp', 'mine.webp']],
   ['map', '/static/draft-bases/', 5, ['blue.bin', 'dark.bin', 'blue_heights.bin', 'dark_heights.bin', 'blue_floor.webp', 'dark_floor.webp', 'dark_ground.webp', 'blue_shade.webp', 'dark_shade.webp', 'tile.webp']],
   ['map', '/static/draft-towers/', 2, ['blue.bin', 'dark.bin']],
   ['map', '/static/draft-bushes/', 1, ['leaves.webp']],
   ['map', '/static/draft-grass/', 1, ['ground.webp', 'pieces.bin', 'pieces.webp']],
-  ['map', '/static/draft-backdrop/', 2, ['alps1.webp', 'alps2.webp']],
+  ['map', '/static/draft-backdrop/', 3, ['gorge1.webp', 'gorge2.webp']],
   ['map', '/static/draft-titans/', 7, ['bigeye.glb', 'snout.glb', 'longhair.glb', 'smiling.glb', 'smiling-hair.webp']],
   ['map', '/static/draft-creeps/', 2, ['melee.glb', 'melee-far.glb', 'melee-blue.webp', 'melee-red.webp', 'caster.glb', 'caster-far.glb', 'caster-blue.webp', 'caster-red.webp', 'siege.glb', 'siege-far.glb', 'siege-blue.webp', 'siege-red.webp']],
   ['kaede', '/static/draft-falls/', 201, ['kaede.glb']],

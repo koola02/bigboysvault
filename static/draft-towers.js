@@ -5,7 +5,7 @@
 //   towers.set([{ id, side, x, y, hp, dead, hot, face }]);      hp 0 to 1; hot: an enemy is inside its area (left out: worked out from `me`); face: which way its crystal rests, as a turn from straight ahead
 //   towers.shoot(id, () => [x, y, z]);      the target as the map has it: x, y, and z how high; asked every moment, null once it is gone (the light then goes on to where it last was)
 //   towers.step(dt, me);      me: { x, y, side } of this player
-import { PAVED } from '/static/draft-land.js?v=202';
+import { PAVED, edge } from '/static/draft-land.js?v=202';
 const DIR = '/static/draft-towers/', V = 2, MAX = 8, PIECES = 10, UP = 14, PULL = 0.35;
 export const SHOT = { charge: 0.28, flight: 0.42 }, AREA = 14, BREAK = 1.5;      // seconds from shoot() to its leaving, and from there to its landing; squares; seconds
 export const SIZE = { foot: 1.32, body: 0.98, tall: 4.9, bar: 5.45, rubble: 0.8 };      // squares: the foot's reach (nobody walks in it), the body to aim at, how tall, where its health bar goes
@@ -130,7 +130,7 @@ export function createTowers({ THREE, scene, W, phone = false, maxAniso = 4, war
   // its area on the ground: a band that follows the land, up the stairs of a base too, but never up the rocks
   function ringOf(t, r) {
     if (t.ring) { t.ring.geometry.dispose(); root.remove(t.ring); } const m = phone ? 96 : 144, p = [], u = [], ix = [], h = [], laps = Math.round((r * Math.PI * 2) / 1.6); for (let i = 0; i < m; i++) { const a = (i / m) * Math.PI * 2; const x = t.x + Math.cos(a) * r, y = t.y + Math.sin(a) * r, up = W.heightAt(x, y); h.push(PAVED.some((q) => Math.hypot(x - q.x, y - q.y) < q.r) ? up : Math.min(up, t.z + 0.1)); }
-    for (let i = 0; i <= m; i++) { const a = (i / m) * Math.PI * 2, z = Math.min(...[-3, -2, -1, 0, 1, 2, 3].map((k) => h[(i + k + m) % m])) + 0.05; for (const d of [-0.95, 0.5]) { p.push(t.x + Math.cos(a) * (r + d), z, t.y + Math.sin(a) * (r + d)); u.push(d, (i / m) * laps); } if (i < m) { const k = i * 2; ix.push(k, k + 1, k + 3, k, k + 3, k + 2); } }
+    for (let i = 0; i <= m; i++) { const a = (i / m) * Math.PI * 2, z = Math.min(...[-3, -2, -1, 0, 1, 2, 3].map((k) => h[(i + k + m) % m])) + 0.05; for (const d of [-0.95, 0.5]) { p.push(t.x + Math.cos(a) * (r + d), z, t.y + Math.sin(a) * (r + d)); u.push(d, (i / m) * laps); } const out = (b) => edge(t.x + Math.cos(b) * (r + 0.5), t.y + Math.sin(b) * (r + 0.5)) > -0.3;      /* (16 Dec 2026: it ends at the map's wall, nothing of it over the gorge) */ if (i < m && !out(a) && !out(((i + 1) / m) * Math.PI * 2)) { const k = i * 2; ix.push(k, k + 1, k + 3, k, k + 3, k + 2); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setIndex(ix); g.computeBoundingSphere(); t.ring = new THREE.Mesh(g, t.mr); t.ring.renderOrder = 2; t.ring.visible = false; root.add(t.ring); t.r = r;
   }
   function gone(t) { root.remove(t.g); if (t.ring) { root.remove(t.ring); t.ring.geometry.dispose(); } for (const m of [...t.mats, t.shade.material, t.mr]) m.dispose(); all.delete(t.id); }

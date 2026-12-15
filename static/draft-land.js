@@ -35,7 +35,7 @@ export const TOWERS = [...DARK.map(([l, t, x, y]) => { const [a, b] = half([x, y
 export const PAVED = [{ x: MID, y: MID + BASE, r: 20.5 }, { x: MID, y: MID - BASE, r: 20.5 }];
 
 // ---------------------------------------------------------------- how far it is to each of these, worked out once for every square and some way round the map; between two of them in a straight line
-export const GX = -34, GY = -95, GW = 125, GH = 247;
+export const GX = -34, GY = -95, GW = 125, GH = 249;      // (both one more than a fourfold: chart goes by fours)
 const far = (l, shut) => { const m = l.length - (shut ? 0 : 1), S = new Float64Array(m * 5); for (let i = 0; i < m; i++) { const [a, b] = l[i], [c, d] = l[(i + 1) % l.length], x = c - a, y = d - b; S.set([a, b, x, y, 1 / Math.max(1e-9, x * x + y * y)], i * 5); }
   return (x, y) => { let best = 1e9, odd = false; for (let i = 0; i < S.length; i += 5) { const px = x - S[i], py = y - S[i + 1], vx = S[i + 2], vy = S[i + 3], t = Math.max(0, Math.min(1, (px * vx + py * vy) * S[i + 4])), ex = px - vx * t, ey = py - vy * t, d = ex * ex + ey * ey; if (d < best) best = d; if (shut && (py < 0) !== (py - vy < 0) && px < (py / vy) * vx) odd = !odd; } return odd ? -Math.sqrt(best) : Math.sqrt(best); }; };
 function chart(f) {      // every fourth square first; those in between only near the line itself

@@ -4,7 +4,7 @@
 // comes from far off, and goes through all she has: her fan, one of her shadows (the next one each round), her fan, all four at once, her
 // fan grown. Everything she does can be run or jumped away from, or hidden from behind a rock. `SEE`, `GIVE_UP`, `far`: map squares, hers as
 // the practice enemy; a player's Emisari has none of them.
-const HOME = { x: 28.5, y: 112 }, SEE = 16, GIVE_UP = 26, STEP = 0.34, FIRST = 2.5;
+const HOME = { x: 28.5, y: 76 }, SEE = 16, GIVE_UP = 26, STEP = 0.34, FIRST = 2.5;
 const FIGHT = [{ move: 'attack_fan', near: 3.4, far: 15, times: 2 }, { move: 'attack_call', near: 2.6, far: 15, times: 1 }, { move: 'attack_fan', near: 3.4, far: 15, times: 3 }, { move: 'attack_power', near: 2.6, far: 15, times: 1 }, { move: 'attack_fan', near: 3.4, far: 15, times: 4 }];
 const BUSY = { attack_fan: 0.95, attack_call: 0.95, attack_power: 1.45 };
 
