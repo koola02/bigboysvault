@@ -115,7 +115,7 @@ export function createLobbyUI({ root, CHARS, me, pickChar, go, place, stats, sho
   }
   async function toBattle(g, to) {
     heading = true; shown = g; mineFar = 0.02; mineSay = ''; ends = performance.now() + (g.left + 8) * 1000; open('versus');
-    try { await go(to); } catch (err) { console.error(err); } heading = false; mineFar = 1; if (place() === to) act({ do: 'ready' }); if (place() !== to) { shut(); tell('The Battle Didn\'t Load'); }
+    try { await go(to); } catch (err) { console.error(err); } heading = false; mineFar = 1; if (place() === to) { act({ do: 'ready' }); const q = game(), rd = new Set(q && q.rd || []); if (q && q.mem.every((x) => x.ai || x.k === news.k || rd.has(x.k))) shut(); }      // (the last one to be ready: it opens now, not at the next word from the server) if (place() !== to) { shut(); tell('The Battle Didn\'t Load'); }
   }
   function pick() {
     const g = game(); if (!g) return ''; const M = MODES[g.mode]; if (g.phase === 'turn' || g.phase === 'wait') return draft(g, M); const set = new Set(g.set), sure = set.has(news.k);
@@ -173,6 +173,7 @@ export function createLobbyUI({ root, CHARS, me, pickChar, go, place, stats, sho
   let quiet = 0, lost = 0;
   function heard(n) {
     const old = news; news = { ...news, ...n, asks: n.asks || [], all: n.all || [] }; const g = game(); if (g) making = '';
+    if (screen === 'versus' && !heading && !peeking && !(g && g.began && g.phase === 'load')) shut();      // (everybody is ready: open at once, not at the next look)
     const a = news.asks.find((x) => !done.has(x.n)); if (a) { asked.dataset.n = a.n; const t = `<p><b>${esc(a.by || 'A Player')}</b> Invites You To ${MODES[a.mode] ? MODES[a.mode][0] : 'A Match'}</p><button type="button" data-yes>JOIN</button><button type="button">NO</button>`; if (asked.dataset.t !== t) { asked.dataset.t = t; asked.innerHTML = t; } } asked.hidden = !a || !!(g && g.began && g.mode !== 'casual');      // (in a match there is one way out: to surrender)
     chat.querySelector('.dl-chat-top span').textContent = `${news.on} Online`;
     { const my = g && g.picks && has(g, news.k); if (my && me().id !== my) { look = null; pickChar(byId(my)); } }      // (theirs from now on, also if their time ran out)
