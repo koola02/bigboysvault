@@ -1,7 +1,7 @@
 // The battle spells (the owner, 14 Dec 2026: "The button is right beside the jump / A character can choose a battle spell after picking before the match loading for 10s"): which one this player carries, the button, its
 // wait, and what it does to them. Their numbers: static/draft-items.js, and the Adjust menu. What a spell does to a blow is worked out by the server, which is told which are on (`bits`): 1 Inspire, 2 Vengeance,
 // 4 a shield, 8 Sprint, 16 Purify, 32 just after a Flicker. How they look on everybody: static/draft-auras.js.
-import { SPELLS } from '/static/draft-items.js?v=201';
+import { SPELLS } from '/static/draft-items.js?v=203';
 import { tune } from '/static/draft-tune.js?v=201';
 export const BITS = { inspire: 1, vengeance: 2, aegis: 4, sprint: 8, purify: 16, flicker: 32 }, spellPic = (id) => `/static/draft-shop/spell_${id}.webp?v=1`;
 const KEEP = 'draftSpell', own = (id) => SPELLS.find((s) => s.id === id) || SPELLS[0];

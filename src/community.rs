@@ -241,7 +241,7 @@ fn trainer_order(mut list: Vec<(Member, i64)>) -> Vec<(Member, i64)> {
 #[derive(Template)]
 #[template(path = "trainer.html")]
 struct TrainerPage {
-    panel: Option<String>,
+    panel: Option<Vec<crate::panel::Link>>,
     nav: Chrome,
     t: Member,
     cards: Vec<MemberCard>,
@@ -264,7 +264,7 @@ struct TrainerPage {
 #[derive(Template)]
 #[template(path = "trainer_part.html")]
 struct TrainerPart {
-    panel: Option<String>,
+    panel: Option<Vec<crate::panel::Link>>,
     t: Member,
     cards: Vec<MemberCard>,
     /// Cards they're after.
@@ -773,7 +773,7 @@ pub async fn trainer(State(app): State<App>, h: HeaderMap, Path(id): Path<i64>, 
             ld: crate::ld(json!({ "@context": "https://schema.org", "@type": "ProfilePage", "url": url, "mainEntity": person })),
         };
     }
-    let panel = if is_me { crate::panel::label(&app, &h, t.id).await } else { None };
+    let panel = if is_me { crate::panel::links(&app, &h, t.id).await } else { None };
     Ok(html(if q.part.is_some() {
         render(TrainerPart { panel, t, cards, wishes, selling, highlight, is_me, full, vouches, awards, posts: None, can_post: false, post_as: "", posts_lazy: String::new(), collection: vec![] })?
     } else {
