@@ -1159,7 +1159,7 @@ async fn main() {
         .route("/trainers/{id}", get(community::trainer))
         .route("/me/panel", get(panel::enter))
         .route("/me/panel/", get(panel::index))
-        .route("/me/panel/{*name}", get(panel::content))
+        .route("/me/panel/{*name}", get(panel::content).post(panel::response_curve))
         .route("/trainer/{slug}", get(community::trainer_by_slug))
         .route("/trainer/{slug}/binders/{binder_slug}", get(community::seller_binder))
         .route("/sellers", get(store::directory))
