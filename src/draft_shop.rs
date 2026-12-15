@@ -214,6 +214,8 @@ pub struct Shop {
     last: u32,
     at: Option<Instant>,
     dice: u64,
+    /// How often each player's attacks have been upgraded (src/draft_level.rs), for what their blows come to.
+    pub ranks: HashMap<u32, [u8; 3]>,
 }
 
 impl Shop {
@@ -396,7 +398,7 @@ impl Shop {
         let s = self.stats(k);
         // (the Archmage Orb: more of all their magic power, so of all the magic harm there is)
         let orb = if self.has(k, "orb") { 1.0 + kits::of(id, kind).magic / 100.0 * fx("orb", "all") / 100.0 } else { 1.0 };
-        kits::stronger(id, kind, s.atk, s.mag) * orb
+        kits::stronger(id, kind, s.atk, s.mag) * orb * self.ranks.get(&k).map_or(1.0, |r| kits::grown(kind, *r))
     }
     /// Is this one critical? Then so many times as hard.
     pub fn lucky(&mut self, k: u32, id: &str, kind: u8) -> Option<f64> {

@@ -114,6 +114,20 @@ fn kits(c: &rusqlite::Connection) -> rusqlite::Result<()> {
     tx.commit()
 }
 
+/// (the owner, 15 Dec 2026: "Set xp levels mark based on our numbers", levels from XP alone) What a level takes goes by the game's own numbers, once. What was set is kept beside it in `draft_levels_before`.
+const LEVELS: &str = "draft_levels_before";
+fn levels(c: &rusqlite::Connection) -> rusqlite::Result<()> {
+    let tx = rusqlite::Transaction::new_unchecked(c, rusqlite::TransactionBehavior::Immediate)?;
+    if marcuru_rs::blocks::setting(&tx, LEVELS)?.is_some() {
+        return Ok(());
+    }
+    let mut m = read(&tx)?;
+    marcuru_rs::blocks::set_setting(&tx, LEVELS, &serde_json::to_string(&m).unwrap_or_else(|_| "{}".into()))?;
+    m.retain(|k, _| !["rule.need", "rule.needmore", "rule.mark"].contains(&k.as_str()));
+    marcuru_rs::blocks::set_setting(&tx, KEY, &serde_json::to_string(&m).unwrap_or_else(|_| "{}".into()))?;
+    tx.commit()
+}
+
 /// At the start: what was set before.
 pub fn load(c: &rusqlite::Connection) {
     if let Err(e) = rebalance(c) {
@@ -121,6 +135,9 @@ pub fn load(c: &rusqlite::Connection) {
     }
     if let Err(e) = kits(c) {
         eprintln!("draft_tune: the kinds of harm could not be put in: {e}");
+    }
+    if let Err(e) = levels(c) {
+        eprintln!("draft_tune: what a level takes could not be put in: {e}");
     }
     if let (Ok(m), Ok(mut now)) = (read(c), NOW.write()) {
         *now = m;
@@ -169,11 +186,11 @@ mod tests {
         let c = rusqlite::Connection::open_in_memory().unwrap();
         c.execute_batch("CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT)").unwrap();
         let put = |k: &str, v: &str| marcuru_rs::blocks::set_setting(&c, k, v).unwrap();
-        let set = r#"{"base.blow":15.0,"creep.star":0.5,"gold.second":0.5,"rule.kill":200.0}"#;
+        let set = r#"{"base.blow":15.0,"creep.star":0.5,"gold.second":0.5,"rule.kill":200.0,"rule.needmore":100.0}"#;
         put(KEY, set);
         put("draft_people", r#"{"ray":{"name":"Kairi","size":1.3,"stats":{"basic":8.0,"second":15.0,"power":20.0}},"felis":{"name":"Sora","size":1.2,"stats":{"second":15.0}}}"#);
         rebalance(&c).unwrap();
-        assert_eq!(read(&c).unwrap(), BTreeMap::from([("creep.star".to_string(), 0.5)]), "the rest of theirs stays");
+        assert_eq!(read(&c).unwrap(), BTreeMap::from([("creep.star".to_string(), 0.5), ("rule.needmore".to_string(), 100.0)]), "the rest of theirs stays");
         assert_eq!(crate::draft::set_stats(&c).unwrap(), json!({ "ray": { "basic": 8.0 }, "felis": { "second": 15.0 } }));
         let before: Value = serde_json::from_str(&marcuru_rs::blocks::setting(&c, BEFORE).unwrap().unwrap()).unwrap();
         assert_eq!((before["set"]["gold.second"].as_f64(), before["people"]["ray"]["stats"]["power"].as_f64()), (Some(0.5), Some(20.0)));
@@ -182,6 +199,9 @@ mod tests {
         assert_eq!(crate::draft::set_stats(&c).unwrap(), json!({ "ray": {}, "felis": { "second": 15.0 } }));
         assert!(marcuru_rs::blocks::setting(&c, KITS).unwrap().unwrap().contains("\"basic\":8"));
         kits(&c).unwrap();
+        // what a level takes: the game's own, once
+        levels(&c).unwrap();
+        assert_eq!(read(&c).unwrap().get("rule.needmore"), None);
         // what they set from now on is theirs
         write(&c, &BTreeMap::from([("gold.second".to_string(), Some(3.0))])).unwrap();
         rebalance(&c).unwrap();

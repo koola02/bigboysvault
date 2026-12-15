@@ -111,6 +111,22 @@ pub fn chance(id: &str, kind: u8, items: f64) -> f64 {
 pub fn crit_hit(kind: u8, more: f64) -> f64 {
     (rule(if kind == BASIC { "critdamage" } else { "critskill" }) + more) / 100.0
 }
+/// How much harder an attack upgraded so often is (src/draft_level.rs): the basic one's first upgrade is one, the second's and the super's first is the attack itself. Her shadows go by Emisari's second and her super: the page's `grown`.
+pub fn grown(kind: u8, ranks: [u8; 3]) -> f64 {
+    let up = |r: u8, free: u8, k: &str| 1.0 + f64::from(r.saturating_sub(free)) * rule(k) / 100.0;
+    match kind {
+        BASIC => up(ranks[0], 0, "upbasic"),
+        2 => up(ranks[2], 1, "upsuper"),
+        SECOND => up(ranks[1], 1, "upsecond"),
+        _ => up(ranks[1], 1, "upsecond") * up(ranks[2], 1, "upsuper"),
+    }
+}
+/// And how much of its wait is left: the page's `sooner`. One that doesn't hurt (Titan Form, the string, the angel, the shadows) gets twice as much off.
+pub fn sooner(id: &str, kind: u8, ranks: [u8; 3]) -> f64 {
+    let (r, k) = if kind == SECOND { (ranks[1], "coolsecond") } else { (ranks[2], "coolsuper") };
+    let quiet = matches!((id, kind), ("taurion", SECOND) | ("yuna" | "emissary", _));
+    (1.0 - f64::from(r.saturating_sub(1)) * rule(k) * if quiet { 2.0 } else { 1.0 } / 100.0).max(0.2)
+}
 /// How much harder a blow is for so much more physical and magic power (%): the page's `stronger`.
 pub fn stronger(id: &str, kind: u8, atk: f64, mag: f64) -> f64 {
     let (m, skill) = (of(id, kind).magic / 100.0, kind != BASIC);

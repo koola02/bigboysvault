@@ -281,6 +281,7 @@ impl War {
             self.towers[b][i] = (self.towers[b][i] - d).max(0.0);
             if self.towers[b][i] <= 0.0 {
                 self.shop.tower(by.k);
+                self.levels.tower(self.who.iter().filter(|w| w.1 == by.side).map(|w| w.0));
             }
         } else if i == 4 && inside(b, by.x, by.y) && laid_open(&self.towers[b]) {
             self.fountain[b] = (self.fountain[b] - d).max(0.0);
@@ -296,14 +297,14 @@ impl War {
         *w = (w.0.wrapping_add(1), by.k);
     }
 
-    /// `by` strikes a creep of the other side. Beaten, it gives whoever struck last its XP, and no kill to anybody (the owner, 14 Dec 2026).
+    /// `by` strikes a creep of the other side. Beaten, it gives those near its XP (the owner, 15 Dec 2026: levels from XP alone), and no kill to anybody (the owner, 14 Dec 2026).
     pub fn strike_creep(&mut self, by: &One, k: u32, d: f64) {
         if self.won.is_some() {
             return;
         }
         if let Some((xp, kind, more, at)) = self.creeps.hit(by, k, d) {
-            self.levels.creep(by.k, xp);
             let near = self.near(by.side, at, Some(by.k));
+            self.levels.creep_near(&near, xp);
             self.shop.creep(&near, Some(by.k), kind, more);
         }
     }
@@ -324,6 +325,7 @@ impl War {
         let did = self.creeps.step(all, self.levels.secs(now), &self.towers, now);
         for (side, kind, more, at) in did.beaten {
             let near = self.near(1 - side.min(1), at, None);
+            self.levels.creep_near(&near, crate::draft_creep::worth(kind, more));
             self.shop.creep(&near, None, kind, more);
         }
         for (side, part, d) in did.base {
@@ -374,6 +376,7 @@ impl War {
         if crate::draft_creep::is(k) {
             if let Some((side, kind, more, at)) = self.creeps.burnt(k, d) {
                 let near = self.near(1 - side.min(1), at, None);
+            self.levels.creep_near(&near, crate::draft_creep::worth(kind, more));
                 self.shop.creep(&near, None, kind, more);
             }
             return;
@@ -606,6 +609,7 @@ impl War {
         }
         if self.won.is_none() {
             self.levels.step(all.iter().map(|o| o.k), now);
+            self.shop.ranks = self.levels.ranks();
             self.shop.step(all.iter().map(|o| o.k), now);
             self.who = all.iter().map(|o| (o.k, o.side)).collect();
         }

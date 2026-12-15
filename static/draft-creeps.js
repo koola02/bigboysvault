@@ -7,9 +7,9 @@ import { tune } from '/static/draft-tune.js?v=201';
 const V = 2, DIR = '/static/draft-creeps/';
 // as src/draft_creep.rs has them. size: metres. walk and run: seconds and metres a second of those moves. lands: when, in its attack, the blow falls or the shot leaves; from: where from (its left, up, ahead; metres); flies: squares a second
 export const CREEPS = [
-  { id: 'melee', name: 'Melee Infantry', many: 3, health: 40, defense: 3, hit: 2, far: 1.6, see: 11, xp: 8, size: 1.3, lands: 0.4, moves: ['attack', 'attack2'], run: 2.4, wide: 0.3, shade: [1.2, 1.0] },
-  { id: 'caster', name: 'Ranged Caster', many: 2, health: 50, defense: 4, hit: 3, far: 8.5, see: 12, xp: 12, size: 1.49, lands: 0.5, moves: ['attack', 'attack2'], run: 2.8, wide: 0.3, shade: [1.15, 1.05], from: [[-0.394, 1.073, 0.875], [-0.535, 1.212, 0.344]], flies: 11, ball: 0.09 },
-  { id: 'siege', name: 'Heavy Siege', many: 1, health: 100, defense: 6, hit: 8, far: 10, see: 13, xp: 20, size: 2.05, lands: 0.9, moves: ['attack'], run: 2.0, wide: 0.5, shade: [1.9, 1.65], from: [[0, 1.55, 0.92]], flies: 13, ball: 0.13 },
+  { id: 'melee', name: 'Melee Infantry', many: 3, health: 40, defense: 3, hit: 2, far: 1.6, see: 11, xp: 20, size: 1.3, lands: 0.4, moves: ['attack', 'attack2'], run: 2.4, wide: 0.3, shade: [1.2, 1.0] },
+  { id: 'caster', name: 'Ranged Caster', many: 2, health: 50, defense: 4, hit: 3, far: 8.5, see: 12, xp: 28, size: 1.49, lands: 0.5, moves: ['attack', 'attack2'], run: 2.8, wide: 0.3, shade: [1.15, 1.05], from: [[-0.394, 1.073, 0.875], [-0.535, 1.212, 0.344]], flies: 11, ball: 0.09 },
+  { id: 'siege', name: 'Heavy Siege', many: 1, health: 100, defense: 6, hit: 8, far: 10, see: 13, xp: 45, size: 2.05, lands: 0.9, moves: ['attack'], run: 2.0, wide: 0.5, shade: [1.9, 1.65], from: [[0, 1.55, 0.92]], flies: 13, ball: 0.13 },
 ];
 const M = 1.765 / 2.4, LATE = 190, GLOW = [0x8fe6ff, 0xff8a4a], sizeOf = (K) => tune(`creep.${K.id}.size`, K.size), fastOf = (K) => tune(`creep.${K.id}.fast`, 100) / 100;
 

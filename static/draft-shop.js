@@ -3,7 +3,7 @@
 // that only this player's own game can: moving, attack speed, shorter waits, mana, more health, titans' blows, and the passives that are a matter of time. Open anywhere, as Mobile Legends' shop is.
 import { ITEMS, SLOTS, BACK, BEST } from '/static/draft-items.js?v=203';
 import { tune, onTune } from '/static/draft-tune.js?v=201';
-import { kitOf, stronger, chanceOf, critHit } from '/static/draft-kits.js?v=201';
+import { kitOf, stronger, chanceOf, critHit, grown } from '/static/draft-kits.js?v=201';
 const V = 1, NONE = { atk: 0, mag: 0, spd: 0, def: 0, mdef: 0, hp: 0, move: 0, mana: 0, regen: 0, cd: 0, steal: 0, crit: 0 };
 export const pic = (id) => `/static/draft-shop/${id}.webp?v=${V}`;
 export const STAT = { atk: ['Physical Damage', '%'], mag: ['Magic Damage', '%'], spd: ['Attack Speed', '%'], crit: ['Critical Chance', '%'], def: ['Defense', ''], mdef: ['Magic Defense', ''], hp: ['Health', ''], move: ['Movement Speed', '%'], mana: ['Mana', ''], regen: ['Mana Back In 5 Seconds', ''], cd: ['Shorter Waits', '%'], steal: ['Health Back From Basic Hits', '%'] };
@@ -23,7 +23,7 @@ export const fits = (b) => b.length <= SLOTS && b.filter((i) => ITEMS[i].kind ==
 export function sum(bag) { const s = { ...NONE }; for (const i of bag) for (const k in gives[i]) s[k] += gives[i][k]; s.cd = Math.min(40, s.cd); return s; }
 
 // `foes`: where everybody on the other side is, [k, metres away]; `spells`: the battle spells (static/draft-spells.js), which have their say in the same sums
-export function createShop({ root, P, on, act, hear, foes, spells, mend, who }) {
+export function createShop({ root, P, on, act, hear, foes, spells, mend, who, ranks = () => null }) {
   const el = (tag, cls, html = '') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; return e; };
   // (the owner, 15 Dec 2026: "Upper right corner gold coins - which is clickable and will show item shop")
   const btn = el('button', 'sh-gold', `<img src="${pic('coin')}" alt="" draggable="false"><b>0</b>`), purse = btn, news = el('div', 'sh-news'), win = el('div', 'sh'), ask = el('button', 'sh-ask');
@@ -85,7 +85,7 @@ export function createShop({ root, P, on, act, hear, foes, spells, mend, who }) 
     // how fast somebody's basic attacks go, beside their own speed; `cold`: an enemy with a Winter Plate stands close to this player (the server slows the AI players)
     haste: (k = me) => (1 + sum(bagOf(k)).spd / 100) * (inspired(k) ? 1 + tune('spell.inspire.power', 70) / 100 : 1) * (k === me && chillT > 0 ? 1 - most('winter', 'slow', 0.9) : 1),
     // a blow of this player's on what the server doesn't work out with the bag: titans, stairs, the fountain; and the health it gives back
-    harder: (kind) => stronger(P.c.id, kind, mine.atk, mine.mag) * (has('orb') ? 1 + (kitOf(P.c.id, kind).magic / 100) * fx('orb', 'all') / 100 : 1), steals: (d, kind) => { if (!kind && d > 0) mend((d * mine.steal) / 100 + (spells.is('inspire') ? spells.n('inspire', 'heal') : 0)); },
+    harder: (kind) => stronger(P.c.id, kind, mine.atk, mine.mag) * grown(kind, ranks()) * (has('orb') ? 1 + (kitOf(P.c.id, kind).magic / 100) * fx('orb', 'all') / 100 : 1), steals: (d, kind) => { if (!kind && d > 0) mend((d * mine.steal) / 100 + (spells.is('inspire') ? spells.n('inspire', 'heal') : 0)); },
     // a blow on this player: their items' health (every blow is less of the whole), their defense against titans and the like, the shield first of all
     frail: (t, k = me) => t / (1 + (sum(bagOf(k)).hp * t) / 100), armour: () => 100 / (100 + mine.def),
     absorb(d) { hurtT = 0; if (!shield || shield.left <= 0) return d; const a = Math.min(d, shield.has); shield.has -= a; if (shield.has <= 0) shield = null; return d - a; },

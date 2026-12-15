@@ -160,6 +160,10 @@ const KITS: [Kit; 8] = [
 fn kit(id: &str) -> &'static Kit {
     KITS.iter().find(|k| k.id == id).unwrap_or(&KITS[0])
 }
+/// Does it live by its basic attacks? Then it upgrades those before its second.
+pub fn basics(id: &str) -> bool {
+    matches!(id, "kaede" | "russguy" | "taurion")
+}
 /// Who an AI can be.
 pub fn cast() -> impl Iterator<Item = &'static str> {
     KITS.iter().map(|k| k.id)
@@ -226,13 +230,13 @@ pub enum Fate {
     /// Slower for so long: how much of its speed is left.
     Drag(f64, f64),
     /// Yuna's angel stays with it for so long.
-    Mend(f64),
+    Mend(f64, f64),
 }
 impl Fate {
     /// For how long it goes on.
     pub fn lasts(&self) -> f64 {
         match *self {
-            Fate::Hold(t) | Fate::Drag(t, _) | Fate::Mend(t) => t,
+            Fate::Hold(t) | Fate::Drag(t, _) | Fate::Mend(t, _) => t,
             Fate::Haul(..) => 1.0,
         }
     }
@@ -289,6 +293,8 @@ pub struct Scene<'a> {
     pub fight: bool,
     /// Its level's: how much every stat of its is above or below its own (src/draft_level.rs: the first level is three below).
     pub plus: f64,
+    /// How often its attacks have been upgraded (no battle with levels: nothing is said).
+    pub ranks: Option<[u8; 3]>,
     /// What it carries, and what that does besides.
     pub bag: Stats,
     pub gifts: Gifts,
@@ -369,7 +375,8 @@ pub struct Brain {
     drag: (f64, f64),
     held: f64,
     caught: Option<f64>,
-    mending: f64,
+    /// Until when her angel heals it, and how much better than plain.
+    mending: (f64, f64),
     haul: Option<((f64, f64), (f64, f64), f64)>,
     fates: Vec<(f64, Fate)>,
     down: Option<Instant>,
@@ -573,6 +580,8 @@ struct Now<'a> {
     mates: &'a [Body],
     /// How much harder than plain its basic blows, its second and its super are, how fast it strikes.
     hits: [f64; 3],
+    /// How much better than plain her angel heals.
+    mend: f64,
     quick: f64,
     /// How far it can run this moment, and how long the moment is.
     go: f64,
@@ -648,7 +657,7 @@ impl Brain {
             drag: (0.0, 1.0),
             held: 0.0,
             caught: None,
-            mending: 0.0,
+            mending: (0.0, 1.0),
             haul: None,
             fates: Vec::new(),
             down: None,
@@ -742,7 +751,7 @@ impl Brain {
     /// Nothing of what it was doing, or of what was done to it, goes on.
     fn quiet(&mut self, me: &mut Live) {
         (self.doing, self.cat, self.pin, self.called, self.haul, self.caught) = (None, None, None, None, None, None);
-        (self.thrown, self.grown, self.held, self.mending, self.healing, self.drag) = ((0.0, 0.0), 0.0, 0.0, 0.0, (0.0, 0.0), (0.0, 1.0));
+        (self.thrown, self.grown, self.held, self.mending, self.healing, self.drag) = ((0.0, 0.0), 0.0, 0.0, (0.0, 1.0), (0.0, 0.0), (0.0, 1.0));
         self.shots.clear();
         self.shades.clear();
         self.fates.clear();
@@ -938,8 +947,8 @@ impl Brain {
             if s.gifts.heart && t - self.struck > fx("giant", "after") {
                 more += fx("giant", "heals");
             }
-            if t < self.mending {
-                more += tune::get("c.yuna.heal", 12.0);
+            if t < self.mending.0 {
+                more += tune::get("c.yuna.heal", 12.0) * self.mending.1;
             }
             if t < self.healing.0 {
                 more += self.healing.1;
@@ -1047,6 +1056,12 @@ impl Brain {
         me.sh = self.shades.iter().map(|q| (q.kind as u8, q.x, q.y, 0.0, q.f, u8::from(q.run), q.hp, q.n, q.act)).collect();
         let soon = 1.0 - s.bag.cd / 100.0;
         let (again, reload) = (kit.own("again", AGAIN) * soon, kit.own("reload", if matches!(kit.id, "kaede" | "russguy" | "taurion" | "reaper") { RELOAD_BLOW } else { RELOAD }) * soon);
+        let cool = |kind: u8| s.ranks.map_or(1.0, |r| crate::draft_kits::sooner(kit.id, kind, r));
+        let (again, reload) = (again * cool(1), reload * cool(2));
+        // (its super is still locked)
+        if s.ranks.is_some_and(|r| r[2] == 0) {
+            self.sup = self.sup.max(t + 0.5);
+        }
         if let Some(all) = self.called.filter(|_| self.shades.is_empty()) {
             self.called = None;
             if all {
@@ -1082,7 +1097,7 @@ impl Brain {
                     self.haul = Some(((me.x, me.y), (x + a.cos() * 0.75, y + a.sin() * 0.75), t));
                 }
                 Fate::Drag(s, left) => self.drag = (t + s, left),
-                Fate::Mend(s) => self.mending = t + s,
+                Fate::Mend(s, more) => self.mending = (t + s, more),
             }
         }
         match (told.cat, self.caught) {
@@ -1132,7 +1147,7 @@ impl Brain {
         pace *= if self.doing.as_ref().is_some_and(|d| d.what == What::Storm && d.t > 0.78) { 1.8 } else { 1.0 };
         let anger = if self.cat.is_some() { 1.0 + tune::get("c.felis.fury", 20.0) / 100.0 } else { 1.0 };
         let dark = if self.called == Some(true) { 1.0 + tune::get("c.emissary.fan", 60.0) / 100.0 } else { 1.0 };
-        let n = Now { kit, k, side, sides, foes: &foes, mates: &mates, hits: [basic * anger * dark, second, power], quick, go: dt * pace, dt, free: &free, towers, aims: s.aims, lane: lane_of(k, side, s.all), wave: &wave, theirs: &theirs, tower: reach_of_tower(), hp: self.hp };
+        let n = Now { kit, k, side, sides, foes: &foes, mates: &mates, hits: [basic * anger * dark, second, power], mend: s.ranks.map_or(1.0, |r| crate::draft_kits::grown(2, r)), quick, go: dt * pace, dt, free: &free, towers, aims: s.aims, lane: lane_of(k, side, s.all), wave: &wave, theirs: &theirs, tower: reach_of_tower(), hp: self.hp };
         if self.go_on(me, &n, &mut out, again, reload) || t < self.still {
             return out;
         }
@@ -1502,9 +1517,9 @@ impl Brain {
                     act(me, &at_who("attack_power", true, q));
                     let after = 1.52 + 0.025 * gap(at, p);
                     if q == n.k {
-                        self.fate(after, Fate::Mend(secs));
+                        self.fate(after, Fate::Mend(secs, n.mend));
                     } else {
-                        out.fates.push((q, after, Fate::Mend(secs)));
+                        out.fates.push((q, after, Fate::Mend(secs, n.mend)));
                     }
                     return true;
                 }
@@ -1865,7 +1880,7 @@ mod tests {
         Body { k, side, x, y, alive: true, hp, taken: 1.0, held: false }
     }
     fn scene(k: u32, all: &[Body]) -> Scene<'_> {
-        Scene { k, side: 0, all, dark: &[], towers: SHUT, aims: [[0; 4]; 2], sides: true, fight: true, plus: 0.0, bag: Stats::default(), gifts: Gifts::default() }
+        Scene { k, side: 0, all, dark: &[], towers: SHUT, aims: [[0; 4]; 2], sides: true, fight: true, plus: 0.0, ranks: None, bag: Stats::default(), gifts: Gifts::default() }
     }
 
     #[test]
@@ -1995,7 +2010,7 @@ mod tests {
                     hit += d;
                 }
                 assert!(o.slow.iter().chain(o.push.iter().map(|p| &p.0)).all(|q| *q == 1));
-                assert!(o.fates.iter().all(|f| (f.0 == 2) == matches!(f.2, Fate::Mend(_))));
+                assert!(o.fates.iter().all(|f| (f.0 == 2) == matches!(f.2, Fate::Mend(..))));
             }
             assert!(hit > 10.0, "{c} {hit}");
             let (dead, none) = (Told { hurt: 5000.0, ..Default::default() }, Scene { all: &[], ..s });
@@ -2078,7 +2093,7 @@ mod tests {
             // two are hurt, one of them worse; somebody is at them; an enemy is worse off still
             let all = [body(k, 0, at.0, at.1, 100.0), body(2, 0, at.0 + 3.0, at.1, 55.0), body(3, 0, at.0 - 3.0, at.1, if i < 450 { 22.0 } else { 100.0 }), body(4, 1, at.0 + 5.0, at.1, 9.0), body(5, 0, at.0, at.1 - 60.0, 1.0)];
             for f in b.step(&mut me, &scene(k, if i == 0 { &[] } else { &all }), &Told::default(), now).fates {
-                if matches!(f.2, Fate::Mend(_)) {
+                if matches!(f.2, Fate::Mend(..)) {
                     healed.push((i, f.0));
                     assert_eq!(me.emo, format!("attack_power_h_{}", f.0));
                 }
@@ -2115,7 +2130,7 @@ mod tests {
         let hurt = Told { hurt: 60.0, ..Default::default() };
         go(&mut b, &mut me, 1, hurt);
         let low = me.h.unwrap();
-        b.fate(0.0, Fate::Mend(2.0));
+        b.fate(0.0, Fate::Mend(2.0, 1.0));
         go(&mut b, &mut me, 10, hurt);
         assert!(me.h.unwrap() > low + 8.0, "{low} {:?}", me.h);
         // Sora's cat: slower, and after three seconds it can't move at all

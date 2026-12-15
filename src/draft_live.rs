@@ -807,10 +807,14 @@ impl Stage {
         let (mut did, mut dark_beaten) = (Vec::new(), Vec::new());
         // (they shop as they go, and what they carry counts for them as for everybody)
         let mut bags: HashMap<u32, (crate::draft_shop::Stats, draft_bot::Gifts)> = HashMap::new();
+        let mut ranks: HashMap<u32, [u8; 3]> = HashMap::new();
         let names: Vec<(u32, String)> = self.players.values().filter(|p| p.s.r == room && p.mind().is_some_and(|b| !b.asleep)).map(|p| (p.k, p.s.c.clone())).collect();
         if let Some(w) = self.wars.get_mut(room).filter(|_| fight) {
             for (k, c) in &names {
                 w.shop.spend(*k, c);
+                w.levels.choose(*k, draft_bot::basics(c));
+                w.shop.ranks = w.levels.ranks();
+                ranks.insert(*k, w.shop.ranks.get(k).copied().unwrap_or_default());
                 let at = all.iter().find(|o| o.k == *k).map_or((0.0, 0.0), |o| (o.x, o.y));
                 let cold = all.iter().any(|o| o.alive && foes(*k, o.k) && (o.x - at.0).hypot(o.y - at.1) < crate::draft_shop::fx("winter", "near") / 1.36 && w.shop.has(o.k, "winter"));
                 bags.insert(*k, (w.shop.stats(*k), draft_bot::Gifts { heart: w.shop.has(*k, "giant"), phoenix: w.shop.has(*k, "phoenix"), spring: w.shop.has(*k, "spring"), cold }));
@@ -828,7 +832,7 @@ impl Stage {
             let told = draft_bot::Told { hurt: p.hurt, slow: p.slow, push: p.push, shurt: p.shurt, cat: ties.iter().any(|t| *t == (p.k, true)), pin: ties.iter().any(|t| *t == (p.k, false)), mend, chill, cold };
             let there: Vec<draft_bot::Body> = people.iter().chain(&wild).copied().collect();
             let were = p.s.sh.clone();
-            let out = b.step(&mut p.s, &draft_bot::Scene { k: p.k, side: side_of(p.k), all: &there, dark: &dark, towers, aims, sides, fight, plus: plus(p.k), bag, gifts }, &told, now);
+            let out = b.step(&mut p.s, &draft_bot::Scene { k: p.k, side: side_of(p.k), all: &there, dark: &dark, towers, aims, sides, fight, plus: plus(p.k), ranks: ranks.get(&p.k).copied(), bag, gifts }, &told, now);
             dark_beaten.extend(beaten_shades(&were, &p.s.sh, &mut p.dark, now));
             did.push((p.k, out));
         }
@@ -887,7 +891,7 @@ impl Stage {
                 to(*q, false, &mut |p| p.push = (p.push.0.wrapping_add(1), *x, *y));
             }
             for (q, after, f) in &out.fates {
-                to(*q, matches!(f, draft_bot::Fate::Mend(_)), &mut |p| if let Some(b) = p.mind_mut() { b.fate(*after, *f) });
+                to(*q, matches!(f, draft_bot::Fate::Mend(..)), &mut |p| if let Some(b) = p.mind_mut() { b.fate(*after, *f) });
             }
             if let (Some(w), Some(o)) = (self.wars.get_mut(room), all.iter().find(|o| o.k == k)) {
                 for (q, d, _) in &out.hits {
@@ -940,6 +944,7 @@ impl Stage {
                 to(*q, false, &mut |b, _| b.fate(0.0, Fate::Hold(stun)));
             }
         }
+        let more = self.wars.get(room).and_then(|w| w.shop.ranks.get(&me)).map_or(1.0, |r| crate::draft_kits::grown(2, *r));
         let whom = |s: &str| emo.strip_prefix(s).and_then(|n| u32::from_str_radix(n, 36).ok());
         if c != "yuna" || !fresh {
             return;
@@ -954,7 +959,7 @@ impl Stage {
             let left = 1.0 - crate::draft_tune::within("c.yuna.slow", 80.0, 0.0, 100.0) / 100.0;
             to(q, false, &mut |b, far| b.fate(1.52 + 0.025 * far, Fate::Drag(secs, left)));
         } else if let Some(q) = whom("attack_power_h_") {
-            to(q, true, &mut |b, far| b.fate(1.52 + 0.025 * far, Fate::Mend(secs)));
+            to(q, true, &mut |b, far| b.fate(1.52 + 0.025 * far, Fate::Mend(secs, more)));
         }
     }
     /// Whom `me` has just slowed, pulled, thrown back or healed (Yuna's string and her angel): that counts as help when somebody falls (src/draft_war.rs).
@@ -1250,6 +1255,13 @@ impl Stage {
                         } else {
                             w.shop.sell(k, a.n as usize);
                         }
+                    }
+                }
+                // (one of their attacks upgraded: which, and to what)
+                "up" => {
+                    if let Some(w) = self.wars.get_mut(&s.r).filter(|w| w.won.is_none()) {
+                        w.levels.raise(k, a.n as usize, a.t);
+                        w.shop.ranks = w.levels.ranks();
                     }
                 }
                 "signal" => self.signal(id, &s, &a, now),
@@ -1725,7 +1737,7 @@ mod tests {
             let (a, b) = casual_with(&mut s, &mut t, &pals, &foes);
             let mut g: HashMap<u32, u32> = HashMap::new();
             let mut v = Value::Null;
-            for _ in 0..6000 {
+            for _ in 0..9000 {
                 t += Duration::from_millis(100);
                 v = s.tick("aaa", Live { r: "field".into(), x: 28.0, y: 146.0, ..at(1.0) }.clean(), t).unwrap();
                 for p in s.players.values().filter(|p| p.bot.is_some()) {

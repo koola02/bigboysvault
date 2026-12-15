@@ -339,13 +339,15 @@ export function start(ctx) {
   const run = (e, m, dt) => { if (m / Math.max(dt, 1e-3) > 0.6 && e.move !== 'jump') { e.move = 'run'; ctx.stepCycle(e, Math.min(m, 9 * dt), true, dt); } };      // (hauled a long way in under a second: their feet go no faster than a sprint)
   // whom her angel goes to, and what for: in this game as the button was let go (attack, below), in another's as their game says
   function goalOf(p) { if (p === people[0]) return p.send || null; const o = p.e.to, q = o && ctOf(o.n); return q && q.done && q.root.parent ? { q, heal: o.heal } : null; }
+  // (the owner, 15 Dec 2026: attack points) her super upgraded, the angel gives back more
+  const mends = (by) => (ctx.grown ? ctx.grown(2, by === people[0] ? undefined : by.k) : 1);
   const angel = createAngel({ reach: (p) => reachOf(p.c.id, 'second'), THREE, scene, camera, renderer, aim, land: (x, y) => W.heightAt(x, y), drop: (x, y) => sunk(x, y), feet, inside, me: () => people[0],
     figure: () => person({ c: ctx.chars.find((c) => c.id === 'yuna'), x: 0, y: 0, z: 0, up: 0, face: Math.PI / 2, move: 'jump', t: 0, cyc: 0, floor: 0, other: true }), move: (f, dt) => { yuna.before(f); f.mixer.update(dt); yuna.update(f, dt, camera); },
     prey: (p) => { if (p === people[0]) return p.prey && p.prey.root.parent ? p.prey : null; const q = p.e.to && !p.e.to.heal ? ctOf(p.e.to.n) : null; return q && q.done && q.root.parent && !same(p, q) ? q : null; }, goal: goalOf, warm: (list) => { for (const o of list) renderer.compile(o, camera, scene); },
     foes: foesOf,
     onTouch: (p, q, mv) => { if (q !== people[0] && !q.reel && q.model) { const x = q.e.x - p.e.x, z = q.e.y - p.e.y, l = Math.hypot(x, z) || 1; q.reel = { t: 0, x: x / l, z: z / l, k: 0.07 }; } if (ctx.sound()) ctx.sound().at('steel', q.e.x, q.e.y, 0.35); if (p === people[0]) ctx.onHit(q.k, harm(p, mv), 0, null, kindOf(mv)); },
     onCatch: caught,
-    onMend: (by, q, dt) => { if (q === people[0]) { if (by === q || sideOf(by) === 'mate') ctx.onMend('me', SEND.heal * dt); } else if (q === mate && by === people[0]) ctx.onMend('mate', SEND.heal * dt); },
+    onMend: (by, q, dt) => { if (q === people[0]) { if (by === q || sideOf(by) === 'mate') ctx.onMend('me', SEND.heal * mends(by) * dt); } else if (q === mate && by === people[0]) ctx.onMend('mate', SEND.heal * mends(by) * dt); },
     onSlow: (by, q, secs) => { if (q === people[0]) { if (by !== q && sideOf(by) !== 'mate') ctx.onDrag('me', secs, SEND.left); } else if (q === enemy && by === people[0]) ctx.onDrag('enemy', secs, SEND.left); else if (q.titan && by === people[0]) titans.slow(q, secs, SEND.left); },
     onNoise: (n, x, y, vol) => { if (ctx.sound()) ctx.sound().at(n, x, y, vol); } });
   // (the owner, 12 Dec 2026) the White Emissary's fan and her four shadows (static/draft-shades.js)

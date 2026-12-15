@@ -9,7 +9,7 @@
 // Every one of them can be set by the admins (static/draft-adjust.js): `kit.kaede.second.magic`, `kit.spear.pen`, `c.kaede.crit`, `c.kaede.mdefense`.
 import { tune, onTune } from '/static/draft-tune.js?v=201';
 export const DATA = /*{*/ {
-  "rules": {"critdamage": 175, "physskill": 50, "magbasic": 50, "critskill": 150, "crititems": 50},
+  "rules": {"critdamage": 175, "physskill": 50, "magbasic": 50, "critskill": 150, "crititems": 50, "upbasic": 4, "upsecond": 6, "upsuper": 12, "coolsecond": 4, "coolsuper": 8},
   "people": {
     "kaede": {"mdef": 4, "crit": 30, "basic": {}, "second": {"magic": 30, "pen": 15, "breaks": 15, "lasts": 3, "crits": 12}, "power": {"magic": 40, "slow": 30, "secs": 1.5, "crits": 8}},
     "russguy": {"mdef": 5, "crit": 5, "basic": {"pen": 10}, "second": {"breaks": 20, "lasts": 3, "crits": 5}, "power": {"magic": 20, "slow": 40, "secs": 1.5, "crits": 5}},
@@ -30,6 +30,11 @@ export function kitOf(id, kind = 0) { const k = name(id, kind); let o = known.ge
 export const ownKit = (id, kind, f) => own(id, kind)[f] || 0, kitKey = name;
 export const rule = (k) => tune(`rule.${k}`, RULES[k]), critOwn = (id) => (DATA.people[id] || {}).crit || 0, mdefOwn = (id) => (DATA.people[id] || {}).mdef ?? 5;
 export const critOf = (id) => tune(`c.${id}.crit`, critOwn(id)), mdefOf = (id) => tune(`c.${id}.mdefense`, mdefOwn(id));
+// (the owner, 15 Dec 2026: attack points) how much harder an attack upgraded so often is, and how much of its wait is left: `r`: [basic, second, super], null where there are no levels. The server has the same sums
+const times = (r, free, k) => 1 + (Math.max(0, r - free) * rule(k)) / 100;
+export const grown = (kind, r) => (!r ? 1 : kind === 0 ? times(r[0], 0, 'upbasic') : kind === 2 ? times(r[2], 1, 'upsuper') : times(r[1], 1, 'upsecond') * (kind > 2 ? times(r[2], 1, 'upsuper') : 1));
+export const quiet = (id, kind) => id === 'yuna' || id === 'emissary' || (id === 'taurion' && kind === 1);
+export const sooner = (id, kind, r) => (!r ? 1 : Math.max(0.2, 1 - (Math.max(0, r[kind] - 1) * rule(kind === 1 ? 'coolsecond' : 'coolsuper') * (quiet(id, kind) ? 2 : 1)) / 100));
 // how many of this attack's blows in a hundred are critical, with so much more chance from items, and how much of a plain one such a blow is (`more`: the Berserker Edge's)
 export const chanceOf = (id, kind, items = 0) => { if (!kind) return critOf(id) + items; const c = kitOf(id, kind).crits; return c > 0 ? c + (items * rule('crititems')) / 100 : 0; }, critHit = (kind, more = 0) => (rule(kind ? 'critskill' : 'critdamage') + more) / 100;
 // how much harder a blow is for so much more physical (`atk`) and magic (`mag`) power, %: all of the one counts for basic attacks and a part of it for skills, the other way round for the other

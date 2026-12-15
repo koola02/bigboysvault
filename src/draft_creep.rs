@@ -19,6 +19,11 @@ use std::sync::LazyLock;
 use std::time::Instant;
 
 /// Their numbers begin here: above any player's, under the AI players'.
+/// The XP one is worth, so many times stronger than in the first wave.
+pub fn worth(kind: usize, more: f64) -> f64 {
+    let k = &KINDS[kind.min(2)];
+    k.own("xp", k.xp, 0.0, 10_000.0) * (1.0 + more * tune::within("creep.xpmore", 50.0, 0.0, 10_000.0) / 100.0)
+}
 pub const FIRST: u32 = 2_900_000_000;
 pub fn is(k: u32) -> bool {
     (FIRST..crate::draft_bot::AI).contains(&k)
@@ -53,9 +58,9 @@ struct Kind {
     size: f64,
 }
 const KINDS: [Kind; 3] = [
-    Kind { id: "melee", many: 3.0, health: 40.0, defense: 3.0, hit: 2.0, every: 1.3, lands: 0.4, flies: 0.0, pace: 3.3, far: 1.6, see: 11.0, xp: 8.0, size: 1.30 },
-    Kind { id: "caster", many: 2.0, health: 50.0, defense: 4.0, hit: 3.0, every: 1.6, lands: 0.5, flies: 11.0, pace: 3.1, far: 8.5, see: 12.0, xp: 12.0, size: 1.49 },
-    Kind { id: "siege", many: 1.0, health: 100.0, defense: 6.0, hit: 8.0, every: 2.8, lands: 0.9, flies: 13.0, pace: 2.4, far: 10.0, see: 13.0, xp: 20.0, size: 2.05 },
+    Kind { id: "melee", many: 3.0, health: 40.0, defense: 3.0, hit: 2.0, every: 1.3, lands: 0.4, flies: 0.0, pace: 3.3, far: 1.6, see: 11.0, xp: 20.0, size: 1.30 },
+    Kind { id: "caster", many: 2.0, health: 50.0, defense: 4.0, hit: 3.0, every: 1.6, lands: 0.5, flies: 11.0, pace: 3.1, far: 8.5, see: 12.0, xp: 28.0, size: 1.49 },
+    Kind { id: "siege", many: 1.0, health: 100.0, defense: 6.0, hit: 8.0, every: 2.8, lands: 0.9, flies: 13.0, pace: 2.4, far: 10.0, see: 13.0, xp: 45.0, size: 2.05 },
 ];
 impl Kind {
     fn own(&self, key: &str, own: f64, least: f64, most: f64) -> f64 {
@@ -248,7 +253,7 @@ impl Creeps {
         }
         c.down(now);
         let k = c.kind();
-        Some((k.own("xp", k.xp, 0.0, 10_000.0) * (1.0 + c.more * tune::within("creep.xpmore", 50.0, 0.0, 10_000.0) / 100.0), usize::from(c.kind), c.more, c.at()))
+        Some((worth(usize::from(c.kind), c.more), usize::from(c.kind), c.more, c.at()))
     }
     /// Thrown back, or slowed, by somebody of `side`.
     pub fn push(&mut self, side: u8, k: u32, x: f64, y: f64) {
@@ -793,13 +798,13 @@ mod tests {
         w.strike_creep(&b, foe, 60.0);
         w.strike_creep(&a, foe, 60.0);
         let j = w.levels.told([1, 2].into_iter(), 2, t0);
-        assert_eq!((j["all"][0][2].as_f64(), j["all"][1][2].as_f64(), j["gains"][0][1].as_u64()), (Some(0.0), Some(20.0), Some(5)), "the last blow only");
+        assert_eq!((j["all"][0][2].as_f64(), j["all"][1][2].as_f64(), j["gains"][0][1].as_u64()), (Some(0.0), Some(45.0), Some(5)), "the last blow only");
         assert_eq!((w.score, w.counts.get(&1).map_or(0, |c| c.kills), w.counts.get(&2).map_or(0, |c| c.kills)), ([0, 0], 0, 0));
         // a later wave's gives more
         w.creeps.step(&[], 90, &WHOLE, t0 + Duration::from_millis(200));
         all_out(&mut w);
         let later = of(&w, 1, 0, 1);
-        assert_eq!(w.creeps.hit(&a, later, 999.0).map(|x| x.0), Some(11.0));
+        assert_eq!(w.creeps.hit(&a, later, 999.0).map(|x| x.0), Some(27.5));
         // somebody falls to creeps alone: one more death, nobody's kill, nothing for the score
         w.step(&[One { alive: false, ..a }, b], false, t0 + Duration::from_secs(1));
         assert_eq!((w.score, w.counts[&1].deaths), ([0, 0], 1));
