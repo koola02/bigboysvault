@@ -775,14 +775,17 @@
   const isCreep = (k) => k > 2900000000 && k < 3000000000;      // (src/draft_creep.rs)
   // (the owner, 14 Dec 2026) whoever isn't a player has a thin bar of health and nothing else, no name, level or mana: shadows blue, titans red, and creeps blue on the own side, red on the other (15 Dec 2026)
   const CREEP = { far: 17, big: 0.8, bare: true }, SHADOW = { far: 17, big: 1, bare: true };
-  const TITAN = { far: 48, big: 1.15, bare: true }, GIANT = { far: 130, big: 1.6, bare: true };      // (the owner, 13 Dec 2026: always over their heads)
+  // (the owner, 15 Dec 2026: "Hide the titans health bar when no ones actively hitting them ... much thinner ... only be shown to player whos attacking them and nearby players") `fight`: a few seconds after each blow (draft-titans.js),
+  // for whoever struck it from wherever they are, for the others within so many squares of it
+  const TITAN = { far: 48, big: 1.15, bare: true, fight: 15 }, GIANT = { far: 130, big: 1.6, bare: true, fight: 15 };
   // (the owner, 14 Dec 2026, with a picture) over everybody's head: the name, small and white, with no box; the level in a black circle; the health, red for an enemy and green for a team mate; a thin blue line of mana
   // under it (u.mana, hundredths; whoever has none to spend, a shadow or a titan, is always full). near: shown always; far: for a moment after a blow. u: whose health it is, hundredths. Gives back whether it stands there
   function plate(k, name, u, e, at, side, lv, dt, own) {
-    u.show = Math.max(0, (u.show || 0) - dt); const far = Math.hypot(e.x - P.x, e.y - P.y), near = far <= (own ? own.far : 17); let t = tags.get(k);
-    if (!at || !(near || (u.show && far <= 34))) { if (t) { t.remove(); tags.delete(k); } return false; }
+    u.show = Math.max(0, (u.show || 0) - dt); const far = Math.hypot(e.x - P.x, e.y - P.y), near = own && own.fight ? false : far <= (own ? own.far : 17); let t = tags.get(k);
+    if (own && own.fight) { u.mine = Math.max(0, (u.mine || 0) - dt); if (u.mine <= 0 && far > own.fight) u.show = 0; }
+    if (!at || !(near || (u.show && far <= (own && own.fight ? own.far : 34)))) { if (t) { t.remove(); tags.delete(k); } return false; }
     if (!t) { t = el('span', 'dg-plate'); t.lv = el('i', 'lv'); t.nm = el('b', 'dg-name'); t.side = side; t.hp = el('i', 'hp'); t.mp = el('i', 'mp'); const f = el('span', 'dg-frame'); f.append(t.hp, t.mp); t.append(t.nm, f, t.lv); $('dgNames').append(t); tags.set(k, t); }
-    if (t.was !== `${lv}|${side}|${name}`) { t.was = `${lv}|${side}|${name}`; t.className = `dg-plate ${side}${own && own.bare ? ' bare' : ''}`; t.nm.textContent = name; t.lv.textContent = lv; t.lv.setAttribute('aria-label', `Level ${lv}`); }
+    if (t.was !== `${lv}|${side}|${name}`) { t.was = `${lv}|${side}|${name}`; t.className = `dg-plate ${side}${own && own.bare ? ' bare' : ''}${own && own.fight ? ' titan' : ''}`; t.nm.textContent = name; t.lv.textContent = lv; t.lv.setAttribute('aria-label', `Level ${lv}`); }
     const hp = Math.max(0, Math.min(FULL, Math.ceil(u.hp))), mp = Math.round(u.mana ?? FULL); if (t.h !== hp) { t.h = hp; t.hp.style.transform = `scaleX(${hp / FULL})`; } if (t.m !== mp) { t.m = mp; t.mp.style.transform = `scaleX(${mp / FULL})`; }
     const o = near || u.show > 0.4 ? '1' : (u.show / 0.4).toFixed(2); if (t.o !== o) t.style.opacity = t.o = o;
     t.style.transform = `translate(${(at[0] * VW).toFixed(1)}px, ${(at[1] * VH + (own ? 5 : 0)).toFixed(1)}px) translate(-50%, -100%) scale(${own ? own.big : k === 'me' ? Math.max(1, Math.min(1.35, Math.min(VW, VH) / 520)).toFixed(2) : Math.max(0.75, Math.min(1, 1.15 - far * 0.03)).toFixed(2)})`; return true;
