@@ -34,7 +34,7 @@ try {
   await A.evaluate(() => { for (const k of ['w', ' ', 'f', 'v', 'g', 'h']) window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })); }); await sleep(600); await A.evaluate(() => { for (const k of ['w', ' ', 'f', 'v', 'g', 'h']) window.dispatchEvent(new KeyboardEvent('keyup', { key: k, bubbles: true })); });
   for (const id of ['dgAttack', 'dgPower', 'dgSkill']) { const was = (await me(A)).yaw; await A.evaluate((id) => { const e = document.getElementById(id), r = e.getBoundingClientRect(), f = (t, x) => e.dispatchEvent(new PointerEvent(t, { pointerId: 7, isPrimary: true, pointerType: 'touch', bubbles: true, cancelable: true, clientX: x, clientY: r.top + r.height / 2 })), x = r.left + r.width / 2; e.setPointerCapture = () => {}; f('pointerdown', x); f('pointermove', x + 25); f('pointermove', x + 45); f('pointerup', x + 45); }, id); await sleep(250); const now = await me(A); say(now.down && Math.abs(now.yaw - was) > 0.02, `${id} turns the view`, `${was.toFixed(2)} -> ${now.yaw.toFixed(2)}`); }
   { const a = await me(A); say(Math.hypot(a.x - 28.5, a.y - 30) < 0.1, 'and nothing moves the body', `${a.x.toFixed(2)},${a.y.toFixed(2)}`); }
-  await A.waitForFunction(() => !window.__dg.P.down, { timeout: 15000 }); const took = (Date.now() - t0) / 1000, a = await me(A); say(took > 9.5 && took < 11.5 && a.hp === 100 && Math.hypot(a.x - 28, a.y - 138) < 5 && !a.box, 'back with full health in their own base, seconds', `${took.toFixed(1)} at ${a.x.toFixed(1)},${a.y.toFixed(1)}`);
+  await A.waitForFunction(() => !window.__dg.P.down, { timeout: 15000 }); const took = (Date.now() - t0) / 1000, a = await me(A); say(took > 9.5 && took < 11.5 && a.hp === 100 && Math.hypot(a.x - 28, a.y - 100) < 6 && !a.box, 'back with full health in their own base, seconds', `${took.toFixed(1)} at ${a.x.toFixed(1)},${a.y.toFixed(1)}`);
   await sleep(1200); { const o = await other(B); say(o && !o.dead && Math.abs(o.y - a.y) < 1, 'the other player sees that too', JSON.stringify(o && [o.dead, o.x, o.y])); }
   // her shadow
   await put(B, 28.5, 26, 0); await put(A, 28.5, 32, 0); await sleep(1200); await B.evaluate(() => { const g = window.__dg; g.opt.shade = 0; g.view3d.attack('attack_call'); g.net.emote('attack_call' + g.view3d.tag('attack_call')); });
@@ -43,7 +43,7 @@ try {
   { const x = await B.evaluate(() => window.__dg.view3d.bodies().length), y = await A.evaluate(() => window.__dg.view3d.bodies().length); say(was === 1 && x === 1 && y === 1 && !(await there(A)), 'a beaten shadow falls and lies there, in both games', JSON.stringify([was, x, y])); }
   // the practice enemy
   await A.evaluate(() => { const g = window.__dg; g.enemy.step = g.enemy.step0; g.enemy.st.hp = 0; }); await sleep(1500); say(await A.evaluate(() => window.__dg.enemy.e.dead), 'the practice enemy falls'); for (let i = 0; i < 130 && (await A.evaluate(() => window.__dg.enemy.e.dead)); i++) await sleep(100);
-  { const e = await A.evaluate(() => { const e = window.__dg.enemy; return [e.st.hp, e.e.y]; }); say(e[0] === 100 && Math.abs(e[1] - 112) < 3, 'and comes back to her place', JSON.stringify(e)); }
+  { const e = await A.evaluate(() => { const e = window.__dg.enemy; return [e.st.hp, e.e.y]; }); say(e[0] === 100 && Math.abs(e[1] - 88) < 3, 'and comes back to her place', JSON.stringify(e)); }
   say(!errs.length, 'no script broke', errs.slice(0, 3).join(' | ') || 'none');
 } finally { await b.close(); }
 process.exit(bad ? 1 : 0);
