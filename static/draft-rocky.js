@@ -1,20 +1,17 @@
-// The Draft Game's rocky floor: one solid piece, the ground and every boulder on it (GPTcode/3d/out/rocky_claude: rocks.py made it,
-// rocky_floor.blend shows it). Half the ground is Claude's drawing, in its own colour, with its cracks; half is Codex's, toned
-// down, on plates a small step higher. Every patch lies turned to another part of the drawing, so nothing repeats. Nobody walks through the boulders, but (release 113)
+// The Draft Game's rocky floor: one solid piece, the ground and every boulder on it (GPTcode/3d/out/small_map: rocks.py made it). Half the ground is Claude's drawing, in its own colour, with its cracks; half is Codex's, toned
+// down. Every patch lies turned to another part of the drawing, so nothing repeats. Nobody walks through the boulders, but (release 113)
 // anyone can walk up their slopes, jump onto them and stand on top: heights.bin says how high the land is everywhere
 // (heights.py made it). They never move the camera (release 122). Nothing moves. The land is flat (release 117).
-// (14 Dec 2026, the owner: "Reduced the number of rocks greatly. I want just the same amount and variation as the previous ones. I dont like those elevated rock floors as well") as many rocks to the square, of the same kinds and
-// sizes, as on the map before this one, and no raised ground at all: the plates and the great flat-topped ones are gone (GPTcode/3d/out/rocky_sides: edit.py).
-import { CLEAR } from '/static/draft-border.js?v=204';
+import { CLEAR } from '/static/draft-border.js?v=205'; import { HOME, T } from '/static/draft-grass.js?v=209';
 const DIR = '/static/draft-rocky/', V = 6, LO = -24, SP = 104, ZLO = -88, ZSP = 232, STRIPS = 7;
 // where the bare earth is: static/draft-land.js (15 Dec 2026, the two-lane map: the rocky field in the middle with its bowed walls of rock, a lane on either side, the safe crossing)
-export { bd } from '/static/draft-land.js?v=202'; import { LAND, landPicture } from '/static/draft-land.js?v=202';
+export { bd } from '/static/draft-land.js?v=203'; import { LAND, landPicture } from '/static/draft-land.js?v=203';
 
 // (a rock between the eye and one's own character is thinned out just there, so that nobody is lost behind the tall ones; the view itself never moves by that)
 export const SEEN = `float gone(vec3 q) { vec3 a = cameraPosition, d = uMe - a; float l = dot(d, d), t = clamp(dot(q - a, d) / l, 0.0, 1.0), r = length(q - a - d * t), far = sqrt(l) * (1.0 - t); return (1.0 - smoothstep(0.55, 1.05, r)) * smoothstep(0.35, 0.8, far); } bool holed(vec3 q) { float k = gone(q); if (k <= 0.0) return false; vec2 f = mod(floor(gl_FragCoord.xy), 4.0); float z = mod(f.x * 5.0 + f.y * 7.0 + floor(f.y * 0.5) * 3.0, 16.0); return k * 16.0 > z + 0.5; }`;
 export function createRocky({ THREE, scene, ground, maxAniso, small = false }) {
   const less = (t, most) => { const i = t.image, w = i.naturalWidth || i.width, h = i.naturalHeight || i.height, k = most / Math.max(w, h); if (k >= 1) return t; const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, c.width, c.height); c.way = i.way ? { src: i.way.src, most } : /^https?:/.test(i.src) ? { src: i.src, most } : null; c.once = !!c.way; t.image = c; return t; };      // (a phone's pictures: smaller, to keep within what it can hold)
-  const SH = 10, u = { uSh: { value: Array.from({ length: SH }, () => new THREE.Vector4(0, 0, 1, 0)) }, uFt: { value: new Float32Array(SH) }, uEye: { value: new THREE.Vector2(28.5, 33) }, uFwd: { value: new THREE.Vector2(0, -1) }, uCodex: { value: null }, uMine: { value: null }, uCracks: { value: null }, uMap: { value: null }, uGrass: { value: null }, uLand: { value: landPicture(THREE) }, uMe: { value: new THREE.Vector3(0, -99, 0) } };
+  const SH = 10, u = { uSh: { value: Array.from({ length: SH }, () => new THREE.Vector4(0, 0, 1, 0)) }, uFt: { value: new Float32Array(SH) }, uEye: { value: new THREE.Vector2(...HOME) }, uFwd: { value: new THREE.Vector2(0, -1) }, uCodex: { value: null }, uMine: { value: null }, uCracks: { value: null }, uMap: { value: null }, uGrass: { value: null }, uLand: { value: landPicture(THREE) }, uMe: { value: new THREE.Vector3(0, -99, 0) } };
   let on = false, tris = 0;
   const picture = (name, o = {}) => new Promise((ok, no) => new THREE.TextureLoader().load(`${DIR}${name}.webp?v=${V}`, (t) => { if (small && name === 'map') less(t, 1024); t.colorSpace = THREE.NoColorSpace; t.anisotropy = maxAniso; t.wrapS = t.wrapT = o.clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping; ok(t); }, undefined, no));
   const got = (r) => { if (!r.ok) throw new Error('rocky floor'); return r; };
@@ -55,7 +52,7 @@ export function createRocky({ THREE, scene, ground, maxAniso, small = false }) {
           c = mix(A, B, a);
           { float w = land(p).b, on = 1.0 - smoothstep(-0.5, 0.9, w + (grain - 0.54) * 2.4 + (m.b - 0.5) * 1.6); c = mix(c * vec3(0.955, 0.93, 0.915), mix(c, vec3(0.865, 0.715, 0.560), 0.46), on); }
           if (out_ > -9.0 && vP.y < 0.08) {      // where the rocks end: bare earth first in tufts, then the meadow itself, over some fifteen steps
-            vec2 gu = vec2((28.5 - p.x) / 3.088235 + 0.46, (p.y - 33.0) / 3.088235 + 0.5); vec3 gr = texture2D(uGrass, gu).rgb;
+            vec2 gu = vec2((${HOME[0].toFixed(1)} - p.x) / ${T.toFixed(6)} + 0.46, (p.y - ${HOME[1].toFixed(1)}) / ${T.toFixed(6)} + 0.5); vec3 gr = texture2D(uGrass, gu).rgb;
             float edge = out_ + (m.g - 0.5) * 8.0 + (m.b - 0.5) * 6.0 + (grain - 0.54) * 7.0, leaf = (0.62 - gr.g) * 5.0;      // the dark drawn tufts reach furthest into the bare earth
             vec3 dry = mix(c, vec3(0.70, 0.66, 0.36), 0.75); c = mix(c, dry, smoothstep(-5.5, 1.5, edge)); green = smoothstep(-0.55, 0.55, edge + leaf);
             gr = mix(gr, vec3(0.612, 0.769, 0.338), smoothstep(9.0, 46.0, distance(p, uEye))); c = mix(c, gr, green);

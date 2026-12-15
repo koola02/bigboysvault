@@ -1,7 +1,7 @@
 // What guards the bases' fountains, to be seen (the owner, 13 Dec 2026): "an animation effect when a character is hitting ... the fountain which should be visible to all"; "the power sends powerful attack to the enemy one at a time"; "an animation
 // of fountain got destroyed". What has happened is told by the server (src/draft_war.rs) and handed on by static/draft-war.js; here it is only drawn, in the bases' own colours. (The shields on the stairs are gone since 15 Dec 2026: towers guard the
 // lanes now, static/draft-towers.js.)
-import { UPON } from '/static/draft-bases.js?v=206';
+import { UPON } from '/static/draft-bases.js?v=207';
 
 const HUE = { blue: ['#37c8ff', '#b9f3ff', '#7a7cff'], dark: ['#ff2d55', '#ffb0b8', '#a03cff'] };
 const FLIGHT = 0.52;      // (seconds: as long as the server's)

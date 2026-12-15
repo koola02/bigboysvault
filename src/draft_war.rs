@@ -12,6 +12,7 @@
 //! In the casual game whoever comes in goes to the smaller of the two teams (src/draft_live.rs, camp).
 
 use crate::draft_plan::TOWERS;
+pub use crate::draft_plan::{AT, FLOOR, FOOT, STAIRS};
 use crate::draft_tune as tune;
 use serde_json::{json, Value};
 use std::collections::{HashMap, VecDeque};
@@ -20,13 +21,6 @@ use std::time::{Duration, Instant};
 /// A lane's outer tower, and the one by the base.
 pub const TOWER: [f64; 2] = [1000.0, 1500.0];
 pub const FOUNTAIN: f64 = 2000.0;
-/// The bases' middles on the map, and which way their front looks along it (as in static/draft-bases.js): side 0 blue, side 1 dark.
-pub const AT: [(f64, f64, f64); 2] = [(28.0, 112.0, -1.0), (28.0, -56.0, 1.0)];
-/// The stairs, left and right as whoever comes from the field sees them (the owner, 15 Dec 2026: "instead of 3 just make it 2 wide side stairs facing their lanes"): from which angle to which (degrees).
-pub const STAIRS: [[(f64, f64); 2]; 2] = [[(188.0, 242.0), (298.0, 352.0)]; 2];
-/// How far from the middle the floor goes, and the stairs.
-pub const FLOOR: f64 = 12.7;
-pub const FOOT: f64 = 17.0;
 /// Nobody strikes further than this (the longest reach is 38).
 const REACH: f64 = 44.0;
 /// The base's own power: how often, how hard, how long its light is on its way.
@@ -218,7 +212,7 @@ pub fn stair(base: usize, x: f64, y: f64) -> Option<usize> {
     if r > FOOT || r < FLOOR {
         return None;
     }
-    STAIRS[base].iter().position(|(from, to)| (a >= *from && a <= *to) || (a + 360.0 >= *from && a + 360.0 <= *to))
+    STAIRS.iter().position(|(from, to)| (a >= *from && a <= *to) || (a + 360.0 >= *from && a + 360.0 <= *to))
 }
 
 fn inside(base: usize, x: f64, y: f64) -> bool {

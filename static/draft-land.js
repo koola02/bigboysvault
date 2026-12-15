@@ -9,13 +9,25 @@ const MID = 28, half = ([x, y]) => [-x || 0, -y || 0], put = (l) => l.map(([x, y
 // a line through all of these, round at every one (n pieces between two)
 export function round(p, n) { const q = [p[0], ...p, p[p.length - 1]], out = []; for (let i = 1; i < q.length - 2; i++) { const [a, b, c, d] = q.slice(i - 1, i + 3); for (let k = 0; k < n; k++) { const t = k / n, f = (j) => 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t * t * t); out.push([f(0), f(1)]); } } out.push(p[p.length - 1]); return out; }
 const back = (l) => [...l].reverse();
-// how far each base's middle is from the map's, and which way its stairs look: 35 degrees to the front of straight sideways (static/draft-bases.js STAIRS, the middle of each). A lane sets out along that very line, so that it runs into the middle of them
+// how far each base's middle is from the map's, and which way its stairs look: 35 degrees to the front of straight sideways. A lane sets out along that very line, so that it runs into the middle of them
 const BASE = 84, DOOR = (35 * Math.PI) / 180, out = (side, r) => [side * Math.cos(DOOR) * r, -BASE + Math.sin(DOOR) * r], START = [17, 20, 23, 26, 29, 32.5].map((r) => out(-1, r));
 const LEFT = [...START, [-30.4, -62.3], [-33.4, -58.9], [-36.4, -53.6], [-38.9, -46.3], [-39.5, -39], [-38.1, -29.5], [-35.9, -18.6], [-36.3, -7.9], [-38.6, 3.5], [-39.6, 14.8], [-39.1, 26], [-36.9, 37], [-36.2, 46], [-35.9, 53.2], [-33.6, 58.7], [-30.4, 62.3], ...back(START).map(([x, y]) => [x, -y])], CROSSING = [[-35.9, -18.9], [-26.2, -15.7], [-13.7, -9], [0, 0], [13.7, 9], [26.2, 15.7], [35.9, 18.9]];
 // the border, all the way round (the owner, 16 Dec 2026, over a drawing of it: "I dont want the border curvy"): close round the back of each base, from beside it straight out on a slant, then one long straight side, and straight in again to the other base; the corners soft
 const ROUND = 21.8, SIDE = 44, SOFT = 12, turn = (cx, cy, r, from, to, n) => Array.from({ length: n + 1 }, (_, i) => { const a = ((from + ((to - from) * i) / n) * Math.PI) / 180; return [cx - Math.sin(a) * r, cy - Math.cos(a) * r]; }), along = (a, b, n) => Array.from({ length: n - 1 }, (_, i) => [a[0] + ((b[0] - a[0]) * (i + 1)) / n, a[1] + ((b[1] - a[1]) * (i + 1)) / n]);
 const CORNER = -BASE + (ROUND - (SIDE - SOFT) * Math.cos(Math.PI / 6) - SOFT) / -0.5, HEAD = turn(0, -BASE, ROUND, 0, 60, 6), BEND = turn(SOFT - SIDE, CORNER, SOFT, 60, 90, 4), TOP = [...HEAD, ...along(HEAD[6], BEND[0], 8), ...BEND], WEST = [...TOP, ...along(BEND[4], [-SIDE, -CORNER], 16), ...back(TOP).map(([x, y]) => [x, -y])];
 export const border = (n) => { const p = [...WEST, ...WEST.map(half).slice(1)]; return put(round([p[p.length - 2], ...p, p[1]], n).slice(n, -n - 1)); };
+// (16 Dec 2026, the owner: "Can we make sure we remove the old ones when we patch or update so it wont return to their old state") whatever goes by the map reads it here, nobody keeps numbers of their own; the server's
+// (src/draft_plan.rs) are made from these by tests/browser/plan.mjs, and tests/browser/border.mjs looks whether all of it lies on this map:
+// the piece of land the game works with, the small map's picture too: the border and a little more
+export const MAP = { x0: MID - SIDE - 2, x1: MID + SIDE + 2, y0: Math.floor(MID - BASE - ROUND - 1), y1: Math.ceil(MID + BASE + ROUND + 1), mid: MID };
+// the bases' middles (the blue one first) and their stairs: from which angle to which, left and right as whoever comes from the field sees them, their middle looking along the lanes' beginning; how far out the bases' floor goes, and how far the stairs' foot
+export const MIDDLES = [{ x: MID, y: MID + BASE }, { x: MID, y: MID - BASE }], DOORS = ((d) => [[180 + d - 27, 180 + d + 27], [360 - d - 27, 360 - d + 27]])(Math.round((DOOR * 180) / Math.PI)), FLOOR = 12.7, FOOT = 17.3;
+// which half of the rocky ground (0 the dark base's, 1 the blue one's): the safe way across lies between them
+export const halfOf = (x, y) => (y < MID + (CROSSING[0][1] / CROSSING[0][0]) * (x - MID) ? 0 : 1);
+// where somebody to practise on stands (static/draft-enemy.js, for checks only): on the open ground before the dark base, far from where players set out and as far as can be from the titans' homes
+export const PRACTICE = { x: MID + 0.5, y: MID - 60 };
+// and where the checks have their players meet (tests/browser): open level ground between the blue base and the middle
+export const MEET = { x: MID, y: MID + 32 };
 // the two lanes, each from the dark base (the upper one) to the blue one: 0 the left one, 1 the right one; and the safe way across, from the left lane to the right
 export const lanes = (n) => [put(round(LEFT, n)), put(round(back(LEFT).map(half), n))], crossing = (n) => put(round(CROSSING, n));
 // (half as wide as they are; a lane opens out towards the foot of its stairs; VERGE: the strip of meadow along each)
@@ -32,10 +44,10 @@ export const DENS = put([...HOMES, ...HOMES.map(half)]);
 const DARK = [[0, 1, -28.6, -70], [0, 0, -42, -31], [1, 1, 28.6, -70], [1, 0, 42, -31]];
 export const TOWERS = [...DARK.map(([l, t, x, y]) => { const [a, b] = half([x, y]); return [0, 1 - l, t, a + MID, b + MID]; }), ...DARK.map(([l, t, x, y]) => [1, l, t, x + MID, y + MID])];
 // the bases' middles, and the paving round them: only a narrow way along the foot of each, from one stair to the other
-export const PAVED = [{ x: MID, y: MID + BASE, r: 20.5 }, { x: MID, y: MID - BASE, r: 20.5 }];
+export const PAVED = MIDDLES.map((p) => ({ ...p, r: 20.5 }));
 
 // ---------------------------------------------------------------- how far it is to each of these, worked out once for every square and some way round the map; between two of them in a straight line
-export const GX = -34, GY = -95, GW = 125, GH = 247;
+export const GX = -34, GY = -95, GW = 125, GH = 249;      // (both one more than a fourfold: chart goes by fours)
 const far = (l, shut) => { const m = l.length - (shut ? 0 : 1), S = new Float64Array(m * 5); for (let i = 0; i < m; i++) { const [a, b] = l[i], [c, d] = l[(i + 1) % l.length], x = c - a, y = d - b; S.set([a, b, x, y, 1 / Math.max(1e-9, x * x + y * y)], i * 5); }
   return (x, y) => { let best = 1e9, odd = false; for (let i = 0; i < S.length; i += 5) { const px = x - S[i], py = y - S[i + 1], vx = S[i + 2], vy = S[i + 3], t = Math.max(0, Math.min(1, (px * vx + py * vy) * S[i + 4])), ex = px - vx * t, ey = py - vy * t, d = ex * ex + ey * ey; if (d < best) best = d; if (shut && (py < 0) !== (py - vy < 0) && px < (py / vy) * vx) odd = !odd; } return odd ? -Math.sqrt(best) : Math.sqrt(best); }; };
 function chart(f) {      // every fourth square first; those in between only near the line itself

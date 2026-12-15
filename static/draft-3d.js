@@ -8,14 +8,14 @@
 // background, and the character - a blank stage for the new design. Release 105: the floor is a drawn anime meadow.
 import * as THREE from 'three';
 import { createCameraRig } from '/static/draft-camera.js?v=231';
-import { createTitans } from '/static/draft-titans.js?v=223';
+import { createTitans } from '/static/draft-titans.js?v=224';
 import { createCreeps } from '/static/draft-creeps.js?v=203';
 import { createFalls } from '/static/draft-falls.js?v=203';
-import { createGrass } from '/static/draft-grass.js?v=208';
-import { createRocky, bd } from '/static/draft-rocky.js?v=214';
-import { LAND, landPicture, TOWERS } from '/static/draft-land.js?v=202'; import { createTowers } from '/static/draft-towers.js?v=201'; import { createBushes } from '/static/draft-bushes.js?v=201'; import { createBorder, pavePicture, PAVING, CLEAR, edge, keep as fence, height as wallAt } from '/static/draft-border.js?v=204';      // (14 Dec 2026) the curved wall round the map, and the paving round the bases
-import { createBases, spot, OFF, BASES, FOOT, seen } from '/static/draft-bases.js?v=206';      // (13 Dec 2026) the two sides' bases
-import { createGuard } from '/static/draft-guard.js?v=206';      // and what guards them
+import { createGrass } from '/static/draft-grass.js?v=209';
+import { createRocky, bd } from '/static/draft-rocky.js?v=215';
+import * as PLAN from '/static/draft-land.js?v=203'; const { LAND, landPicture, TOWERS, MAP } = PLAN; import { createTowers } from '/static/draft-towers.js?v=202'; import { createBushes } from '/static/draft-bushes.js?v=202'; import { createBorder, pavePicture, PAVING, CLEAR, LIP, edge, keep as fence, height as wallAt } from '/static/draft-border.js?v=205';      // (14 Dec 2026) the wall round the map, and the paving round the bases
+import { createBases, spot, OFF, BASES, FOOT, seen } from '/static/draft-bases.js?v=207';      // (13 Dec 2026) the two sides' bases
+import { createGuard } from '/static/draft-guard.js?v=207';      // and what guards them
 import { createBasic, MOVES as FIGHT, ROUND } from '/static/draft-basic.js?v=214';      // (release 137)
 import { createSkill, longAim, LASER } from '/static/draft-skill.js?v=211';      // (release 141)
 import { createPower } from '/static/draft-power.js?v=208';
@@ -30,12 +30,12 @@ import { dealt, slowing, pushing, reachOf, farther, farPart, centreOf, shadowOf,
 import { createYuna } from '/static/draft-yuna.js?v=204';      // Yuna: what moves on her
 import { createEmissary } from '/static/draft-emissary.js?v=203';      // the White Emissary: what moves on her, and on her shadows
 import { createShades, THROW, CALL, ALL, strikes } from '/static/draft-shades.js?v=216';      // and her powers
-import { createAngel, SHEAR, STRING, SEND } from '/static/draft-angel.js?v=211';      // and her powers
+import { createAngel, SHEAR, STRING, SEND } from '/static/draft-angel.js?v=212';      // and her powers
 import { createKairi } from '/static/draft-kairi.js?v=202';      // (the owner, 12 Dec 2026) Kairi the mage: his head by the side it is seen from, his rising hair
-import { createVolt, VOLT, ORBS } from '/static/draft-volt.js?v=205';      // and his black and white lightning
+import { createVolt, VOLT, ORBS } from '/static/draft-volt.js?v=206';      // and his black and white lightning
 import { createKaede } from '/static/draft-kaede.js?v=201';      // (release 168) what moves on Kaede as she fights
 import { createAuras } from '/static/draft-auras.js?v=202';
-import { createHeal } from '/static/draft-heal.js?v=202';
+import { createHeal } from '/static/draft-heal.js?v=203';
 import { createCats, CAT } from '/static/draft-cats.js?v=209';      // (release 135) Sora's (felis)
 import { createFury, FURY } from '/static/draft-fury.js?v=202';      // (release 169) her killer instinct
 import { createBody } from '/static/draft-body.js?v=210';
@@ -50,7 +50,7 @@ const HIS = { taurion: { attack_cut1: [0.85, 0.1, 0.5, 0.525], attack_cut2: [0.7
 const GROW = { busy: 1.05, at: 0.3, up: 0.6, get long() { return tune('c.taurion.grow', 10); }, down: 0.6, get size() { return tune('c.taurion.size', 1.8); } };
 const cutBy = (p, mv) => (HIS[p.c.id] && HIS[p.c.id][mv]) || CUTS[mv];
 import { createSlim } from '/static/draft-slim.js?v=203';      // (14 Dec 2026) on phones: everything kept once
-import { createBackdrop } from '/static/draft-backdrop.js?v=203';
+import { createBackdrop } from '/static/draft-backdrop.js?v=204';
 
 export function start(ctx) {
   const { host, world: W, P, opt, frameOf, dirOfAngle, ready, things } = ctx;
@@ -75,7 +75,7 @@ export function start(ctx) {
 
   // ------------------------------------------------------------------ the floor: plain, or a ground picture uploaded on Game Access
   // (release 169) two places: the game lobby (static/draft-lobby.js), where the game opens, and the battle map (the meadow), loaded the first time it is gone to
-  const meadow = new THREE.Group(); meadow.visible = false; scene.add(meadow);
+  if (W.mid == null) { P.x = MAP.mid + 0.5; P.y = MAP.mid + 5; }      /* (until a game says where somebody sets out) */ Object.assign(W, MAP); const meadow = new THREE.Group(); meadow.visible = false; scene.add(meadow);
   let grass = null, backdrop = null, lobby = null, inLobby = ctx.place === 'lobby', opening = {}; const sunk = (x, y) => (grass && !inLobby ? grass.drop(x, y) : 0);
   const span = Math.max(W.x1 - W.x0, W.y1 - W.y0) + 40, gr = things.GROUNDS[0];
   let gmat;
@@ -91,7 +91,7 @@ export function start(ctx) {
   const down = new Set(), STOOD = TOWERS.map(([s, l, t, x, y]) => [`${s}${l * 2 + t}`, x, y]); function towerAt(x, y) { for (const [id, X, Y] of STOOD) { const a = x - X, b = y - Y; if (a < 1.3 && a > -1.3 && b < 1.3 && b > -1.3 && a * a + b * b < 1.69) return down.has(id) ? 0 : 4.8; } return 0; }
   const towers = { set(l) { down.clear(); for (const t of l) if (t.dead) down.add(t.id); if (floor3 && floor3.towers) floor3.towers.set(l); }, shoot(id, to) { if (floor3 && floor3.towers) floor3.towers.shoot(id, to); }, flash(id) { if (floor3 && floor3.towers && floor3.towers.flash) floor3.towers.flash(id); }, of: () => floor3 && floor3.towers };
   function createFloor() {
-    const g = createGrass({ THREE, scene: meadow, ground, maxAniso, land: landPicture(THREE), pave: { PAVING, LAND, picture: pavePicture(THREE, maxAniso) }, hole: { bd, BD: LAND + CLEAR + OFF.replace('return min(', 'return min(clearOf(p), min(').replace('; }', '); }') } }), r = createRocky({ THREE, scene: meadow, ground, maxAniso, small: matchMedia('(pointer: coarse)').matches }), b = createBases({ THREE, scene: meadow, maxAniso, small: matchMedia('(pointer: coarse)').matches }); const w = createBorder({ THREE, scene: meadow, maxAniso, small: matchMedia('(pointer: coarse)').matches, brush: r.ready.then(() => r.brush) }); const t = createTowers({ THREE, scene: meadow, W: { heightAt: (x, y) => Math.max(r.height(x, y), b.height(x, y)) } /* (the land they stand on, without themselves) */, phone: matchMedia('(pointer: coarse)').matches, maxAniso, noise: (n, x, y, v) => { const s = ctx.sound(); if (s) s.at(n, x, y, v); }, warm: async (l, pics) => { for (const o of l) await compiled(o, camera, scene).catch(() => {}); for (const x of pics || []) if (x) renderer.initTexture(x); } }); const h = createBushes({ THREE, scene: meadow, W: { heightAt: (x, y) => r.height(x, y) }, phone: matchMedia('(pointer: coarse)').matches, maxAniso }); floor3 = { rocky: r, bases: b, border: w, towers: t };
+    const g = createGrass({ THREE, scene: meadow, ground, maxAniso, land: landPicture(THREE), pave: { PAVING, LAND, picture: pavePicture(THREE, maxAniso) }, hole: { bd, BD: LAND + LIP + CLEAR + OFF.replace('return min(', 'return min(clearOf(p), min(').replace('; }', '); }') } }), r = createRocky({ THREE, scene: meadow, ground, maxAniso, small: matchMedia('(pointer: coarse)').matches }), b = createBases({ THREE, scene: meadow, maxAniso, small: matchMedia('(pointer: coarse)').matches }); const w = createBorder({ THREE, scene: meadow, brush: r.ready.then(() => r.brush) }); const t = createTowers({ THREE, scene: meadow, W: { heightAt: (x, y) => Math.max(r.height(x, y), b.height(x, y)) } /* (the land they stand on, without themselves) */, phone: matchMedia('(pointer: coarse)').matches, maxAniso, noise: (n, x, y, v) => { const s = ctx.sound(); if (s) s.at(n, x, y, v); }, warm: async (l, pics) => { for (const o of l) await compiled(o, camera, scene).catch(() => {}); for (const x of pics || []) if (x) renderer.initTexture(x); } }); const h = createBushes({ THREE, scene: meadow, W: { heightAt: (x, y) => r.height(x, y) }, phone: matchMedia('(pointer: coarse)').matches, maxAniso }); floor3 = { rocky: r, bases: b, border: w, towers: t };
     return { ready: Promise.all([g.ready, r.ready.then(g.open).catch((err) => console.error(err)), b.ready.catch((err) => console.error(err)), w.ready.catch((err) => console.error(err)), t.ready().catch((err) => console.error(err)), h.ready().catch((err) => console.error(err))]), update: (...x) => { g.update(...x); r.update(...x); b.update(...x); }, drop: g.drop, height: (x, y) => Math.max(r.height(x, y), b.height(x, y), towerAt(x, y)) + wallAt(x, y) /* (the wall stands on the land under it, up on the cliffs too) */, get on() { return g.on; }, count: () => g.count() + r.count() + b.count() + w.count() + h.count() };
   }
   // (release 105) the drawn meadow, unless a ground picture was uploaded; if it can't load, the plain floor stays
@@ -113,7 +113,7 @@ export function start(ctx) {
   let isOpen = false, tidyAt = 0; const shadeScenes = [];
   // on a phone, every few seconds: whoever is not in the game any more leaves the memory
   function tidy() {
-    const t = performance.now(); if (!slim || t - tidyAt < 4000) return; tidyAt = t; const here = [...people, next, target, mate, enemy, ...crowd.values()].filter(Boolean), now = slim.texturesOf(scene); for (const p of here) for (const x of picsOf(p)) now.add(x);
+    const t = performance.now(); if (!slim || t - tidyAt < 4000) return; tidyAt = t; const here = [...people, next, mate, enemy, ...crowd.values()].filter(Boolean), now = slim.texturesOf(scene); for (const p of here) for (const x of picsOf(p)) now.add(x);
     if (!LIGHT && here.some((p) => p.c.id === 'emissary')) for (const s of shadeScenes) for (const x of slim.texturesOf(s)) now.add(x);      // (her shadows' pictures stay while she is there, where there is room: they rise again and again)
     slim.sweep(now); for (const [url, at] of left) if (here.some((p) => p.c.model === url)) left.delete(url); else if (t - at > 12000) { const g = models.get(url); left.delete(url); models.delete(url); if (g) g.then(slim.leave, () => {}); }
     for (const url of models.keys()) if (/draft-people\/(?!shade_)/.test(url) && !left.has(url) && !here.some((p) => p.c.model === url) && url !== P.c.model) left.set(url, t);
@@ -125,7 +125,7 @@ export function start(ctx) {
   function leave() {
     const was = {}; for (const k of Object.keys(ctx)) if (/^on[A-Z]/.test(k) && typeof ctx[k] === 'function') { was[k] = ctx[k]; ctx[k] = () => {}; } was.sound = ctx.sound; ctx.sound = () => null;
     try {
-      const olds = [...people, enemy, target, mate, ...crowd.values()].filter(Boolean); for (const p of olds) { heal.stop(p); heldBack.stop(p); p.hit = p.reel = null; p.once = p.greet = ''; p.grown = null; p.fury = 0; p.e.grow = 1; if (p.model) p.model.scale.setScalar(1); p.gone = true; shades.put(p); skill.put(p); volt.put(p); angel.put(p); basic.put(p); if (p !== people[0] && !crowd.has(p.k)) p.gone = false; } for (const p of crowd.values()) away(p); crowd.clear(); listed = []; hauls.clear(); if (people[0]) people[0].stale = true;
+      const olds = [...people, enemy, mate, ...crowd.values()].filter(Boolean); for (const p of olds) { heal.stop(p); heldBack.stop(p); p.hit = p.reel = null; p.once = p.greet = ''; p.grown = null; p.fury = 0; p.e.grow = 1; if (p.model) p.model.scale.setScalar(1); p.gone = true; shades.put(p); skill.put(p); volt.put(p); angel.put(p); basic.put(p); if (p !== people[0] && !crowd.has(p.k)) p.gone = false; } for (const p of crowd.values()) away(p); crowd.clear(); listed = []; hauls.clear(); if (people[0]) people[0].stale = true;
       for (let i = 0; i < 320; i++) {
         blows.length = 0; for (const f of [power, sun, crows, trail, taurion, swords, fury]) f.update([], 0.1); stepCats([], 0.1); basic.step(0.1); angel.step(0.1); shades.step(0.1, camera.position); volt.step(0.1); skill.step(0.1); heal.update(0.1); heldBack.update(0.1);
         if (i % 10 === 9 && !Object.values(leftovers()).some((n) => n > 0)) break;
@@ -135,8 +135,8 @@ export function start(ctx) {
   async function enter(where) {
     const to = where === 'lobby'; isOpen = false; if (!to) hurry = true; if (NEAR === 5) { const old = to ? meadow : lobby && lobby.group; if (old && old.visible) { old.visible = false; slim.letGo(old); } } for (const p of [...people, enemy]) if (p) shades.put(p); await (to ? openLobby() : Promise.all([openField(), titans ? Promise.race([everybody(), new Promise((ok) => setTimeout(ok, 25000))]) : null])); if (slim) { const g = to ? lobby && lobby.group : meadow; if (g) { slim.shapes(g, (o) => { for (let q = o; q; q = q.parent) if (q.name === 'core') return true; return false; }); await slim.handOver(g, renderer); } if (!to) await slim.again(/draft-titans/, renderer); tidyAt = performance.now(); } if (been) leave(); been = true; renderer.debug.checkShaderErrors = /[?&]shaders\b/.test(location.search);      /* (asking after each one made the game stand still until the graphics card had answered; ?shaders asks again) */ inLobby = to; meadow.visible = !to; scene.background.set(to ? 0x14121a : 0xdfe6ea); if (lobby) lobby.group.visible = to;
     W.heightAt = to ? lobby.height : grass ? grass.height : () => 0; W.fence = to ? null : fence; W.out = to ? null : (x, y, pad = 0) => edge(x, y) > -pad; shMat.visible = to || !grass; grid.visible = !!opt.grid && !to;
-    for (const p of [target, mate, enemy]) if (p && p.root.parent) p.root.removeFromParent();
-    if (!to && !opt.match && target && target.done) scene.add(target.root); isOpen = true;      /* (nobody hunts behind the loading screen) */
+    for (const p of [mate, enemy]) if (p && p.root.parent) p.root.removeFromParent();
+    isOpen = true;      /* (nobody hunts behind the loading screen) */
   }
   // (release 106) the far mountains and the sky, still pictures; if they can't load, the plain background stays
   // (release 114) the super power's light; the game goes on without it if its pictures can't load
@@ -152,7 +152,7 @@ export function start(ctx) {
   // (the owner, 14 Dec 2026: "character's any attack shouldnt target another character in the same team") the one rule of who may be struck: every attack, the player's own and everybody else's as this game
   // shows them, looks for people here and nowhere else, and nobody ever finds their own side. What heals looks in `friends`
   const owner = (p) => (p && p.ally ? p.ally.by : p), same = (a, b) => { a = owner(a); b = owner(b); if (!a || !b || a.titan || b.titan) return false; if (a === b) return true; const m = sideOf(a), n = sideOf(b); return (m === 'mate' && n === 'mate') || (m === 'foe' && n === 'foe' && !!ctx.sides && ctx.sides()); };      // (a shadow is of the side of whoever called it; where everybody is against everybody, two others are no team)
-  const hits = (p) => p && p.done && p.root.parent && !p.e.dead, anybody = () => [people[0], target, enemy, ...crowd.values(), ...(shades ? shades.all().filter((s) => !s.over).map((s) => s.p) : []), ...(titans ? titans.parts() : []), ...(creeps ? creeps.parts() : [])];
+  const hits = (p) => p && p.done && p.root.parent && !p.e.dead, anybody = () => [people[0], enemy, ...crowd.values(), ...(shades ? shades.all().filter((s) => !s.over).map((s) => s.p) : []), ...(titans ? titans.parts() : []), ...(creeps ? creeps.parts() : [])];
   const foesOf = (by) => (by === enemy ? [people[0], ...(people[0] && shades ? shades.list(people[0]).map((s) => s.p) : [])] : [...anybody(), ...(sideOf(by) === 'mate' ? posts() : [])]).filter((q) => hits(q) && q !== by && !same(by, q)), foes = () => foesOf(people[0]);
   // (13 Dec 2026) what of the enemy's base this player can strike: a tower, or the whole body of the fountain. It is there where they look at it (static/draft-war.js says where)
   const FORT = [0, 1, 2, 3, 4].map((i) => { const c = { id: 'fort', size: 1.6, name: '' }, root = new THREE.Group(); return { k: `b${i}`, c, e: { c, x: 0, y: 0, z: 0, face: 0, move: 'stand', t: 0, cyc: 0, floor: 0, other: true }, size: 1.6, wide: 0.7, root, done: true, fort: true, i }; }); let fortAt = -1, fortNow = [];
@@ -283,7 +283,7 @@ export function start(ctx) {
   // (release 139, the owner's) where her crows come down she comes too, a step short of whoever stands there
   const feet = (p) => (p.e.other ? p.e.z || 0 : p.e.up || 0);
   // (release 162) who is flying or hovering: higher off the ground under them than any plain jump goes (1.14 m); the camera opens its limits for it
-  const ALOFT = 1.3, aloft = () => ({ me: (P.z || 0) > ALOFT, them: [...crowd.values(), target, mate, enemy].some((q) => q && q.done && q.root.parent && feet(q) - W.heightAt(q.e.x, q.e.y) > ALOFT) });
+  const ALOFT = 1.3, aloft = () => ({ me: (P.z || 0) > ALOFT, them: [...crowd.values(), mate, enemy].some((q) => q && q.done && q.root.parent && feet(q) - W.heightAt(q.e.x, q.e.y) > ALOFT) });
   function warp(by, x, y, dx, dy) {
     if (!by.model) return; crows.puff(by.e.x, feet(by), by.e.y, by.size); by.warp = { t: 0, x: by.e.x, y: by.e.y, px: by.e.x, py: by.e.y };
     if (by !== people[0]) return; const q = foes().filter((f) => Math.hypot(f.e.x - x, f.e.y - y) < 0.8)[0]; if (q) { x = q.e.x - dx * 0.8; y = q.e.y - dy * 0.8; } ctx.onWarp(x, y, dx, dy);
@@ -301,7 +301,7 @@ export function start(ctx) {
   const auras = createAuras({ THREE, scene, waist: (p) => waist(p) });      // (14 Dec 2026) the battle spells, on everybody
   const heldBack = createHeal({ THREE, scene, drop: (x, y) => sunk(x, y), dark: true });
   // (release 135) Felis's power: whom her cat goes to, and which cat; held from the moment she begins
-  const CT = { target: -1, enemy: -2, mate: -3 }, ctOf = (n) => (n === ctx.me() ? people[0] : n === -1 ? target : n === -2 ? enemy : n === -3 ? mate : crowd.get(n));
+  const CT = { enemy: -2, mate: -3 }, ctOf = (n) => (n === ctx.me() ? people[0] : n === -2 ? enemy : n === -3 ? mate : crowd.get(n));
   const friends = () => [mate, ...[...crowd.values()].filter((q) => sideOf(q) === 'mate')].filter(hits);
   // (the owner, 12 Dec 2026) Yuna's scissors, her string of light and her angel. Each player's game heals, slows and moves its own player, and shows the same of everybody else
   const sideOf = (p) => (!p ? '' : p.creep ? creeps.side(p) : p === people[0] || p === mate ? 'mate' : ctx.side && p.k ? ctx.side(p.k) : '');
@@ -330,7 +330,7 @@ export function start(ctx) {
         if (own) { if (done) h.back += dt / 0.5; }
         else if (crowd.has(q.k)) {      // another player: their own game moves them; it is seen here at once, and given back to it as soon as its word of it has come
           const nx = e.x, ny = e.y, b = soft(h.back), was = h.last || [w.x0, w.y0]; if (done && t > HAUL.go + 0.25 && (Math.hypot(nx - w.x1, ny - w.y1) < 0.4 || t > HAUL.go + 1)) h.back += dt / 0.25; e.x = x + (nx - x) * b; e.y = y + (ny - y) * b; if (!done) { e.face = Math.atan2(dy, dx); run(e, Math.hypot(e.x - was[0], e.y - was[1]), dt); } h.last = [e.x, e.y];
-        } else { if (h.by === people[0] && !h.fin) { h.fin = done; const m = Math.hypot(x - e.x, y - e.y); e.x = x; e.y = y; e.face = Math.atan2(dy, dx); run(e, m, dt); ctx.onHauled(q.k); } if (done) h.back += dt / 0.5; }
+        } else { if (h.by === people[0] && !h.fin) { h.fin = done; const m = Math.hypot(x - e.x, y - e.y); e.x = x; e.y = y; e.face = Math.atan2(dy, dx); run(e, m, dt); } if (done) h.back += dt / 0.5; }
       }
       // thrown off their balance: held back against it a moment, then after it, and a stumble as it lets go
       const a = -0.13 * Math.sin(Math.PI * Math.min(1, Math.max(0, (t + 0.12) / 0.3))) + 0.2 * soft((t - 0.12) / 0.25) * (1 - soft((t - HAUL.go * 0.8) / 0.45)) * (Math.hypot((h.way || e).x1 - (h.way || e).x0, (h.way || e).y1 - (h.way || e).y0) > 0.3 ? 1 : 0.3) || 0; q.root.rotation.set((a * dy) / l, 0, (-a * dx) / l);
@@ -756,16 +756,14 @@ export function start(ctx) {
   const falls = createFalls({ THREE, W, model, bases: ctx.bases, onLand: (p, hard, n) => { const s = ctx.sound(); if (s) s.at(hard > 0.8 ? 'slam' : n === 1 ? 'hit_ground' : 'land_rock', p.e.x, p.e.y, 0.25 + 0.55 * hard * (p.c.id === 'taurion' ? 1.4 : 1)); } });
   let people = [];
   // (release 120) somebody to aim at: stood still, ahead of where the game starts. (the owner, 13 Dec 2026) Nobody now: the practice enemy, Emisari, stands there (static/draft-enemy.js)
-  const aimAt = null; let target = null;
-  function showTarget() { if (!aimAt) return; if (!target) { target = person({ c: aimAt, x: 28.5, y: 88, z: 0, face: Math.PI / 2, move: 'stand', t: 0, cyc: 0, floor: 0, other: true }); target.k = 'target'; } if (target.done && !target.root.parent) scene.add(target.root); }
   // (release 135) a teammate, for Felis to heal
   const pal = ctx.chars.find((c) => c.id === 'reaper'); let mate = null;
-  function showMate() { if (!pal) return; if (NEAR === 5 && !/^(felis|yuna)$/.test(P.c.id)) { if (mate && mate.root.parent) scene.remove(mate.root); return; }      /* (a phone has enough to draw: there only for who heals) */ if (!mate) { mate = person({ c: pal, x: 25.9, y: 121.6, z: 0, face: Math.PI / 2, move: 'stand', t: 0, cyc: 0, floor: 0, other: true }); mate.k = 'mate'; } if (mate.done && !mate.root.parent) scene.add(mate.root); }
+  function showMate() { if (!pal) return; if (NEAR === 5 && !/^(felis|yuna)$/.test(P.c.id)) { if (mate && mate.root.parent) scene.remove(mate.root); return; }      /* (a phone has enough to draw: there only for who heals) */ if (!mate) { mate = person({ c: pal, x: BASES[0].x - 2.1, y: BASES[0].y - BASES[0].way * 9.6, z: 0, face: Math.PI / 2, move: 'stand', t: 0, cyc: 0, floor: 0, other: true }); mate.k = 'mate'; } if (mate.done && !mate.root.parent) scene.add(mate.root); }
   // (release 123) somebody who fights back (static/draft-enemy.js); she comes once everything else is there
   let enemy = null; const HERS = 99999999;      // (her shadows' number, where another player's have theirs)
   function showEnemy() { const E = ctx.enemy(); if (!E) return; if (!enemy) { enemy = person(E.e); enemy.k = 'enemy'; enemy.no = HERS; } if (enemy.done) fetchShades(); if ((P.down || E.st.hp <= 0) && shades.list(enemy).length) shades.put(enemy);      /* (whoever she beat gets up with nobody round them; beaten, hers go too) */ if (enemy.done && !enemy.root.parent) scene.add(enemy.root); }
-  // on a phone the practice target and team mate, who only stand there, are moved on every fourth picture (all of it at once); hit, hauled or doing something, every one
-  function awake(p, dt) { p.owed = (p.owed || 0) + dt; if (NEAR !== 5 || (p !== target && p !== mate) || p.once || p.greet || p.hit || hauls.has(p) || (p.hpWas != null && p.e.hp !== p.hpWas)) return true; p.lag = ((p.lag || 0) + 1) % 4; return !p.lag || !p.since2 && (p.since2 = 1); }
+  // on a phone the practice team mate, who only stands there, is moved on every fourth picture (all of it at once); hit, hauled or doing something, every one
+  function awake(p, dt) { p.owed = (p.owed || 0) + dt; if (NEAR !== 5 || p !== mate || p.once || p.greet || p.hit || hauls.has(p) || (p.hpWas != null && p.e.hp !== p.hpWas)) return true; p.lag = ((p.lag || 0) + 1) % 4; return !p.lag || !p.since2 && (p.since2 = 1); }
   // (release 108) the other players' characters (static/draft-net.js): the nearest few, the rest when they come closer
   const crowd = new Map(), NEAR = matchMedia('(pointer: coarse)').matches ? 5 : 9;
   function away(p) { drop(p); kaede.put(p); skill.put(p); basic.put(p); angel.put(p); if (!p.ally) shades.put(p); volt.put(p); kairi.put(p); p.gone = true; if (p.model) p.model.traverse((o) => { if (o.isSkinnedMesh) o.skeleton.dispose(); }); }
@@ -935,8 +933,7 @@ export function start(ctx) {
     view = rig.update(dt, null); filmed(dt); if (inLobby) { camera.updateMatrixWorld(); cone.setFromProjectionMatrix(coneM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); }
     makePeople(); stepHauls(dt);
     for (const p of people) if (p.root.visible) update(p, view.yaw, view.pitch, dt);
-    if (!inLobby && !opt.match) showTarget(); if (target && target.done) { target.e.z = W.heightAt(target.e.x, target.e.y); }
-    reels(dt); if (!inLobby && !opt.match) showMate(); if (mate && mate.done) mate.e.z = W.heightAt(mate.e.x, mate.e.y); if (!inLobby && !opt.match) showEnemy(); const shown = [...crowd.values(), target, mate, enemy].filter((p) => p && p.done && p.root.parent); for (const p of shown) if (inLobby ? inView(p, dt) : awake(p, dt)) { update(p, view.yaw, view.pitch, p.owed || dt); p.owed = 0; }
+    reels(dt); if (!inLobby && !opt.match) showMate(); if (mate && mate.done) mate.e.z = W.heightAt(mate.e.x, mate.e.y); if (!inLobby && !opt.match) showEnemy(); const shown = [...crowd.values(), mate, enemy].filter((p) => p && p.done && p.root.parent); for (const p of shown) if (inLobby ? inView(p, dt) : awake(p, dt)) { update(p, view.yaw, view.pitch, p.owed || dt); p.owed = 0; }
     tidy(); titans.update(dt, isOpen && !inLobby && !opt.versus, camera); creeps.update(dt, isOpen && !inLobby && !opt.versus, camera);      /* (versus: a match's loading screen) */ if (inLobby && !all0 && NEAR !== 5 && people[0] && (waited += dt) > 3) everybody();      /* (a phone has no room for them in the lobby: there they come on the way into the battle) */
     if (grass && !inLobby) grass.update(people[0], view.yaw, shades.bodies().length ? [...shades.bodies(), ...shown] : shown);
     { const snd = ctx.sound(); if (snd) { snd.listen(P.x, P.y, view.yaw); for (const p of people) if (p.root.visible) snd.person(p, true); for (const p of shown) snd.person(p, false); } }      // (release 118)
@@ -1036,7 +1033,7 @@ export function start(ctx) {
     flinch: () => { const p = people[0]; if (!p || !p.done || p.c.id !== 'taurion') return; taurion.struck(p); if (p.acts && p.acts.feel_hurt && p.e.move === 'stand' && !p.hit && !p.once) p.greet = 'feel_hurt'; }, taurionInfo: () => taurion.count(),      // (release 180) struck, Taurion takes it on the chest
     big: () => big(people[0]), near: beside, ahead: () => Math.atan2(-Math.cos(rig.yaw), -Math.sin(rig.yaw)), calm: () => { const p = people[0]; if (p && p.hit && /^attack_(poise|omni|beam)$/.test(p.hit.mv)) p.greet = 'neutral'; },
     // Kairi: his beam let go at once is one short burst; his big balls, or everything, over
-    burst: () => { const p = people[0], h = p && p.hit; if (!h || h.mv !== 'attack_beam') return; h.mv = 'attack_zap'; if (p.once === 'attack_beam') p.once = 'attack_zap'; if (p.greet === 'attack_beam') p.greet = 'attack_zap'; }, unvolt: (all1) => volt.calm(people[0], all1), voltInfo: () => ({ ...volt.count(), head: people[0] && kairi.info(people[0]) }), voltSeat: (n, r) => volt.seat(people[0], n, r), room, reaping: () => skill.reaping(people[0]), lasing: () => !!(people[0] && people[0].hit && people[0].hit.mv === 'attack_laser' && people[0].hit.t < LASER.off), armed: () => { const p = people[0]; return !!(p && p.vital && p.vital.steel && p.vital.steel.out) || !(p && p.acts && p.acts.attack_draw); }, show, look: (dx, dy) => { if (!rig.indoor) rig.rotate(dx, dy); }, enemy: () => (inLobby || opt.match ? null : enemy), strike: (mv) => { if (!enemy || !enemy.done) return; if (mv === 'attack_call') enemy.want = { kind: ctx.enemy().shade(), spot: { x: P.x, y: P.y } }; else if (mv === 'attack_power') enemy.want = {}; enemy.greet = mv; }, hersHurt: (no, kind, d) => { if (no !== HERS || !enemy) return false; shades.hurt(enemy, kind, d); return true; }, heal: (secs) => { if (people[0]) { if (secs) heal.start(people[0], secs); else heal.stop(people[0]); } }, healing: () => heal.count(), slowed: (secs) => { if (secs && people[0]) heldBack.start(people[0], secs); return heldBack.count(); }, target: () => (!inLobby && !opt.match && target && target.done ? target.e : null), mate: () => (!inLobby && !opt.match && mate && mate.done && mate.root.parent ? mate.e : null), catsInfo: () => cats.count(), onMark: canHit, onPal: () => !!mark.pal, hauls: () => [...hauls].map(([q, h]) => ({ k: q.k || 'me', t: h.t, way: h.way })),
+    burst: () => { const p = people[0], h = p && p.hit; if (!h || h.mv !== 'attack_beam') return; h.mv = 'attack_zap'; if (p.once === 'attack_beam') p.once = 'attack_zap'; if (p.greet === 'attack_beam') p.greet = 'attack_zap'; }, unvolt: (all1) => volt.calm(people[0], all1), voltInfo: () => ({ ...volt.count(), head: people[0] && kairi.info(people[0]) }), voltSeat: (n, r) => volt.seat(people[0], n, r), room, reaping: () => skill.reaping(people[0]), lasing: () => !!(people[0] && people[0].hit && people[0].hit.mv === 'attack_laser' && people[0].hit.t < LASER.off), armed: () => { const p = people[0]; return !!(p && p.vital && p.vital.steel && p.vital.steel.out) || !(p && p.acts && p.acts.attack_draw); }, show, look: (dx, dy) => { if (!rig.indoor) rig.rotate(dx, dy); }, enemy: () => (inLobby || opt.match ? null : enemy), strike: (mv) => { if (!enemy || !enemy.done) return; if (mv === 'attack_call') enemy.want = { kind: ctx.enemy().shade(), spot: { x: P.x, y: P.y } }; else if (mv === 'attack_power') enemy.want = {}; enemy.greet = mv; }, hersHurt: (no, kind, d) => { if (no !== HERS || !enemy) return false; shades.hurt(enemy, kind, d); return true; }, heal: (secs) => { if (people[0]) { if (secs) heal.start(people[0], secs); else heal.stop(people[0]); } }, healing: () => heal.count(), slowed: (secs) => { if (secs && people[0]) heldBack.start(people[0], secs); return heldBack.count(); }, mate: () => (!inLobby && !opt.match && mate && mate.done && mate.root.parent ? mate.e : null), catsInfo: () => cats.count(), onMark: canHit, onPal: () => !!mark.pal, hauls: () => [...hauls].map(([q, h]) => ({ k: q.k || 'me', t: h.t, way: h.way })),
     // whom one of Yuna's goes for, for the others' games (static/draft-net.js): _h_ to heal, _s_ against, and who
     tag: (mv) => { const p = people[0]; if (p && mv === 'attack_call' && p.spot) { const c = (v) => Math.max(0, Math.min(46655, Math.round((v + 500) * 10))).toString(36).padStart(3, '0'); return `_${c(p.spot.x)}_${c(p.spot.y)}`; } if (!p || p.c.id !== 'yuna') return ''; const o = mv === 'attack_string' ? p.prey && { q: p.prey } : mv === 'attack_power' ? p.send : null; if (!o || (o.q && (o.q.titan || o.q.creep))) return ''; const n = o.q === p ? ctx.me() : CT[o.q.k] || +o.q.k || 0; return `_${o.heal ? 'h' : 's'}_${n < 0 ? 'n' : ''}${Math.abs(n).toString(36)}`; }, outOfReach: () => !!mark.out || (!!opt.leap && !landing()), leapTo: () => people[0].leapTo, claw: () => { const p = people[0], q = p && p.acts && p.acts.attack_scratch ? prey(p) : null; if (!q) return null; p.prey = q; p.greet = 'attack_scratch'; return { t: 1.0, e: q.e }; }, showOthers, over, crowd: () => [...crowd].map(([k, p]) => ({ k, id: p.c.id, shown: !!p.root.parent, move: p.e.move, once: p.once || '', x: p.e.x, y: p.e.y, mouth: p.mood ? p.mood.now : '' })), scene, cam, rig, camPos: () => [camera.position.x, camera.position.y, camera.position.z], camState: () => ({ pos: camera.position.toArray(), quat: camera.quaternion.toArray(), fov: camera.fov }), project: (x, y, z) => { pv.set(x, y, z).project(camera); return [+((pv.x + 1) / 2).toFixed(3), +((1 - pv.y) / 2).toFixed(3)]; }, frame, flickTo, toWorld, resize, refresh, destroy, bones: (names) => { const P = people[0], o = { yaw: P ? P.yaw : 0 }; if (P && P.model) for (const n of names) { const b = P.model.getObjectByName(n); if (b) o[n] = b.getWorldPosition(new THREE.Vector3()).toArray(); } return o; }, greet: (g) => { const p = people[0]; if (!p) return; p.greet = g; if (p.e.move === 'stand') p.e.face = Math.atan2(Math.cos(rig.yaw), Math.sin(rig.yaw)); },
     // (release 114) an attack, the super power's or a weapon's (release 115), off the way the view looks; how long it takes
@@ -1063,7 +1060,7 @@ export function start(ctx) {
     myShades: () => (people[0] ? shades.list(people[0]).filter((s) => s.hp > 0).map((s) => [s.e.x, s.e.y]) : []),
     scouts: (mine) => { const out = [], ours = (p) => p === people[0] || (!!p && mine(p.k)); for (const p of [people[0], ...crowd.values()]) { if (!p || !ours(p)) continue; for (const s of shades.list(p)) if (s.hp > 0) out.push([s.e.x, s.e.y]); const c = cats.of(p); if (c && c.out < 0) out.push(c.in < 0 ? [c.px ?? c.x0, c.pz ?? c.z0] : c.who ? [c.who.e.x, c.who.e.y] : [c.at.x, c.at.z]); }
       for (const s of angel.spirits()) if (!s.over && ours(s.by)) out.push([s.at.x, s.at.z]); for (const f of volt.away()) if (ours(f.p)) out.push([f.pos.x, f.pos.z]); for (const f of angel.away()) if (ours(f.p)) out.push([f.pos.x, f.pos.z]); return out; },
-    titanList: () => titans.list().map((q) => ({ k: q.k, e: q.e, u: q.u, name: q.K.name, big: q.B, high: q.felt ? q.high : null })), titanHurt: (k, d, slow, away) => titans.hurt(k, d, slow, away),
+    land: PLAN, titanList: () => titans.list().map((q) => ({ k: q.k, e: q.e, u: q.u, name: q.K.name, big: q.B, high: q.felt ? q.high : null })), titanHurt: (k, d, slow, away) => titans.hurt(k, d, slow, away),
     shadeAt: (by, i) => { const s = shades && shades.all().find((s) => !s.over && s.kind === i && (by ? s.by && s.by.k === by : s.by === people[0])); return s ? s.e : null; }, shadeList: () => shades.all().filter((s) => s.p.done && s.p.root.parent).map((s) => ({ k: s.by === people[0] ? `s0_${s.kind}` : s.k, name: s.S.name, e: s.e, u: s, side: s.by === people[0] || sideOf(s.by) === 'mate' ? 'mate' : 'foe' })), shadesInfo: () => shades.count(),
     retry: () => { if (next) { drop(next); next = null; } }, enter, settled, lobbyOn: () => inLobby, // (on a computer, before the lobby opens: the battle map too, so that nothing of it is unpacked while somebody walks about)
     early: () => (NEAR === 5 ? Promise.resolve() : (hurry = true, Promise.race([Promise.all([openField(), titans ? everybody() : null]), new Promise((ok) => setTimeout(ok, 40000))]).catch((err) => console.error(err)))), hideMe: (v) => { hidden = !!v; if (people[0]) people[0].root.visible = !hidden; }, worldReady: Promise.all([Promise.race([firstReady, new Promise((ok) => setTimeout(ok, 15000))]), enter(ctx.place)]), people: () => people.map((p) => ({ id: p.c.id, size: p.size, model: !!p.model, sprite: !!p.sprite })), grass: () => (grass ? { on: grass.on, tris: grass.count() } : null), drawInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };

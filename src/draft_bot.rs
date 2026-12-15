@@ -19,7 +19,7 @@ use crate::draft_live::Live;
 use crate::draft_shop::{fx, spell, Stats, FLASHED, FREED, INSPIRED, SHIELDED, VENGEFUL};
 use crate::draft_tune as tune;
 use crate::draft_creep::LANES;
-use crate::draft_plan::TOWERS;
+use crate::draft_plan::{ACROSS, ALONG, TOWERS};
 use crate::draft_war::{far as reach_of_tower, laid_open, next, seen, to_tower, AT, FLOOR, FOOT};
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
@@ -30,10 +30,10 @@ pub fn is(k: u32) -> bool {
     k >= AI
 }
 
-const W: usize = 92;
-const N: usize = W * 214;
-const X0: f64 = -18.0;
-const Y0: f64 = -79.0;
+const X0: f64 = ACROSS.0;
+const Y0: f64 = ALONG.0;
+const W: usize = (ACROSS.1 - ACROSS.0) as usize;
+const N: usize = W * (ALONG.1 - ALONG.0) as usize;
 static WALK: &[u8; N * 2] = include_bytes!("draft_walk.bin");
 const WAYS: [(i32, i32); 8] = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)];
 

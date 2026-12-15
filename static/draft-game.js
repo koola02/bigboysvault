@@ -112,12 +112,12 @@
   // Release 98 (6 Dec 2026, the owner: "Make sure that savings of the remaining ones are organized ... Realistic Sky,
   // Realistic Terrain, Realistic House and buildings ... Remove them from the game draft as well. We will focus moving
   // forward on different design"): no landscape, floors, bridge or sky any more (their libraries are kept in Draft Game
-  // Assets). The battle map, 88 squares wide and 211 long (16 Dec 2026, the owner: "The map is too big and there are so many unnecessary spaces"; before, 139 by 280),
-  // centred on square (28, 28): meadow, with rocks over a third of it, and a base for each side at its two ends (static/draft-bases.js).
-  const WORLD = { w: 56, h: 56, x0: -18, x1: 74, y0: -79, y1: 135, floors: [], walls: [], decks: [] };
+  // Assets). The battle map: static/draft-land.js is its one plan.
+  // (how far it goes, x0 to x1 and y0 to y1: static/draft-3d.js fills it in from the plan of the map, static/draft-land.js, before anybody can move)
+  const WORLD = { x0: -1e3, x1: 1e3, y0: -1e3, y1: 1e3, floors: [], walls: [], decks: [] };
   WORLD.terrainAt = () => 0;
   WORLD.heightAt = () => 0;
-  function collide(e) { e.x = Math.max(WORLD.x0, Math.min(WORLD.x1, e.x)); e.y = Math.max(WORLD.y0, Math.min(WORLD.y1, e.y)); if (WORLD.fence) WORLD.fence(e); }      // (14 Dec 2026: the battle map's border is a curve, static/draft-border.js)
+  function collide(e) { e.x = Math.max(WORLD.x0, Math.min(WORLD.x1, e.x)); e.y = Math.max(WORLD.y0, Math.min(WORLD.y1, e.y)); if (WORLD.fence) WORLD.fence(e); }      // (14 Dec 2026: the battle map's border: static/draft-border.js)
   // (release 113, the owner: "Make the bolders and bigger rocks walkable or jumpable") the land has heights. Round the body,
   // anything up to STEP over the feet can be walked up; anything taller stops it, or makes it slide off a steep side. P.floor is
   // the land under the feet, P.z how far over it they are, P.up where they are drawn (P.lag smooths the little steps).
@@ -148,7 +148,7 @@
   const keep = () => { try { localStorage.setItem('draftGame', JSON.stringify({ grid: opt.grid, cast: CAST, char: me.id, camSens: opt.camSens, indoorView: opt.indoorView, sound: opt.sound, screen: opt.screen })); } catch (_) { /* private browsing */ } };
 
   // ------------------------------------------------------------------ people: the player (release 97: no walkers)
-  const P = { c: me, x: 28.5, y: 33, z: 0, vz: 0, floor: 0, lag: 0, up: 0, face: -Math.PI / 2, move: 'stand', t: 0 };   // (release 103) the game starts behind the character
+  const P = { c: me, x: 0, y: 0, z: 0, vz: 0, floor: 0, lag: 0, up: 0, face: -Math.PI / 2, move: 'stand', t: 0 };   // (release 103) the game starts behind the character
 
   // ------------------------------------------------------------------ input: keys, the D-pad, Jump, Select
   const keys = new Set();
@@ -220,7 +220,7 @@
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) jumpEl.addEventListener(ev, () => jumpEl.classList.remove('on'));
   // (release 118) the sounds (static/draft-sound.js); the game goes on without them if they can't load
   let sound = null; const hear = (n, o) => { if (sound) sound.play(n, o); };
-  import('/static/draft-sound.js?v=235').then((m) => { sound = m.createSound({ on: () => opt.sound }); }).catch((err) => console.error(err));
+  import('/static/draft-sound.js?v=236').then((m) => { sound = m.createSound({ on: () => opt.sound }); }).catch((err) => console.error(err));
   addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#dgPower, #dgSkill, #dgEmo, #dgSelect, .dg-done, .dg-tabs button, .dg-card, .dg-roles button, .dg-acts button, .dg-emo-b')) hear('ui_tap'); }, true);
   // (release 137, the owner) the big button is the character's own basic attack, as often as it is tapped. Power makes it the super attack
   // until that has been used (or Power is tapped again); it takes 20 seconds to come back
@@ -595,7 +595,7 @@
     return cvs;
   }
   // (the owner, 14 Dec 2026: "maybe instead of per character make it per stat ... So it would be easier to compare") everything the admins can set, a list for each stat with everybody in it: static/draft-adjust.js
-  let ADJ = null; const adjusting = () => (ADJ ? Promise.resolve(ADJ) : import('/static/draft-adjust.js?v=211').then((m) => (ADJ = m)));
+  let ADJ = null; const adjusting = () => (ADJ ? Promise.resolve(ADJ) : import('/static/draft-adjust.js?v=212').then((m) => (ADJ = m)));
   function showAdjust() {
     const ch = $('dgChars'); if (ADJ && ADJ.unsaved(ch)) return;      // (typed and not saved yet: it is still there when the menu is opened again)
     ch.textContent = ''; adjusting().then((m) => { if (!STATS || !adjusts() || ch.firstChild) return; m.compare(el, ch, { CHARS, STATS, portrait, cmOf, CM, MIN_CM, MAX_CM, kept: (c, j) => {
@@ -656,7 +656,7 @@
     await new Promise((ok) => setTimeout(ok, 260)); try { await view3d.enter(where); } catch (err) { console.error(err); worldLoading = false; opt.match = inMatch(); if (boot) boot.close(); return; }
     endOmni(); endVolt(); P.ox = P.oy = 0; place = where; opt.lobby = inLobby(); const sp = inMatch() && ui ? ui.spot() : null, ring = sp && !sp.sides ? -Math.PI / 2 + (sp.i / Math.max(1, sp.of)) * Math.PI * 2 : 0;      // (release 172) a match: the two sides face one another; without sides, all in a ring
     const home = where === 'lobby' || (sp && !sp.sides) ? null : view3d.spot(sp ? sp.t : 0, sp ? sp.i : Math.floor(Math.random() * 5));      // (13 Dec 2026) each side sets out from its own base; the casual game's teams: onWar
-    const a = where === 'lobby' ? LOBBY_AT : home || [28.5 + Math.cos(ring) * 9, 30 + Math.sin(ring) * 9], f = home ? home[2] : !sp ? -Math.PI / 2 : Math.atan2(30 - a[1], 28.5 - a[0]); Object.assign(P, { x: a[0], y: a[1], z: 0, vz: 0, face: f, move: 'stand', hp: FULL, mp: 1, down: false, busy: 0, stun: 0, slow: 0, caught: 0, heavy: 0, poise: false, warp: null, pounce: null, leap: null, push: null, step: null, lunge: null, iai: null, slam: null, hop: null, claw: null, cast: null, haul: null, drag: 0, jumped: false, dead: false, seized: false, laid: false, lift: 0, grow: 1, charge: null, beam: null, orbs: 0, commit: 0 });
+    const a = where === 'lobby' ? LOBBY_AT : home || [WORLD.mid + 0.5 + Math.cos(ring) * 9, WORLD.mid + 2 + Math.sin(ring) * 9], f = home ? home[2] : !sp ? -Math.PI / 2 : Math.atan2(WORLD.mid + 2 - a[1], WORLD.mid + 0.5 - a[0]); Object.assign(P, { x: a[0], y: a[1], z: 0, vz: 0, face: f, move: 'stand', hp: FULL, mp: 1, down: false, busy: 0, stun: 0, slow: 0, caught: 0, heavy: 0, poise: false, warp: null, pounce: null, leap: null, push: null, step: null, lunge: null, iai: null, slam: null, hop: null, claw: null, cast: null, haul: null, drag: 0, jumped: false, dead: false, seized: false, laid: false, lift: 0, grow: 1, charge: null, beam: null, orbs: 0, commit: 0 });
     for (const x of tags.values()) x.remove(); tags.clear();
     askFor = 0; jumpQueued = false; keys.clear(); land(); view3d.cam.yaw = -Math.PI / 2 - f; view3d.cam.dist = where === 'lobby' ? LOBBY_FAR : 2.4; view3d.calm(); arms(); if (!inLobby() && !inMatch() && !enemy) startEnemy(); camp = 0; if (where === 'lobby') onAuto(0); if (net) { if (coming && where !== 'lobby') net.back(); coming = false; net.moved(); } if (where === 'field' && net && war) { const t0 = performance.now(); while (war.side() == null && performance.now() - t0 < 1500) await new Promise((ok) => setTimeout(ok, 40)); }      /* (which team: known before the screen opens) */ if (ui) ui.place(where);
     /* (the owner, 14 Dec 2026: "make sure that the arena is full ready") everybody in it, their pictures, and the game running smoothly: only then does the screen open */ far(0.6); await view3d.settled((f, text) => far(0.6 + 0.4 * f, text), { many: where !== 'lobby' && inMatch() && ui ? ui.many() : 1, most: inMatch() ? 40000 : 12000 }).catch((err) => console.error(err)); keys.clear(); jumpQueued = false; askFor = 0; worldLoading = false; if (boot && !own) boot.close(); if (more) more.where();
@@ -711,7 +711,7 @@
   // (release 121) health: this player's own along the top; anybody else's over their head for a few seconds after a hit. The
   // target's and the enemy's come back by themselves; this player's own only with Heal (release 123), or all of it after the last
   // of it is gone (until the next patch, when that is the end of them)
-  const FULL = 100, foe = { hp: FULL, hurtT: 99, show: 0 }, myBar = $('dgHealth'), aimEl = $('dgAim');
+  const FULL = 100, myBar = $('dgHealth'), aimEl = $('dgAim');
   P.hp = FULL; P.hurtT = 99; P.down = false;
   // (release 159, the owner) while Kurohime's scythe is out her defense is 30% higher: what reaches her is divided by 1.3
   const guard = (u) => (u === P && P.c.id === 'reaper' && view3d && view3d.reaping() > 0 ? 1 / (1 + T('c.reaper.guard', 30) / 100) : u === P && P.omni ? 1 / OMNI.guard : 1);      // (release 178, the owner) and the samurai's half as much again, as long as his second skill goes on
@@ -752,12 +752,12 @@
   const onMine = (d) => { if ($('dgMenu').hidden) hurt(P, d * (shop ? shop.armour() : 1), P.c.id); };      // (a titan's blow: the items' Defense helps)
   // (the owner, 13 Dec 2026: "Remove emisari as npc") nobody stands there to practise on any more; for a check that needs somebody: ?npc
   const NPC = /[?&]npc\b/.test(location.search);
-  function startEnemy() { const c = NPC && CHARS.find((x) => x.id === 'emissary'); if (c) import('/static/draft-enemy.js?v=213').then((m) => { enemy = m.createEnemy({ c, P, W: WORLD, speedOf, stepCycle, AWAY: T('base.away', 10), back: () => ({ x: 28.5, y: 88, f: Math.PI / 2 }) }); }).catch((err) => console.error(err)); }
+  function startEnemy() { const c = NPC && CHARS.find((x) => x.id === 'emissary'); if (c) import('/static/draft-enemy.js?v=214').then((m) => { enemy = m.createEnemy({ c, P, W: WORLD, speedOf, stepCycle, AWAY: T('base.away', 10) }); }).catch((err) => console.error(err)); }
   function onHit(k, d, slow, away, kind = 0) { if (hud && d > 0) hud.struck(k); if (STATS && lvPlus()) d *= STATS.harder(P.c.id, lvPlus());
     // (what the bag does to a blow on a player or a creep the server works out; on the rest it is done here: src/draft_shop.rs)
     if (shop && d > 0) { if (/^(t\d|enemy|target|b\d)$/.test(k)) d *= shop.harder(kind); if (/^(t\d|enemy|target)$/.test(k)) { const c = shop.lucky(kind); d *= c; if (c > 1) crit(k); } if (/^t\d$/.test(k) || isCreep(k)) shop.steals(isCreep(k) ? d * shop.harder(kind) : d, kind); }
     if (/^b\d$/.test(k)) { const e = view3d && view3d.post(+k[1]); if (war && e) war.hit(+k[1], d, e.x, e.z + 0.95, e.y); return; } if (isCreep(k)) { if (net) net.wild(k, d, slow, away, kind); if (view3d) view3d.creeps().struck(k); return; }      /* (static/draft-creeps.js: what is left of it, and whose blow was the last, the server says) */
-    const was = k === 'enemy' ? enemy.st.hp : 0; if (k === 'enemy') { hurt(enemy.st, d, enemy.e.c.id); if (was > 0 && enemy.st.hp <= 0 && war) war.beat(); enemy.st.show = 4; if (slow) enemy.st.slow = slow; if (away) enemy.st.push = [...away]; } else if (k === 'target') { hurt(foe, d); foe.show = 4; if (away) foe.push = [...away]; } else if (/^t\d$/.test(k)) { if (view3d) { view3d.titanHurt(k, d, slow, away); if (net) net.poke(); }      /* (whose blow was the last, the server says: src/draft_titan.rs) */ } else if (/^s\d+_\d$/.test(k)) { const [a, b] = k.slice(1).split('_').map(Number); if (view3d && view3d.hersHurt(a, b, d)) return; if (net && a && sideOf(a) !== 'mate') net.hitShade(a, b, d * (shop ? shop.harder(kind) : 1)); } else if (net && sideOf(k) !== 'mate') net.hit(k, d, slow, away, kind); }
+    const was = k === 'enemy' ? enemy.st.hp : 0; if (k === 'enemy') { hurt(enemy.st, d, enemy.e.c.id); if (was > 0 && enemy.st.hp <= 0 && war) war.beat(); enemy.st.show = 4; if (slow) enemy.st.slow = slow; if (away) enemy.st.push = [...away]; } else if (/^t\d$/.test(k)) { if (view3d) { view3d.titanHurt(k, d, slow, away); if (net) net.poke(); }      /* (whose blow was the last, the server says: src/draft_titan.rs) */ } else if (/^s\d+_\d$/.test(k)) { const [a, b] = k.slice(1).split('_').map(Number); if (view3d && view3d.hersHurt(a, b, d)) return; if (net && a && sideOf(a) !== 'mate') net.hitShade(a, b, d * (shop ? shop.harder(kind) : 1)); } else if (net && sideOf(k) !== 'mate') net.hit(k, d, slow, away, kind); }
   // (the owner, 15 Dec 2026: "add higher crit chance to marksman and assassin") a critical hit: the word over whoever it struck, for a moment
   function crit(k) { const t = tags.get(k); if (!t) return; if (t.crit) t.crit.remove(); const w = t.crit = el('i', 'dg-crit', 'CRITICAL'); t.append(w); setTimeout(() => { w.remove(); if (t.crit === w) t.crit = null; }, 750); }
   // (release 169, the owner) Sora's black cat: whoever it holds loses ten health a second, and five a second come back to her; `left`: how much of their speed they have left
@@ -768,13 +768,6 @@
   }
   // the teammate stands there hurt, so there is something to heal: left alone, the hurt comes back
   function stepPal(dt) { pal.show = 9; pal.calm = Math.max(0, pal.calm - dt); if (!pal.calm && pal.hp > 30) pal.hp = Math.max(30, pal.hp - 9 * dt); }
-  // (release 134) the target, thrown back, comes back to its place by itself a little later
-  function stepFoe(t, dt) {
-    if (!foe.home) { foe.home = [t.x, t.y]; foe.wait = 0; }
-    if (foe.push) { const k = 1 - Math.exp(-7 * dt), x = t.x + foe.push[0] * k, y = t.y + foe.push[1] * k; foe.push[0] *= 1 - k; foe.push[1] *= 1 - k; foe.wait = 3; if (WORLD.heightAt(x, y) <= WORLD.heightAt(t.x, t.y) + STEP) { t.x = x; t.y = y; } if (Math.hypot(...foe.push) < 0.03) foe.push = null; return; }
-    foe.wait = Math.max(0, foe.wait - dt); if (foe.wait > 0) return;
-    const dx = foe.home[0] - t.x, dy = foe.home[1] - t.y, l = Math.hypot(dx, dy); if (l > 0.01) { const m = Math.min(l, 1.2 * dt); t.x += (dx / l) * m; t.y += (dy / l) * m; }
-  }
   const isCreep = (k) => k > 2900000000 && k < 3000000000;      // (src/draft_creep.rs)
   // (the owner, 14 Dec 2026) whoever isn't a player has a thin bar of health and nothing else, no name, level or mana: shadows blue, titans red, and creeps blue on the own side, red on the other (15 Dec 2026)
   const CREEP = { far: 17, big: 0.8, bare: true }, SHADOW = { far: 17, big: 1, bare: true };
@@ -803,9 +796,9 @@
   }
   function gone(k) { const x = tags.get(k); if (x) { x.remove(); tags.delete(k); } }
   function stepHealth(dt) {
-    if (!view3d.target()) gone('target'); if (!view3d.mate()) gone('mate'); if (!view3d.enemy()) gone('enemy');
-    if (mana) mana.step(dt, inLobby()); if (shop) shop.step(dt); if (spells) spells.step(dt, !inLobby(), !!shop && shop.covered()); mendMine(dt); stepHeal(dt); mend(foe, dt); if (enemy && !enemy.e.dead) mend(enemy.st, dt); fill(myBar, P.hp); { const all = STATS ? STATS.bar(P.c.id) : FULL; myBar.setAttribute('aria-valuemax', String(all)); myBar.setAttribute('aria-valuenow', String(Math.ceil((P.hp * all) / FULL))); }
-    myPlate(dt); if (hud) hud.step(dt); const t = view3d.target(); if (t) stepFoe(t, dt); if (t) plate('target', t.c.name, foe, t, view3d.over(t), 'foe', 1, dt);
+    if (!view3d.mate()) gone('mate'); if (!view3d.enemy()) gone('enemy');
+    if (mana) mana.step(dt, inLobby()); if (shop) shop.step(dt); if (spells) spells.step(dt, !inLobby(), !!shop && shop.covered()); mendMine(dt); stepHeal(dt); if (enemy && !enemy.e.dead) mend(enemy.st, dt); fill(myBar, P.hp); { const all = STATS ? STATS.bar(P.c.id) : FULL; myBar.setAttribute('aria-valuemax', String(all)); myBar.setAttribute('aria-valuenow', String(Math.ceil((P.hp * all) / FULL))); }
+    myPlate(dt); if (hud) hud.step(dt);
     const m = view3d.mate(); if (m) { stepPal(dt); plate('mate', m.c.name, pal, m, view3d.over(m), 'mate', 1, dt); }
     const q = view3d.enemy(); if (q && q.done) { plate('enemy', q.e.c.name, enemy.st, q.e, view3d.over(q.e), 'foe', 1, dt); }
     // the mark everything flies at, while something that flies is in hand
@@ -823,14 +816,14 @@
     for (const s of dark) if (plate(s.k, s.name, s.u, s.e, view3d.over(s.e), 'shade', 1, dt, SHADOW)) seen.add(s.k);
     for (const s of wild) if (plate(s.k, s.name, s.u, s.e, view3d.titanAt(s), 'foe', 1, dt, s.big > 1 ? GIANT : TITAN)) seen.add(s.k);      // (13 Dec 2026) the jungle's titans
     if (!inLobby()) for (const s of view3d.creeps().list()) if (plate(s.k, s.name, s.u, s.e, view3d.over(s.e), s.side === 'mate' ? 'shade' : 'foe', 1, dt, CREEP)) seen.add(s.k);
-    for (const [k, t] of tags) if (k !== 'target' && k !== 'enemy' && k !== 'mate' && k !== 'me' && !seen.has(k)) { t.remove(); tags.delete(k); }
+    for (const [k, t] of tags) if (k !== 'enemy' && k !== 'mate' && k !== 'me' && !seen.has(k)) { t.remove(); tags.delete(k); }
   }
   function onFail(c) { $('dgFailT').textContent = `${c.name} Didn't Load`; $('dgFail').hidden = false; }
   $('dgRetry').addEventListener('click', () => { if (!view3d) { try { sessionStorage.removeItem('dgTries'); } catch (_) { /* no matter */ } location.reload(); return; } $('dgFail').hidden = true; const im = me.img; if (im && im.complete && !im.naturalWidth) pics.delete(me.asset.url); if (view3d) view3d.retry(); });
   // Release 67: the 3D World is the game (the 2D Map, Side View and Showroom were removed with their pictures)
   // (the owner, 13 Dec 2026: "I have a message ... that says 3d could not start on this device. Fix that") it is nearly always a file that didn't come, as when the site is just being brought up to date: the page is
   // loaded again by itself, up to four times, a little later each time. Only then does it say so, with why, and a button
-  const ROOT3 = '/static/draft-3d.js?v=373';
+  const ROOT3 = '/static/draft-3d.js?v=374';
   // which of the game's files don't come: the 3D's own, and all that each of them asks for
   async function missing(root, how = 'default') {
     const seen = new Set(), bad = [], look = async (u) => { if (seen.has(u)) return; seen.add(u); let t = ''; try { const r = await fetch(u, { cache: how, signal: AbortSignal.timeout(12000) }); if (!r.ok) throw new Error(String(r.status)); t = await r.text(); } catch (e) { bad.push(`${u.split('/').pop().split('?')[0]} (${String(e.message).slice(0, 40)})`); return; } await Promise.all([...t.matchAll(/^import [^\n]*?from '(\/static\/[^']+)'/gm)].map((m) => look(m[1]))); };
@@ -853,8 +846,8 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? (inLobby() ? 'Drag The Camera Button To Look Around · Pinch To Zoom' : 'Drag To Turn The Camera · Pinch To Zoom') : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const [mod, f] = await Promise.all([import(ROOT3), import('/static/draft-fetch.js?v=223').catch((err) => { console.error(err); return null; })]); fetcher = f;
-      view3d = mod.start({ haste, grown: grownUp, bits: () => (spells ? spells.bits() | (shop && shop.covered() ? 4 : 0) : 0), npc: NPC, bases: [], war: () => war, mySide: ownSide, host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onSteal: (n) => { if (!P.down) P.hp = Math.min(FULL, P.hp + n); }, onMine, onSeize: (on) => { if (on) { stopHeal(); P.push = P.leap = null; askFor = 0; jumpQueued = false; } else land(); }, toll: (d) => d * (shop ? shop.armour() : 1) * takes(P.c.id, P) * guard(P), onDrain: (h, d = 0) => { const safe = shop && d > 0 ? d - shop.absorb(d) : 0; P.hp = Math.max(0, Math.min(P.hp, h + safe)); P.hurtT = 0; return safe; }, onShove: (x, y) => { if (!P.down) P.push = [x, y]; }, onCat, onMend, onDrag, onHaul: (way, go, t) => { P.haul = { way, go, t }; P.push = P.leap = null; }, onHauled: (k) => { if (k === 'target') foe.wait = 3; }, stepCycle, side: (k) => sideOf(k), sides: () => (window.__dg.sided ? true : place === 'field' ? !!war && war.side() != null : !!(ui && ui.sides && ui.sides())), onWarp, onCaught: (left) => { P.caught = 0.2; P.left = left; }, onStun: (k, secs = 1) => { if (k === 'me') { P.stun = secs; stopHeal(); } else if (k === 'enemy' && enemy) enemy.st.stun = secs; }, me: () => (net ? net.me() : 0), enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS }, place, version: (/[?&]v=(\w+)/.exec((CHARS.find((c) => c.id === 'emissary') || {}).model || '') || [])[1] || 1 });
+      const [mod, f] = await Promise.all([import(ROOT3), import('/static/draft-fetch.js?v=224').catch((err) => { console.error(err); return null; })]); fetcher = f;
+      view3d = mod.start({ haste, grown: grownUp, bits: () => (spells ? spells.bits() | (shop && shop.covered() ? 4 : 0) : 0), npc: NPC, bases: [], war: () => war, mySide: ownSide, host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onSteal: (n) => { if (!P.down) P.hp = Math.min(FULL, P.hp + n); }, onMine, onSeize: (on) => { if (on) { stopHeal(); P.push = P.leap = null; askFor = 0; jumpQueued = false; } else land(); }, toll: (d) => d * (shop ? shop.armour() : 1) * takes(P.c.id, P) * guard(P), onDrain: (h, d = 0) => { const safe = shop && d > 0 ? d - shop.absorb(d) : 0; P.hp = Math.max(0, Math.min(P.hp, h + safe)); P.hurtT = 0; return safe; }, onShove: (x, y) => { if (!P.down) P.push = [x, y]; }, onCat, onMend, onDrag, onHaul: (way, go, t) => { P.haul = { way, go, t }; P.push = P.leap = null; }, stepCycle, side: (k) => sideOf(k), sides: () => (window.__dg.sided ? true : place === 'field' ? !!war && war.side() != null : !!(ui && ui.sides && ui.sides())), onWarp, onCaught: (left) => { P.caught = 0.2; P.left = left; }, onStun: (k, secs = 1) => { if (k === 'me') { P.stun = secs; stopHeal(); } else if (k === 'enemy' && enemy) enemy.st.stun = secs; }, me: () => (net ? net.me() : 0), enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS }, place, version: (/[?&]v=(\w+)/.exec((CHARS.find((c) => c.id === 'emissary') || {}).model || '') || [])[1] || 1 });
       view3d.resize(VW, VH);
     } catch (err) { console.error(err); cantStart(hint, err); return; }
     try { sessionStorage.removeItem('dgTries'); } catch (_) { /* no matter */ }
@@ -917,11 +910,11 @@
   let war = null; const homeward = (whole) => { if (!view3d) return; const sp = inMatch() && ui ? ui.spot() : null, a = placeAt(WORLD, ownSide(), sp ? sp.i : net ? Math.abs(net.me() || 0) % 5 : 0); if (whole) Object.assign(P, WHOLE()); Object.assign(P, { x: a.x, y: a.y, face: a.f, z: 0, vz: 0, push: null, leap: null, jumped: false }); P.ox = P.oy = 0; land(); view3d.cam.yaw = -Math.PI / 2 - a.f; };
   import('/static/draft-mana.js?v=201').then((m) => { mana = m.createMana({ P, bag: () => (inLobby() ? null : shop), lv: () => (levels && !inLobby() && levels.level(net && net.me())) || 1, home: () => !!war && war.home(), after: myBar, root: dgEl, btns: [[skillEl, 'skill'], [powerEl, 'power']], hear }); }).catch((err) => console.error(err));
   import('/static/draft-level.js?v=205').then((m) => { levels = m.createLevel({ root: dgEl, hear, btns: [atkEl, skillEl, powerEl], act: (a) => { if (net) net.act(a); }, off: () => inLobby() || !!(war && war.ended()), onUp: () => { if (view3d && !P.down) view3d.heal(1.1); } }); }).catch((err) => console.error(err));
-  import('/static/draft-war.js?v=219').then((m) => {
+  import('/static/draft-war.js?v=220').then((m) => {
     war = m.createWar({ root: dgEl, P, W: WORLD, CHARS, place: () => place, view3d: () => (view3d && !worldLoading ? view3d : null), hear, sendHit: (i, d) => { if (net) net.fort(i, d); }, sendKill: (n) => { if (net) net.beat(n); }, emote: (g) => { if (net) net.emote(g); }, where: (k) => { const o = net && net.others().find((q) => q.k === k); if (o) return o.e; const T = k - 2700000000; if (T >= 0 && T < 4) { const q = view3d && view3d.titans() && view3d.titans().all()[T]; return q ? q.e : null; } const c = view3d && view3d.creeps(), q = c && c.of(k); return q ? q.e : null; }, leave: goHome, again: homeward });
   }).catch((err) => console.error(err));
   // what lies over a battle: the map, the faces beside the score, whoever is being fought
-  let hud = null; import('/static/draft-hud.js?v=203').then((m) => { hud = m.createHud({ ground: (x, y) => WORLD.heightAt(x, y), root: dgEl, P, CHARS, net: () => net, view3d: () => view3d, war: () => war, sideOf: (k) => sideOf(k), away: AWAY, whole: (id) => (STATS ? STATS.bar(id) : FULL), hear, on: () => !inLobby() && !worldLoading && !!view3d && !!war && !!war.info().w }); }).catch((err) => console.error(err));
+  let hud = null; import('/static/draft-hud.js?v=204').then((m) => { hud = m.createHud({ ground: (x, y) => WORLD.heightAt(x, y), root: dgEl, P, CHARS, net: () => net, view3d: () => view3d, war: () => war, sideOf: (k) => sideOf(k), away: AWAY, whole: (id) => (STATS ? STATS.bar(id) : FULL), hear, on: () => !inLobby() && !worldLoading && !!view3d && !!war && !!war.info().w }); }).catch((err) => console.error(err));
   window.__dg = { get hud() { return hud; }, get shop() { return shop; }, get spells() { return spells; }, get mana() { return mana; }, get surrender() { return surrender; }, get levels() { return levels; }, get war() { return war; }, go, get turn() { return turn; }, get ui() { return ui; }, get place() { return worldLoading ? '' : place; }, get going() { return place; },      // (place: once it is ready)
-    foe, pal, get enemy() { return enemy; }, get net() { return net; }, get more() { return more; }, P, opt, pickChar, CHARS, WORLD, pad, step: stepPlayer, get sound() { return sound; }, get view3d() { return view3d; } };
+    pal, get enemy() { return enemy; }, get net() { return net; }, get more() { return more; }, P, opt, pickChar, CHARS, WORLD, pad, step: stepPlayer, get sound() { return sound; }, get view3d() { return view3d; } };
 })();
