@@ -3,7 +3,7 @@
 // (static/draft-game.js, showAdjust). What is set is kept by the server for everybody (static/draft-tune.js, src/draft_tune.rs); a box that says the game's own number keeps nothing.
 import { tune, save } from '/static/draft-tune.js?v=201';
 import { SHADES, KEYS, holds } from '/static/draft-shades.js?v=216';
-import { TITANS, LEVELS, FAROFF, healthOwn, harmOwn, sightOwn } from '/static/draft-titans.js?v=221';
+import { TITANS, LEVELS, FAROFF, healthOwn, harmOwn, sightOwn } from '/static/draft-titans.js?v=222';
 import { CREEPS } from '/static/draft-creeps.js?v=202';
 import { ITEMS, SPELLS, BACK } from '/static/draft-items.js?v=201';
 import { STAT } from '/static/draft-shop.js?v=203';
@@ -127,7 +127,7 @@ function lists({ CHARS, STATS, portrait, cmOf, MIN_CM, MAX_CM }) {
       { title: 'Creeps', note: 'In Each Wave, Each Side', cols: ['How Many'], rows: creeps((K, k) => [F([`${k}.many`, 'How Many', K.many, 0, 12])]) },
       { title: 'Creep Waves', note: 'Both Sides', cols: ['Number'], rows: rows(['creep.every', 'A Wave Every (Minutes)', 1.5, 0.2, 120], ['creep.grow', 'They Get Stronger Every (Minutes)', 2, 0.2, 120], ['creep.star', 'Stars More Each Time', 1, 0, 100], ['creep.tower', 'Damage To Towers And Fountain (%)', 250, 0, 10000]) },
       { title: 'Titan Levels', note: 'Health And Damage, Beside Level 2', cols: ['Strength (%)'], rows: rows(...LEVELS.map((n, i) => [`titan.l${i + 1}`, `Level ${i + 1}`, n, 1, 1000])) },
-      { title: 'Titan Levels', note: 'Minutes', cols: ['Minutes'], rows: rows(['titan.mark', 'A Titan Level Every', 10, 0.5, 120], ['titan.turn', 'They Switch Sides And Come Back Every', 5, 0.34, 120]) },
+      { title: 'Titan Levels', note: 'Minutes', cols: ['Minutes'], rows: rows(['titan.mark', 'A Titan Level Every', 10, 0.5, 120], ['titan.turn', 'The Beaten Are Back Every', 5, 0.34, 120]) },
     ]],
   ];
 }

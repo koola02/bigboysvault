@@ -1,4 +1,4 @@
-// The jungle's three titans (the owner, 13 Dec 2026: "They will be the jungle monster character in the map - not one of the characters, they are twice the size of
+// The jungle's titans (the owner, 13 Dec 2026: "They will be the jungle monster character in the map - not one of the characters, they are twice the size of
 // taurion"). Each has a den far out on the battle map and lives there: sways, wanders, eats. It sees you from far off, or feels a blow, and then it hunts: creeps at you with
 // its eyes nailed on you, breaks into one of its runs or comes on all fours, hops over the last of the way or to one side, and fights with seven attacks, pulling another
 // face each time; get far enough away and it goes home. Beaten, it falls, steams away, and is back a while later. Nobody can play them.
@@ -9,7 +9,7 @@
 // them can be hit (`skin`), everything they have is twice what it was (TWICE), they go for the player, the practice enemy or a shadow, whoever is at hand (`folk`), and now and then they take one up and bite (devour).
 // Their moves and their numbers (how long, how fast, when and where it hits) come with each model: /static/draft-titans/<name>.glb and .json (made in GPTcode 3d/out/titan_*).
 import { tune, part as hundredths } from '/static/draft-tune.js?v=201';
-import { DENS, wild } from '/static/draft-land.js?v=201';
+import { DENS, wild } from '/static/draft-land.js?v=202';
 import { createWay } from '/static/draft-way.js?v=201';
 import { hairOn } from '/static/draft-smiling.js?v=216';
 const V = 7, AT = '/static/draft-titans/', METRE = 1.765 / 2.4, TALL = 4.8 * METRE;      // (METRE: how many squares; Taurion, 2.4 m, is 1.765 of them)
@@ -29,17 +29,19 @@ const SEE = 26, NEAR = 11, GIVEUP = 46, STEP = 0.75, TWICE = 2, TOUGH = 0.34 / T
 // clock (the server's: src/draft_level.rs): how hard they hit and how much they bear at each level; a titan that was beaten is back at the next ten minutes at which it is there at all (`here`)
 // (the owner, 14 Dec 2026: all of it can be set by the admins, static/draft-adjust.js; these are the game's own)
 const MARK = { get secs() { return Math.max(30, tune('titan.mark', 10) * 60); } }, MIGHT = [80, 100, 150];
+// (the owner, 15 Dec 2026, evening: "Put 4 titans on each side for fairness and harder to penetrate") All four kinds live on either half, eight in all, so both sides have the same before them; as the halves are alike nobody changes over any more.
 // (the owner, 15 Dec 2026: "The rocky ground is the titan's dangerous zone"; "Add two titans each side"; "every 5 min mark - pair of titans switch sides. Fallen titan would also respawn every 5 min mark following their assigned switched
-// location") All four are there from the start, two on either half of the rocky ground, in the places the plan of the map has for them (DENS: static/draft-land.js). At every TURN both pairs change halves, and whoever was beaten is back.
+// location") All are there from the start, in the places the plan of the map has for them (DENS: static/draft-land.js). At every TURN whoever was beaten is back.
 // They hunt over all of their half and never leave it: not the lanes, the bases, nor the safe way across between the halves
 const TURN = { get secs() { return Math.max(20, tune('titan.turn', 5) * 60); } };
 // which half of the map: 0 the dark base's (the upper one), 1 the blue one's
 export const halfOf = (x, y) => (y < 28 + 0.51 * (x - 28) ? 0 : 1);
 const dice = (n) => () => { n = (n + 0x6d2b79f5) | 0; let t = Math.imul(n ^ (n >>> 15), 1 | n); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 export const levelAt = (secs) => Math.min(MIGHT.length, 1 + Math.floor(Math.max(0, secs) / MARK.secs));
-// on which half the `n`-th one is in the `turn`-th five minutes: by the battle's number, so the same for everybody in it; of the first two one on each, and of the other two (the Long-Haired, the Smiling) too
-export const sideOf = (n, seed, turn = 0) => { const roll = dice(seed), a = roll() < 0.5 ? 1 : 0, b = roll() < 0.5 ? 1 : 0; return (n + (n < 2 ? a : b) + turn) % 2; };
-export const denOf = (n, seed, turn) => DENS[sideOf(n, seed, turn) * 2 + (n < 2 ? 0 : 1)];
+// the `n`-th one: of which kind, and on which half; and its place there, by the battle's number, so the same for everybody in it, and on the other half the same one turned half round
+const HERD = KIND.length, MANY = HERD * 2, kindOf = (n) => KIND[n % HERD];
+export const sideOf = (n) => (n < HERD ? 0 : 1);
+export const denOf = (n, seed) => { const roll = dice(seed), l = KIND.map((_, i) => i); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(roll() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return DENS[sideOf(n) * HERD + l[n % HERD]]; };
 
 // what each of them is and does, as the admins set it or as the game has it: how much harm it bears at level 2, what a whole attack of its takes, how far it sees (map squares), how much of somebody's health its bite takes (hundredths)
 export const TITANS = KIND, healthOwn = (K) => 100 / (TOUGH * (K.tough || 1)), harmOwn = (K, k) => (K.harm[k] || 18) * (K.big ? 1 : TWICE), sightOwn = (K) => K.see || SEE, LEVELS = MIGHT, FAROFF = GIVEUP * 1.36;
@@ -58,31 +60,42 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
   function den(x, y, half) { const free = (X, Y) => wild(X, Y) < -2 && halfOf(X, Y) === half; let best = [x, y], at = free(x, y) ? level(x, y) : 1e9; for (let r = 2; r < 14 && at > 0.25; r += 1.5) for (let k = 0; k < 14; k++) { const a = k * 0.449 + r, X = x + Math.cos(a) * r, Y = y + Math.sin(a) * r, l = level(X, Y) + r * 0.01; if (l < at && free(X, Y)) { at = l; best = [X, Y]; } } return best; }
   // ---------------------------------------------------------------- the battle's clock and number, as the server last said; and where each of them lives at this time of it
   const life = { secs: 0, at: performance.now(), seed: 0 }, clock = () => life.secs + (performance.now() - life.at) / 1000, might = () => { const l = levelAt(clock()); return Math.max(0.01, hundredths(`titan.l${l}`, MIGHT[l - 1])); };
-  // its place in this turn, and the level ground by it where it lives; found again whenever the battle's number or the turn changes
-  const markNow = () => Math.floor(Math.max(0, clock()) / TURN.secs), seatAt = (turn) => `${life.seed}:${turn}`, ground = (x, y) => (wild(x, y) < -0.3 ? 1 + halfOf(x, y) : 0), way = createWay(W, ground);
-  function seat(q, turn) { const k = seatAt(turn); if (q.seat === k) return; const n = +q.k.slice(1); q.seat = k; q.half = sideOf(n, life.seed, turn); q.home = den(...denOf(n, life.seed, turn), q.half); }
+  // its place, and the level ground by it where it lives; found again whenever the battle's number changes
+  const markNow = () => Math.floor(Math.max(0, clock()) / TURN.secs), seatAt = () => `${life.seed}`, ground = (x, y) => (wild(x, y) < -0.3 ? 1 + halfOf(x, y) : 0), way = createWay(W, ground);
+  function seat(q) { const k = seatAt(); if (q.seat === k) return; const n = +q.k.slice(1); q.seat = k; q.half = sideOf(n); q.home = den(...denOf(n, life.seed), q.half); }
   // is somebody on its ground (`more`: so far off it still counts)?
   const inside = (q, f, more = 0) => wild(f.x, f.y) < more && halfOf(f.x, f.y) === q.half, LOSE = () => Math.max(4, tune('titan.lose', FAROFF) / 1.36);
   // The same for everybody in the battle (the owner, 13 Dec 2026: "Only the last hitter" gets a titan's XP; src/draft_titan.rs): its health is the server's. One player's game leads each of them (`mine`: the one it is after) and
   // works out what it does, and the others show the same (`follow`); a blow on it goes to the server, and to its lead. Without the server (`on` false) each game has its own, as before
   const together = { on: false, alone: false, me: 0 }, wire = () => ({ mine: true, known: false, claim: 0, ask: false, w: null, out: [], owed: 0, heard: 0, born: 0 }), led = (q) => !together.on || q.wire.mine;
   const away = (q) => { set(q, 'dead'); q.root.visible = false; q.fellAt = -1; }, up0 = (q) => !/^(die|dead)$/.test(q.mode);
-  function settleIn(q, turn, hp = 100) { q.wire.w = null; q.leaves = false; q.cover = null; q.hurtBy.clear(); seat(q, turn); [q.e.x, q.e.y] = q.good = [...q.home]; q.e.z = W.heightAt(...q.home); q.e.face = Math.random() * 6.283; q.yaw = yawOf(q.e.face); q.u.hp = hp; q.u.show = 0; q.roared = false; q.born = life.seed; fade(q, 1); q.root.visible = true; set(q, 'calm', 'idle', 0); q.wait = rnd(2, 5); }
-  // beaten, it falls; when the halves are changed it lets go of whoever it holds, goes off in steam and is on the other half, as hurt as it was
+  function settleIn(q, turn, hp = 100) { q.wire.w = null; q.leaves = false; q.cover = null; q.hurtBy.clear(); seat(q); [q.e.x, q.e.y] = q.good = [...q.home]; q.e.z = W.heightAt(...q.home); q.e.face = Math.random() * 6.283; q.yaw = yawOf(q.e.face); q.u.hp = hp; q.u.show = 0; q.roared = false; q.born = life.seed; fade(q, 1); q.root.visible = true; set(q, 'calm', 'idle', 0); q.wait = rnd(2, 5); }
+  // beaten, it falls; with a place of its own somewhere else (a new battle, while it held somebody) it lets go of them, goes off in steam and is there
   function fall(q) { letGo(q); q.leaves = false; set(q, 'die', 'die', 0.12); q.fellAt = clock(); q.fell = false; q.steam = 0; }
   function leave(q) { letGo(q); q.leaves = true; q.push = null; q.stun = q.slow = 0; set(q, 'die', 'idle', 0.3); q.fell = true; q.steam = 0; }
   function war(secs, seed) { life.secs = secs; life.at = performance.now(); if (seed && seed !== life.seed) { life.seed = seed; for (const q of all) if (!q.meal) settleIn(q, markNow()); } }
   // ---------------------------------------------------------------- one titan: `q` looks to the game like anybody else who can be hit
+  // (15 Dec 2026, eight of them) from far off, where a titan is as high as a fingernail, the same body over a tenth of its triangles: points closer together than one point of the screen there (and moved by the same bone, painted from the
+  // same corner of its picture) are taken as one. Only which points are joined is new: the points themselves are the body's own, and both of a kind share them
+  const FAR = 62, thin = (g, bones) => g.userData.far || (g.userData.far = (() => {
+    const A = g.attributes, I = g.index, n = A.position.count, box = new THREE.Box3().setFromBufferAttribute(A.position), s = box.getSize(V3(0, 0, 0)), c = Math.max(s.x, s.y, s.z) / 62, at = new Map(), to = new Uint32Array(n), whose = bones.map((b) => { let r = b; for (let x = b; x && x.isBone; x = x.parent) if (/head|hand|foot/i.test(x.name)) r = x; return bones.indexOf(r); });      // (a whole head, hand or foot is one)
+    for (let i = 0; i < n; i++) { let b = 0, w = -1; for (let k = 0; k < 4; k++) { const x = A.skinWeight.getComponent(i, k); if (x > w) { w = x; b = A.skinIndex.getComponent(i, k); } } b = whose[b]; const key = `${Math.floor(A.position.getX(i) / c)},${Math.floor(A.position.getY(i) / c)},${Math.floor(A.position.getZ(i) / c)},${b}${A.uv ? `,${Math.floor(A.uv.getX(i) * 6)},${Math.floor(A.uv.getY(i) * 6)}` : ''}`, o = at.get(key); if (o === undefined) at.set(key, (to[i] = i)); else to[i] = o; }
+    const l = [], had = new Set(); for (let i = 0; i < I.count; i += 3) { const a = to[I.getX(i)], b = to[I.getX(i + 1)], d = to[I.getX(i + 2)]; if (a === b || b === d || a === d) continue; const m = Math.min(a, b, d), k = a === m ? `${a},${b},${d}` : b === m ? `${b},${d},${a}` : `${d},${a},${b}`; if (had.has(k)) continue; had.add(k); l.push(a, b, d); }
+    const r = new THREE.BufferGeometry(); r.name = `${g.name} far`; for (const k in A) r.setAttribute(k, A[k]); r.setIndex(l); r.boundingBox = g.boundingBox; r.boundingSphere = g.boundingSphere; return r;
+  })());
+  function far1(q, on) { if (q.far === on) return; q.far = on; for (const [o, g] of q.flesh1) o.geometry = on ? thin(g, o.skeleton.bones) : g; }
+  const locksOf = {};
   async function bring(K, n) {
-    const [{ scene: s, clips }, N, hair, locks] = await Promise.all([model(`${AT}${K.id}.glb?v=${V}`), fetch(`${AT}${K.id}.json?v=${V}`).then((r) => r.json()), K.hair && fetch(`${AT}${K.id}-hair.json?v=${V}`).then((r) => r.json()), K.hair && new THREE.TextureLoader().loadAsync(`${AT}${K.id}-hair.webp?v=${V}`)]);
+    const [{ scene: s, clips }, N, hair, locks] = await Promise.all([model(`${AT}${K.id}.glb?v=${V}`), fetch(`${AT}${K.id}.json?v=${V}`).then((r) => r.json()), K.hair && fetch(`${AT}${K.id}-hair.json?v=${V}`).then((r) => r.json()), K.hair && (locksOf[K.id] = locksOf[K.id] || new THREE.TextureLoader().loadAsync(`${AT}${K.id}-hair.webp?v=${V}`).catch((err) => { delete locksOf[K.id]; throw err; }))]);      // (two of each kind: one picture for both)
     flat(s); s.scale.setScalar(METRE * (K.size || 1)); const root = new THREE.Group(), turn = new THREE.Group(), mats = new Set(); turn.add(s); root.add(turn); const B = K.big || 1, sh = shadow(TALL * B * 0.5 * (K.id === 'snout' ? 1.3 : 1), TALL * B * 0.42); root.add(sh);
     s.traverse((o) => { if (!o.isMesh) return; o.material = o.material.clone(); mats.add(o.material); o.frustumCulled = false; });      // (its own paint, so that it can steam away alone)
     // (the owner, 14 Dec 2026: "You can fix the hair and side view") the tall one's hair is cut by the owner's own drawings, whichever is nearest to the side he is seen from: static/draft-smiling.js. And the line round him never breaks up from far off: `rim`
     let locked = null, rim = null; if (K.hair) { const o = s.getObjectByProperty('isMesh', true) && (() => { let h = null; s.traverse((x) => { if (x.isMesh && /hair/i.test(x.name + x.material.name)) h = x; }); return h; })(); if (o) { mats.delete(o.material); locked = hairOn({ THREE, mesh: o, json: hair, map: locks, head: s.getObjectByName('head'), light: phone }); mats.add(locked.material); } }
     s.traverse((o) => { if (o.isMesh && /^Ink/.test(o.material.name) && o.geometry.attributes._nr) rim = rimmed(o.material, rim); });
-    const turn0 = markNow(), half = sideOf(n, life.seed, turn0), [x, y] = den(...denOf(n, life.seed, turn0), half), m = METRE * (K.size || 1), e = { c: { id: 'titan', size: TALL * B, name: K.name }, x, y, z: W.heightAt(x, y), face: Math.random() * 6.283, move: 'stand', t: 0, cyc: 0, floor: 0, other: true };
-    const q = { k: `t${n}`, c: e.c, e, B, twice: N.as_is ? 1 : TWICE, size: TALL * B, wide: K.wide, root, body: s, done: true, titan: true, K, N, m, half, home: [x, y], seat: seatAt(turn0), heed: 0, cover: null, hurtBy: new Map(), road: null, roadT: 0, shot: {}, saw: null, good: [x, y], leaves: false, u: { hp: 100, show: 0, hurtT: 99 }, mixer: new THREE.AnimationMixer(s), acts: {}, cur: null, mode: 'calm', t: 0, wait: rnd(1, 4), go: null, rest: 0, turn, locked, rim, mats: [...mats], sh, yaw: 0, took: 0, tookT: 0, flinch: 0, slow: 0, stun: 0, push: null, was: 0, met: false, last: [], at: NOBODY, prey: 'me', preyT: 5, mealT: rnd(3, 8), hungry: 0, meal: null, stuck: 0, tried: -1, gait: 'run', gaitT: 0, hopT: 1, pv: [0, 0], pp: [P.x, P.y], lean: 0, pitch: 0, wire: wire() };
+    const half = sideOf(n), [x, y] = den(...denOf(n, life.seed), half), m = METRE * (K.size || 1), e = { c: { id: 'titan', size: TALL * B, name: K.name }, x, y, z: W.heightAt(x, y), face: Math.random() * 6.283, move: 'stand', t: 0, cyc: 0, floor: 0, other: true };
+    const q = { k: `t${n}`, c: e.c, e, B, twice: N.as_is ? 1 : TWICE, size: TALL * B, wide: K.wide, root, body: s, done: true, titan: true, K, N, m, half, home: [x, y], seat: seatAt(), heed: 0, cover: null, hurtBy: new Map(), road: null, roadT: 0, shot: {}, saw: null, good: [x, y], leaves: false, u: { hp: 100, show: 0, hurtT: 99 }, mixer: new THREE.AnimationMixer(s), acts: {}, cur: null, mode: 'calm', t: 0, wait: rnd(1, 4), go: null, rest: 0, turn, locked, rim, mats: [...mats], sh, yaw: 0, took: 0, tookT: 0, flinch: 0, slow: 0, stun: 0, push: null, was: 0, met: false, last: [], at: NOBODY, prey: 'me', preyT: 5, mealT: rnd(3, 8), hungry: 0, meal: null, stuck: 0, tried: -1, gait: 'run', gaitT: 0, hopT: 1, pv: [0, 0], pp: [P.x, P.y], lean: 0, pitch: 0, wire: wire() };
     for (const c of clips) { const a = q.acts[c.name] = q.mixer.clipAction(c); if (!(N.clips[c.name] || {}).loop) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; } }
+    q.far = false; q.flesh1 = []; s.traverse((o) => { if (o.isSkinnedMesh && !(locked && /hair/i.test(o.name + o.material.name))) { q.flesh1.push([o, o.geometry]); thin(o.geometry, o.skeleton.bones); } });
     q.jaw = s.getObjectByName('jaw') || s.getObjectByName('head'); q.yaw = yawOf(e.face); q.kit = Object.keys(N.clips); q.fights = q.kit.filter((k) => /^attack/.test(k)); face2(q, s); play(q, 'idle', 0); q.mixer.update(Math.random() * 3); return q;
   }
   // whoever they can go for: the player, and those this game itself moves: the practice enemy, the shadows of either (`net`: another player. Their own game hurts them, as it shows the same titan). `feet`: how high they stand, `air`: how high over the ground
@@ -326,7 +339,7 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
       if (down) { if (first) { if (q.mode !== 'dead') { letGo(q); away(q); } } else if (up0(q)) { q.u.hp = 0; q.u.show = 5; fall(q); } s.heard = last; s.out = []; s.owed = 0; s.w = null; continue; }
       if (q.leaves) { s.heard = last; continue; } if (!up0(q)) back(q, markNow()); const left = Math.max(0.4, hp - s.owed); if (left < q.u.hp - 0.5) q.u.show = 5; q.u.hp = hp >= 100 && !s.owed ? 100 : left;
       if (t > s.claim) s.claim = 0; const own = lead === me || !!s.claim;
-      if (seen && (!own || first) && halfOf(seen[1], seen[2]) === q.half) {      /* (what was said before the halves were changed no longer holds) */ const o = s.w, at = t - age, w = { x: seen[1], y: seen[2], f: seen[3], clip: seen[4], t: seen[5], mode: seen[6], rate: seen[7], hold: seen[8], lead, at, vx: 0, vy: 0, fresh: true }; if (o && at - o.at > 30) { const k = 1000 / (at - o.at), vx = (w.x - o.x) * k, vy = (w.y - o.y) * k; if (Math.hypot(vx, vy) < 16) { w.vx = vx; w.vy = vy; } } if (!o || at - o.at > 30 || o.lead !== lead) s.w = w; else o.lead = lead; if (first) { [q.e.x, q.e.y] = [w.x, w.y]; q.e.z = W.heightAt(w.x, w.y); } }
+      if (seen && (!own || first) && halfOf(seen[1], seen[2]) === q.half) {      const o = s.w, at = t - age, w = { x: seen[1], y: seen[2], f: seen[3], clip: seen[4], t: seen[5], mode: seen[6], rate: seen[7], hold: seen[8], lead, at, vx: 0, vy: 0, fresh: true }; if (o && at - o.at > 30) { const k = 1000 / (at - o.at), vx = (w.x - o.x) * k, vy = (w.y - o.y) * k; if (Math.hypot(vx, vy) < 16) { w.vx = vx; w.vy = vy; } } if (!o || at - o.at > 30 || o.lead !== lead) s.w = w; else o.lead = lead; if (first) { [q.e.x, q.e.y] = [w.x, w.y]; q.e.z = W.heightAt(w.x, w.y); } }
       if (own !== s.mine) mine(q, own); if (own && !first) for (const [i, by, d, slow, px, py] of blows) if (i > s.heard) feel(q, d, slow, px || py ? [px, py] : null, `p${by}`); s.heard = last;
     }
   }
@@ -346,26 +359,30 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
   // (the owner, 14 Dec 2026: "whenever a titan dies it costs lag") the paint it steams away in is another drawing program than the one it lives in, and was only made when the first steam rose: the whole game stood still for it.
   // Both are made, and drawn once out of sight, while the place is still being opened; in the battle's own light (`field`), for another light makes it another program again
   async function paints(q) {
-    const at = field(), seen = q.root.visible, both = (o) => { fade(q, o); if (q.locked) q.locked.edge.fade(); }; q.root.visible = true;
+    const at = field(), seen = q.root.visible, both = (o) => { fade(q, o); if (q.locked) q.locked.edge.fade(); }; q.root.visible = q.turn.visible = true;
     try { for (const o of [0.5, 1]) { both(o); await warm(q.root); } } finally { q.root.visible = seen; q.drawn = at; }
   }
   async function prepare() { if (coming) await coming; for (const q of all) if (!q.drawn && q.mode !== 'die') await paints(q); }
   function ready(rest = async () => {}) {
-    return coming || (coming = (async () => { for (let n = 0; n < KIND.length; n++) { if (all.some((q) => q.k === `t${n}`)) continue; try { await rest(); const q = await bring(KIND[n], n); await rest(); q.balls = null; skin(q); await paints(q); all.push(q); all.sort((a, b) => (a.k < b.k ? -1 : 1)); if (shown) scene.add(q.root); } catch (err) { console.error(err); lost++; } } coming = null; })());
+    return coming || (coming = (async () => { for (let n = 0; n < MANY; n++) { if (all.some((q) => q.k === `t${n}`)) continue; try { await rest(); const q = await bring(kindOf(n), n); await rest(); q.balls = null; skin(q); await paints(q); all.push(q); all.sort((a, b) => (a.k < b.k ? -1 : 1)); if (shown) scene.add(q.root); } catch (err) { console.error(err); lost++; } } coming = null; })());
   }
   // ---------------------------------------------------------------- called by the game, every picture
+  const eyes = new THREE.Frustum(), pm = new THREE.Matrix4(), ball = new THREE.Sphere();
   function update(dt, on, camera) {
     if (on !== shown) { shown = on; for (const q of all) if (on) scene.add(q.root); else q.root.removeFromParent(); }
+    if (camera && on) { camera.updateMatrixWorld(); eyes.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); }
     meet(); if (!on) { meals(0); for (const z of puffs) z.s.visible = false; return; } t0 += dt;
-    if (!coming && all.length < KIND.length && lost < 3 && t0 > 12) { t0 = 0; ready(); }      // (one that couldn't be fetched: tried again)
-    for (const q of all) { if (q.seat !== seatAt(markNow())) { if (up0(q)) { if (q.mode !== 'hold') leave(q); } else if (q.mode === 'dead') seat(q, markNow()); }      /* (the halves are changed) */
+    if (!coming && all.length < MANY && lost < 3 && t0 > 12) { t0 = 0; ready(); }      // (one that couldn't be fetched: tried again)
+    for (const q of all) { if (q.seat !== seatAt()) { if (up0(q)) { if (q.mode !== 'hold') leave(q); } else if (q.mode === 'dead') seat(q); }      /* (another battle) */
       q.at = folk.find((f) => f.k === q.prey) || NOBODY; q.u.show = Math.max(0, q.u.show); if (q.mode === 'dead') { q.t += dt; live(q, 0); continue; }
       if (!open(q.e.x, q.e.y)) { for (let i = 0; i < 10; i++) puff(q.e.x + rnd(-1, 1), q.e.z + rnd(0.3, 2.6), q.e.y + rnd(-1, 1), rnd(0.8, 1.4), 0.6, rnd(0.8, 1.5), 0.6, true); letGo(q); [q.e.x, q.e.y] = q.home; q.push = null; set(q, 'calm', 'idle', 0); }      // (a new battle, the shields up again: not shut in there)
       if (led(q) || q.mode === 'die') { live(q, dt); if (q.mode === 'dead') continue; keep(q, dt); } else follow(q, dt); const e = q.e, d = camera ? Math.hypot(camera.position.x - e.x, camera.position.z - e.y) : 0; { const g = W.heightAt(e.x, e.y); e.z += (g - e.z) * (1 - Math.exp(-dt * (g > e.z ? 18 : 10))); e.z = Math.max(e.z, g - 0.35); }      /* (up a ledge quickly: never sunk in it) */ e.move = q.mode === 'chase' || q.mode === 'hop' ? 'run' : 'stand';
       const want = yawOf(e.face), turned = turnTo(q.yaw, want) * (1 - Math.exp(-dt * 14)); q.yaw += turned; q.turn.rotation.y = q.yaw; q.root.position.set(e.x, e.z, e.y);
       // it leans into its turns, and on all fours it lies along the slope
       if (dt > 0) { const go = q.mode === 'chase' ? 1 : 0, low = q.now === 'crawl' || q.K.id === 'snout' ? 0.9 : 0.25, c = Math.cos(e.face), n = Math.sin(e.face), up = (W.heightAt(e.x + c, e.y + n) - W.heightAt(e.x - c, e.y - n)) / 2, k = 1 - Math.exp(-dt * 7); q.lean += (Math.max(-0.3, Math.min(0.3, (-turned / dt) * 0.1 * go)) - q.lean) * k; q.pitch += (-Math.atan(Math.max(-0.7, Math.min(0.7, up))) * (go ? low : 0) - q.pitch) * k; q.body.rotation.set(q.pitch, 0, q.lean); }
-      q.owe = (q.owe || 0) + dt; if (q.owe > (d > 45 * q.B ? 0.12 : d > 24 * q.B ? 0.05 : phone && d > 12 ? 0.032 : 0)) { bare(q); q.mixer.update(q.owe); mien(q, q.owe); q.owe = 0; if (d < 60 + 30 * (q.B - 1)) { skin(q); q.felt = true; } else q.felt = false; }
+      q.owe = (q.owe || 0) + dt; if (q.owe > (!q.turn.visible && d > 12 * q.B ? 0.1 : d > 45 * q.B ? 0.12 : d > 24 * q.B ? 0.05 : phone && d > 12 ? 0.032 : 0)) { bare(q); q.mixer.update(q.owe); mien(q, q.owe); q.owe = 0; if (d < 60 + 30 * (q.B - 1)) { skin(q); q.felt = true; } else q.felt = false; }
+      // (eight of them) whoever is behind the player's back or past the edge of the picture isn't drawn
+      if (camera) { const r = q.size * 1.1 + 1.5; ball.center.set(e.x, e.z + q.size * 0.5, e.y); ball.radius = r; q.turn.visible = d < r * 2 || eyes.intersectsSphere(ball); far1(q, d > (q.far ? FAR - 3 : FAR) * q.B); }
       if (camera && q.root.visible) { if (q.rim) q.rim.value = (2 * Math.max(0.5, d - q.size * 0.4) * Math.tan((camera.fov || 50) * Math.PI / 360) / Math.max(1, innerHeight)) / q.m; if (q.locked) q.locked.update(camera, dt); }
     }
     for (const z of puffs) { if (!z.s.visible) continue; z.t += dt; const k = z.t / z.life; if (k >= 1) { z.s.visible = false; continue; } z.s.position.addScaledVector(z.v, dt); z.v.multiplyScalar(1 - 1.6 * dt); z.s.scale.setScalar(z.r * (0.6 + 1.5 * k)); z.s.material.opacity = z.o * Math.min(1, k * 8) * (1 - k); }

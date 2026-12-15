@@ -23,9 +23,9 @@ try {
   await A.goto(`${BASE}/arcade/draft-game?field`); await ready(A); await B.goto(`${BASE}/arcade/draft-game?field`); await ready(B); await sleep(1500);
   const keepB = setInterval(() => { B.evaluate(() => dispatchEvent(new PointerEvent('pointermove', { pointerId: 1 }))).catch(() => {}); }, 3000);
   await A.evaluate(() => __dg.war.beat(1)); await sleep(800); await A.touchscreen.tap(420, 60); const a0 = await st(A), b0 = await st(B); say(a0.side !== b0.side && a0.level === 2, 'two players, one on each side', [a0, b0]);
-  // ---- signals: five buttons, big enough, over nothing else; on one's own side only
-  const bt = await A.evaluate(() => [...document.querySelectorAll('.vh-sig button')].map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); })); say(bt.length === 5 && bt.every((r) => r[2] - r[0] >= 36 && r[3] - r[1] >= 36 && r[0] >= 0 && r[1] >= 0), 'five signals, each big enough for a thumb', bt);
-  const tap = async (i) => { const r = bt[i]; await A.touchscreen.tap((r[0] + r[2]) / 2, (r[1] + r[3]) / 2); await sleep(700); };
+  // ---- signals: one button that opens the five, big enough, over nothing else; on one's own side only
+  const fold = (v) => A.evaluate((v) => __dg.hud.unfold(v), v); await fold(true); const bt = await A.evaluate(() => [...document.querySelectorAll('.vh-five button')].map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); })); say(bt.length === 5 && bt.every((r) => r[2] - r[0] >= 36 && r[3] - r[1] >= 36 && r[0] >= 0 && r[1] >= 0), 'five signals, each big enough for a thumb', bt);
+  const tap = async (i) => { const r = bt[i]; await fold(true); await A.touchscreen.tap((r[0] + r[2]) / 2, (r[1] + r[3]) / 2); await sleep(700); };
   await tap(1); const c1 = await A.evaluate(() => [__dg.hud.calls(), document.querySelector('.vh-heard').textContent]); say(c1[0].length === 1 && c1[0][0][1] === 1 && /Help Me!/.test(c1[1]), 'one tap: "Help Me!" on the map and in words', c1); await shot(A, 'signal');
   say((await B.evaluate(() => __dg.hud.calls().length)) === 0, 'the other side hears nothing of it'); await tap(0); say((await A.evaluate(() => __dg.hud.calls()[0][1])) === 1, 'not two at once'); await sleep(2200); await tap(0); say((await A.evaluate(() => __dg.hud.calls()[0][1])) === 0, 'and then the next one', await A.evaluate(() => __dg.hud.calls()));
   // ---- nothing touched: the AI plays, and one touch gives it back

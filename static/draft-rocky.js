@@ -5,10 +5,10 @@
 // (heights.py made it). They never move the camera (release 122). Nothing moves. The land is flat (release 117).
 // (14 Dec 2026, the owner: "Reduced the number of rocks greatly. I want just the same amount and variation as the previous ones. I dont like those elevated rock floors as well") as many rocks to the square, of the same kinds and
 // sizes, as on the map before this one, and no raised ground at all: the plates and the great flat-topped ones are gone (GPTcode/3d/out/rocky_sides: edit.py).
-import { CLEAR } from '/static/draft-border.js?v=203';
+import { CLEAR } from '/static/draft-border.js?v=204';
 const DIR = '/static/draft-rocky/', V = 5, LO = -70.5, SP = 200, ZLO = -140.5, ZSP = 340, STRIPS = 7;
 // where the bare earth is: static/draft-land.js (15 Dec 2026, the two-lane map: the rocky field in the middle with its bowed walls of rock, a lane on either side, the safe crossing)
-export { bd } from '/static/draft-land.js?v=201'; import { LAND, landPicture } from '/static/draft-land.js?v=201';
+export { bd } from '/static/draft-land.js?v=202'; import { LAND, landPicture } from '/static/draft-land.js?v=202';
 
 // (a rock between the eye and one's own character is thinned out just there, so that nobody is lost behind the tall ones; the view itself never moves by that)
 export const SEEN = `float gone(vec3 q) { vec3 a = cameraPosition, d = uMe - a; float l = dot(d, d), t = clamp(dot(q - a, d) / l, 0.0, 1.0), r = length(q - a - d * t), far = sqrt(l) * (1.0 - t); return (1.0 - smoothstep(0.55, 1.05, r)) * smoothstep(0.35, 0.8, far); } bool holed(vec3 q) { float k = gone(q); if (k <= 0.0) return false; vec2 f = mod(floor(gl_FragCoord.xy), 4.0); float z = mod(f.x * 5.0 + f.y * 7.0 + floor(f.y * 0.5) * 3.0, 16.0); return k * 16.0 > z + 0.5; }`;

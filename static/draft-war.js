@@ -2,7 +2,7 @@
 // each side: the owner, 15 Dec 2026, "Remove stairs shield protection and lets add towers") and of the fountains (nothing heals), whom the towers and the bases' powers are after, who has beaten whom, and who has won. Here: nobody gets into a base but by a stair; what
 // this player strikes of the enemy's base; the bars, the notices, the score; Retreat; and "Victory" or "Defeat". What is drawn in the world itself: static/draft-guard.js.
 import { BASES, FLOOR, FOOT, BODY, seen, stairAt, UPON } from '/static/draft-bases.js?v=206';
-import { TOWERS, wild } from '/static/draft-land.js?v=201';
+import { TOWERS, wild } from '/static/draft-land.js?v=202';
 import { tune } from '/static/draft-tune.js?v=201';
 // the parts of a side's base: 0 the left lane's outer tower, 1 its inner one, 2 and 3 the right lane's, 4 the fountain. WIDE: how far a tower's foot goes from its middle, TOP: its height
 const FULL = [1000, 1500, 2000], CORE = 4, PARTS = [0, 1, 2, 3, 4], WIDE = 1.32, TOP = 4.9, GOING = 5, RAD = Math.PI / 180;
@@ -31,9 +31,9 @@ export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sen
   const list = el('button', 'vw-list'); list.type = 'button'; list.setAttribute('aria-label', 'Show All Scores');
   const note = el('div', 'vw-note'); note.setAttribute('role', 'status');
   const board = el('div', 'vw-board'); board.setAttribute('role', 'dialog'); board.setAttribute('aria-label', 'Scores');
-  const load = el('div', 'vw-load', '<span>Retreating</span><i><u></u></i><b>5</b>'); load.setAttribute('role', 'status');
+  // (the owner, 15 Dec 2026: the five seconds without a bar, "Animation that is recalling is enough": the light round them and the button)
   const end = el('div', 'vw-end'); end.setAttribute('role', 'alertdialog');
-  const bars = el('div', 'vw-bars'), back = document.getElementById('dgRetreat'); for (const e of [bars, score, list, note, load, board, end]) { e.hidden = true; root.append(e); } bars.hidden = false;
+  const bars = el('div', 'vw-bars'), back = document.getElementById('dgRetreat'); for (const e of [bars, score, list, note, board, end]) { e.hidden = true; root.append(e); } bars.hidden = false;
   const marks = [0, 1].map((b) => PARTS.map((i) => { const e = el('div', i === CORE ? 'vw-bar core' : 'vw-bar', '<i><u></u></i><b></b>'); e.hidden = true; e.setAttribute('aria-label', i === CORE ? 'Fountain' : 'Tower');      /* (the owner, 15 Dec 2026: no name on them) */ bars.append(e); return e; }));
   const press = (b, fn) => { b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); fn(e); }); b.addEventListener('click', (e) => { if (e.detail === 0) fn(e); }); };
   press(score, () => show(true)); press(list, () => show(true)); press(board, (e) => { if (e.target === board || e.target.closest('[data-shut]')) show(false); });
@@ -98,15 +98,25 @@ export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sen
     end.hidden = false; press(end.querySelector('button'), () => { stopEnd(); leave(); });
   }
   function stopEnd() { over = film = null; end.hidden = true; end.innerHTML = ''; P.free = 1; }
-  // ---------------------------------------------------------------- Retreat: five seconds, unless somebody strikes; then home
+  // ---------------------------------------------------------------- Recall: five seconds, then home; and no wait until the next. (the owner, 15 Dec 2026: "Recall can be interrupted or cancelled by simply moving or attacking or when receiving
+  // damage or skills from enemy and non player characters") Coming to a halt (SETTLE) is no moving yet; whatever held them before they began doesn't count, only what is new or lasts longer
+  const SETTLE = 0.3, HOLDS = ['stun', 'slow', 'caught', 'drag', 'chill'];
   function retreat() {
-    if (going) { stopGoing(); return; } if (!on() || over || P.down || P.hp <= 0 || !view3d()) return; going = { t: 0, light: guard ? guard.pillar(P.x, P.up || 0, P.y, GOING, side()) : null }; load.hidden = false; back.classList.add('lit'); hear('power_ready', { vol: 0.6, rate: 0.7 }); emote('retreat');
+    if (going) { stopGoing(); return; } if (!on() || over || P.down || P.hp <= 0 || !view3d()) return; going = { t: 0, light: guard ? guard.pillar(P.x, P.up || 0, P.y, GOING, side()) : null, x: P.x, y: P.y, busy: P.busy || 0, had: HOLDS.map((k) => P[k] || 0) }; back.classList.add('lit'); hear('power_ready', { vol: 0.6, rate: 0.7 }); emote('retreat');
   }
-  function stopGoing() { if (!going) return; if (going.light) going.light.stop(); going = null; load.hidden = true; back.classList.remove('lit'); }
+  function stopGoing() { if (!going) return; if (going.light) going.light.stop(); going = null; back.classList.remove('lit'); }
   // struck by anybody at all: it is off
-  function hurt(d) { if (going && d > 0) { stopGoing(); say('Retreat Interrupted'); hear('palm', { vol: 0.5 }); } }
+  const broken = (text) => { stopGoing(); say(text); hear('palm', { vol: 0.5 }); };
+  function hurt(d) { if (going && d > 0) broken('Recall Interrupted'); }
+  // they attack, or set about it
+  function act() { if (going) broken('Recall Cancelled'); }
+  // what has become of them since the last picture: '' nothing, 'by' somebody did something to them, 'own' they moved or attacked
+  function stirred(g) {
+    const had = g.had, busy = g.busy; g.had = HOLDS.map((k) => P[k] || 0); g.busy = P.busy || 0; if (P.seized || P.push || P.haul || g.had.some((v, i) => v > had[i] + 1e-6)) return 'by';
+    if (g.t < SETTLE) { g.x = P.x; g.y = P.y; return P.jumped || P.z > 0 || g.busy > busy + 1e-6 ? 'own' : ''; } return g.busy > busy + 1e-6 || P.z > 0 || P.warp || P.move !== 'stand' || Math.hypot(P.x - g.x, P.y - g.y) > 0.15 ? 'own' : '';
+  }
   function stepGoing(dt) {
-    back.hidden = !on(); if (!going) return; if (P.down || !on()) { stopGoing(); return; } going.t += dt; if (going.light) going.light.move(P.x, P.up || 0, P.y); load.children[1].firstChild.style.transform = `scaleX(${Math.min(1, going.t / GOING).toFixed(3)})`; const n = String(Math.max(1, Math.ceil(GOING - going.t))); if (load.children[2].textContent !== n) load.children[2].textContent = n;
+    back.hidden = !on(); if (!going) return; if (P.down || !on()) { stopGoing(); return; } const by = stirred(going); if (by) { broken(by === 'by' ? 'Recall Interrupted' : 'Recall Cancelled'); return; } going.t += dt; if (going.light) going.light.move(P.x, P.up || 0, P.y);
     if (going.t >= GOING) { stopGoing(); again(); if (guard) guard.arrive(P.x, P.up || 0, P.y, side()); emote('arrived'); }
   }
   // ---------------------------------------------------------------- where nobody may go: into any base but by a stair (which no shield guards any more: the towers before it do). From (x, y) to where P is now
@@ -160,5 +170,5 @@ export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sen
   }
   function quit() { stopGoing(); if (over) stopEnd(); w = old = null; listed = ''; lines.length = 0; note.hidden = true; show(false); for (const m of marks.flat()) m.hidden = true; score.hidden = list.hidden = true; root.classList.remove('war', 'war-over'); if (guard) { guard.mend(); guard.update(0.5, null); } }
   press(back, retreat);
-  return { home, take, frame, keep, pass, open, targets, hit, hurt, retreat, quit, film: () => film, ended: () => !!over, side: () => (w && w.bases ? w.side : null), on, quick: () => on() && Math.min(...BASES.map((b) => Math.hypot(P.x - b.x, P.y - b.y))) < 60, beat: (n = 1) => { if (w && !over) sendKill(n); }, info: () => ({ w, going: going && going.t, over, line: note.hidden ? '' : note.textContent, guard: guard && guard.info() }), show };
+  return { home, take, frame, keep, pass, open, targets, hit, hurt, act, retreat, quit, film: () => film, ended: () => !!over, side: () => (w && w.bases ? w.side : null), on, quick: () => on() && Math.min(...BASES.map((b) => Math.hypot(P.x - b.x, P.y - b.y))) < 60, beat: (n = 1) => { if (w && !over) sendKill(n); }, info: () => ({ w, going: going && going.t, over, line: note.hidden ? '' : note.textContent, guard: guard && guard.info() }), show };
 }

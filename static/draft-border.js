@@ -4,7 +4,7 @@
 // The curve, the stone wall along it, the trees behind it and the paving round both bases. Made by GPTcode/3d/out/rocky_sides (curve.py, wall.py, tiles.py, trees.py).
 const DIR = '/static/draft-border/', V = 3;
 // The curve itself: static/draft-land.js (15 Dec 2026: the two-lane map).
-export { edge, LAND as EDGE } from '/static/draft-land.js?v=201'; import { edge, LAND as EDGE, PAVED as ROUND, landPicture } from '/static/draft-land.js?v=201';
+export { edge, LAND as EDGE } from '/static/draft-land.js?v=202'; import { edge, LAND as EDGE, PAVED as ROUND, landPicture } from '/static/draft-land.js?v=202';
 // e is brought back inside, at least `pad` squares from the wall's foot. Gives true if it had to be
 export function keep(e, pad = 1.05) {
   let moved = false; for (let i = 0; i < 5; i++) { const d = edge(e.x, e.y) + pad; if (d <= 1e-4) break; moved = true; const h = 0.01, gx = edge(e.x + h, e.y) - edge(e.x - h, e.y), gy = edge(e.x, e.y + h) - edge(e.x, e.y - h), l = Math.hypot(gx, gy) || 1; e.x -= (gx / l) * d; e.y -= (gy / l) * d; } return moved;

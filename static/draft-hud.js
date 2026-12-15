@@ -2,7 +2,7 @@
 // teammates with a tiny health bar (death cooldown appears as well just like in reference). Right are the enemy which only shows when they die still in cooldown"; and, right under the score, whoever is being fought.
 // The score itself, the clock and the K D A: static/draft-war.js; the gold, which opens the shop: static/draft-shop.js; everybody's bar over their head, this player's too: static/draft-game.js; the looks: static/draft-hud.css.
 import { BASES } from '/static/draft-bases.js?v=206';
-import { TOWERS } from '/static/draft-land.js?v=201';
+import { TOWERS } from '/static/draft-land.js?v=202';
 import { tune } from '/static/draft-tune.js?v=201';
 const X0 = -42, Y0 = -112, WIDE = 140, LONG = 280;      // (the piece of the land in static/draft-shop/map.webp, a picture of the battle map itself from straight above)
 const SIGHT = 24, FIGHT = 5, TINT = { me: '#ffd83a', mate: '#4fe06a', foe: '#ff4d57' };
@@ -39,9 +39,23 @@ export function createHud({ root, P, CHARS, on, net, view3d, war, sideOf, away, 
   }
   // ---------------------------------------------------------------- one tap, and one's own side knows (the owner, 15 Dec 2026: "Quick team signals. One tap for Attack, Help, Retreat, help me with titan or Enemy missing, shown on the small map"); src/draft_war.rs
   const SAY = [['Attack', '#ff6a4d', 'Attack!', '<path d="M4 20l6-6M3 17l4 4M20 3l-1 5-8.500 8.500-4-4L15 4z"/>'], ['Help', '#5fe07a', 'Help Me!', '<path d="M12 4v10M12 18.500v1.200" stroke-width="3.400"/>'], ['Retreat', '#58b8ff', 'Retreat!', '<path d="M10 6L4 12l6 6M4.500 12H15a5 5 0 0 1 5 5v2"/>'], ['Help With Titan', '#c58bff', 'Help Me With A Titan!', '<path d="M5 3c-1 4 1 6 3 7M19 3c1 4-1 6-3 7M7 11a5 5 0 0 1 10 0v4l-2 2v3H9v-3l-2-2zM10 13.500h.01M14 13.500h.01"/>'], ['Enemy Missing', '#ffd24a', 'Enemy Missing!', '<path d="M8 8.500a4 4 0 1 1 5.500 3.700c-1.200.6-1.500 1.200-1.500 2.600M12 19v.4" stroke-width="2.600"/>']];
-  const sig = el('div', 'vh-sig', SAY.map((s, i) => `<button type="button" data-i="${i}" style="--c:${s[1]}" aria-label="${s[0]}"><svg viewBox="0 0 24 24" aria-hidden="true">${s[3]}</svg></button>`).join('')), heard = el('div', 'vh-heard'); heard.setAttribute('role', 'status'); sig.hidden = heard.hidden = true; root.append(sig, heard);
+  // (15 Dec 2026, evening: "Compressed attack retreat etc notif into one button and will expand once click and hold - put it right below the mini map") one button under the map. Pressed, the five come out beside it: slide to one and let
+  // go, or let go on the button and tap one; they go in again by themselves, or with a press anywhere else
+  const sig = el('div', 'vh-sig', `<button type="button" class="vh-call" aria-label="Team Signals" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l8 4.500v-13L7 10zM18.500 9a4.200 4.200 0 0 1 0 6"/></svg></button><div class="vh-five" hidden>${SAY.map((s, i) => `<button type="button" data-i="${i}" style="--c:${s[1]}" aria-label="${s[0]}"><svg viewBox="0 0 24 24" aria-hidden="true">${s[3]}</svg></button>`).join('')}</div>`), heard = el('div', 'vh-heard'); heard.setAttribute('role', 'status'); sig.hidden = heard.hidden = true; root.append(sig, heard);
   let calls = [], last = null, quiet = 0;
-  sig.addEventListener('pointerdown', (e) => { const b = e.target.closest('button'); e.stopPropagation(); if (!b) return; e.preventDefault(); signal(+b.dataset.i); }); sig.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && e.detail === 0) signal(+b.dataset.i); });
+  const main = sig.firstChild, five = sig.lastChild, KEEP = 4000; let held = null, shutT = 0, picked = null;
+  const light = (b) => { if (picked === b) return; if (picked) picked.classList.remove('on'); picked = b; if (b) { b.classList.add('on'); hear('ui_tap', { vol: 0.5 }); } };
+  function unfold(v) { clearTimeout(shutT); light(null); five.hidden = !v; main.setAttribute('aria-expanded', v); sig.classList.toggle('open', v); if (v) shutT = setTimeout(() => { if (held == null) unfold(false); }, KEEP); else held = null; }
+  const under = (e) => { const b = document.elementFromPoint(e.clientX, e.clientY); return b && b.closest('.vh-five button'); };
+  sig.addEventListener('pointerdown', (e) => {
+    const b = e.target.closest('button'); e.stopPropagation(); if (!b) return; e.preventDefault(); if (b !== main) { signal(+b.dataset.i); unfold(false); return; } if (!five.hidden) { unfold(false); return; }
+    unfold(true); held = e.pointerId; try { sig.setPointerCapture(e.pointerId); } catch (_) { /* gone already */ }
+  });
+  sig.addEventListener('pointermove', (e) => { if (e.pointerId === held) light(under(e)); });
+  const loose = (e) => { if (e.pointerId !== held) return; const b = e.type === 'pointerup' ? under(e) : null; held = null; if (b) { signal(+b.dataset.i); unfold(false); } else unfold(true); };
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) sig.addEventListener(ev, loose);
+  sig.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || e.detail !== 0) return; if (b === main) unfold(five.hidden); else { signal(+b.dataset.i); unfold(false); } });
+  addEventListener('pointerdown', (e) => { if (!five.hidden && held == null && !sig.contains(e.target)) unfold(false); }, true);
   function signal(i) {
     if (!on() || !net() || performance.now() < quiet) return; quiet = performance.now() + tune('rule.signal', 2) * 1000; let at = P;
     if (i === 3) { const l = view3d().titanList().filter((s) => s.u.hp > 0).map((s) => s.e).sort((a, b) => Math.hypot(a.x - P.x, a.y - P.y) - Math.hypot(b.x - P.x, b.y - P.y)); if (l[0]) at = l[0]; }
@@ -61,7 +75,7 @@ export function createHud({ root, P, CHARS, on, net, view3d, war, sideOf, away, 
     if (box.hidden !== !list.length) box.hidden = !list.length;
   }
   function step(dt) {
-    const go = on(); if (map.hidden === go) { map.hidden = !go; if (!go) { mates.hidden = foes.hidden = duel.hidden = sig.hidden = heard.hidden = true; heard.textContent = ''; calls = []; last = null; fell.clear(); against = null; } } if (!go || (wait -= dt) > 0) return;
+    const go = on(); if (map.hidden === go) { map.hidden = !go; if (!go) { mates.hidden = foes.hidden = duel.hidden = sig.hidden = heard.hidden = true; unfold(false); heard.textContent = ''; calls = []; last = null; fell.clear(); against = null; } } if (!go || (wait -= dt) > 0) return;
     sig.hidden = !war().info().w.bases; wait = 0.08; const list = net() ? net().others() : [], now = performance.now(), by = (a, b) => a.k - b.k;
     for (const o of list) if (!o.e.dead) fell.delete(o.k); else if (!fell.has(o.k)) fell.set(o.k, now);
     row(mates, 'mates', list.filter((o) => sideOf(o.k) === 'mate').sort(by).slice(0, 4)); row(foes, 'foes', list.filter((o) => o.e.dead && sideOf(o.k) === 'foe').sort(by).slice(0, 5));
@@ -70,5 +84,5 @@ export function createHud({ root, P, CHARS, on, net, view3d, war, sideOf, away, 
     if (o) { const all = whole(o.e.c.id), v = Math.max(0, Math.min(1, o.hp / 100)), s = `${o.e.c.id}|${Math.ceil(v * all)}`; if (duel.was !== s) { duel.was = s; duel.firstChild.style.backgroundImage = `url(${faceOf(o.e.c.id)})`; duel.children[1].firstChild.style.transform = `scaleX(${v.toFixed(3)})`; duel.lastChild.textContent = `${Math.ceil(v * all)}/${all}`; duel.setAttribute('aria-label', `${o.name}, ${duel.lastChild.textContent} Health`); } }
     listen(list); draw(list, war().side() === 1 ? 1 : 0);
   }
-  return { signal, calls: () => calls.map((c) => [c.k, c.i]), step, struck(k) { if (typeof k === 'number') against = { k, till: performance.now() + FIGHT * 1000 }; }, info: () => ({ mates: mates.hidden ? 0 : mates.children.length, foes: foes.hidden ? 0 : foes.children.length, duel: duel.hidden ? '' : duel.lastChild.textContent, turned: map.classList.contains('turn') }) };
+  return { signal, unfold, calls: () => calls.map((c) => [c.k, c.i]), step, struck(k) { if (typeof k === 'number') against = { k, till: performance.now() + FIGHT * 1000 }; }, info: () => ({ mates: mates.hidden ? 0 : mates.children.length, foes: foes.hidden ? 0 : foes.children.length, duel: duel.hidden ? '' : duel.lastChild.textContent, turned: map.classList.contains('turn') }) };
 }

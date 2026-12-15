@@ -1,6 +1,6 @@
 /* Vault War's war for the bases (13 Dec 2026; static/draft-war.js): the score, the notices, the bars of the stairs and fountains, Retreat, Victory and Defeat. */
-.vw-score, .vw-list, .vw-note, .vw-board, .vw-load, .vw-end, .vw-bars { --us: #5cc8ff; --em: #ff6b6b; --f: "Bahnschrift SemiCondensed", Bahnschrift, "Avenir Next Condensed", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif; font-family: var(--f); }
-.vw-score[hidden], .vw-list[hidden], .vw-note[hidden], .vw-board[hidden], .vw-load[hidden], .vw-end[hidden], .vw-bar[hidden], .dg-retreat[hidden] { display: none; }
+.vw-score, .vw-list, .vw-note, .vw-board, .vw-end, .vw-bars { --us: #5cc8ff; --em: #ff6b6b; --f: "Bahnschrift SemiCondensed", Bahnschrift, "Avenir Next Condensed", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif; font-family: var(--f); }
+.vw-score[hidden], .vw-list[hidden], .vw-note[hidden], .vw-board[hidden], .vw-end[hidden], .vw-bar[hidden], .dg-retreat[hidden] { display: none; }
 .vw-score, .vw-list, .vw-in button, .vw-go button { appearance: none; border: 0; font-family: var(--f); color: #fff; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 
 .war .dg-online { display: none; } .war-over .dg-btns, .war-over .dg-stick, .war-over .dg-aim, .war-over .dg-names { visibility: hidden; }
@@ -24,8 +24,6 @@
 /* Retreat, beside Heal */
 .dg-retreat { --x: 224; --y: 38; --d: 40; background: radial-gradient(circle at 38% 30%, #5aa9f2, #2360b4); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .85), 0 0 0 1.5px #1a1420, 0 5px 12px rgba(0, 0, 0, .35); } .dg-retreat::after { content: ""; position: absolute; inset: calc(var(--k) * -3); border-radius: 50%; }
 .dg-retreat svg { width: 66%; height: 66%; fill: none; stroke: #fff; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; } .dg-retreat.lit { animation: dg-lit 1s ease-in-out infinite alternate; } .down .dg-retreat { opacity: .35; pointer-events: none; }
-.vw-load { position: absolute; z-index: 5; left: 50%; bottom: 24%; transform: translateX(-50%); display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; width: min(320px, 70%); padding: 8px 14px; border-radius: 999px; background: rgba(10, 18, 40, .8); color: #fff; font-size: 16px; font-weight: 700; pointer-events: none; }
-.vw-load i { height: 9px; border-radius: 5px; background: rgba(255, 255, 255, .2); overflow: hidden; } .vw-load u { display: block; height: 100%; background: linear-gradient(90deg, #4aa8ff, #c4f1ff); transform: scaleX(0); transform-origin: 0 50%; } .vw-load b { min-width: 14px; text-align: center; font-size: 19px; font-variant-numeric: tabular-nums; }
 
 /* everybody's numbers */
 .vw-board { position: absolute; z-index: 30; inset: 0; display: grid; place-items: center; padding: calc(8px + var(--sat)) calc(10px + var(--sar)) calc(8px + var(--sab)) calc(10px + var(--sal)); background: rgba(5, 8, 18, .6); }

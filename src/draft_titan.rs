@@ -4,8 +4,8 @@
 //!
 //! Where it is and what it does is worked out in one of the players' games, its `lead` (the one it is after), and told to
 //! the others, whose games show the same. Whoever stuns or pulls it takes it over, and it changes hands when it turns to
-//! somebody else. All four are there from the start, two on either half of the rocky
-//! ground. Every five minutes both pairs change halves, and whoever was beaten is back, on the half that is now its own
+//! somebody else. All are there from the start, one of each kind
+//! on either half of the rocky ground. Every five minutes whoever was beaten is back
 //! (the owner, 15 Dec 2026; where each is at home: static/draft-titans.js).
 
 use crate::draft_war::One;
@@ -13,8 +13,10 @@ use serde_json::{json, Value};
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
-pub const MANY: usize = 4;
-/// Five minutes: so often the pairs change halves, and a beaten titan is back.
+/// All four kinds on either half of the rocky ground (the owner, 15 Dec 2026: "Put 4 titans on each side for fairness and harder to penetrate").
+pub const MANY: usize = KINDS * 2;
+const KINDS: usize = HEALTH.len();
+/// Five minutes: so often a beaten titan is back.
 const TURN: u64 = 300;
 fn turn() -> u64 {
     (crate::draft_tune::within("titan.turn", TURN as f64 / 60.0, 1.0 / 3.0, 600.0) * 60.0).max(1.0) as u64
@@ -36,7 +38,7 @@ struct Titan {
     hp: f64,
     /// Beaten in this turn of the battle.
     fell: Option<u64>,
-    /// The turn of the battle: on which half its home is goes by it.
+    /// The turn of the battle.
     born: u64,
     lead: u32,
     held: Option<(u32, Instant)>,
@@ -78,7 +80,7 @@ pub fn is(k: u32) -> bool {
     (FIRST..FIRST + MANY as u32).contains(&k)
 }
 /// How much harm each bears at level 2, and how strong they are at each level (%): as in static/draft-titans.js.
-const HEALTH: [(&str, f64); MANY] = [("bigeye", 588.2), ("snout", 588.2), ("longhair", 588.2), ("smiling", 1176.5)];
+const HEALTH: [(&str, f64); 4] = [("bigeye", 588.2), ("snout", 588.2), ("longhair", 588.2), ("smiling", 1176.5)];
 const MIGHT: [f64; 3] = [80.0, 100.0, 150.0];
 
 impl Titans {
@@ -91,7 +93,7 @@ impl Titans {
         use crate::draft_tune::within;
         let Some(n) = k.checked_sub(FIRST).map(|n| n as usize).filter(|n| *n < MANY) else { return };
         let level = ((secs as f64 / (within("titan.mark", 10.0, 0.5, 600.0) * 60.0)) as usize).min(MIGHT.len() - 1);
-        let whole = within(&format!("titan.{}.health", HEALTH[n].0), HEALTH[n].1, 1.0, 1e6) * (within(&format!("titan.l{}", level + 1), MIGHT[level], 1.0, 10_000.0) / 100.0);
+        let whole = within(&format!("titan.{}.health", HEALTH[n % KINDS].0), HEALTH[n % KINDS].1, 1.0, 1e6) * (within(&format!("titan.l{}", level + 1), MIGHT[level], 1.0, 10_000.0) / 100.0);
         let t = &mut self.of[n];
         if t.up() {
             t.hp = (t.hp - d * 100.0 / whole.max(1.0)).max(0.0);
@@ -222,21 +224,21 @@ mod tests {
     }
 
     #[test]
-    fn all_four_from_the_start_and_whoever_stands_is_not_healed_when_the_halves_are_changed() {
+    fn all_eight_from_the_start_and_whoever_stands_is_not_healed_when_the_beaten_are_back() {
         let now = Instant::now();
         let (mut t, a) = (Titans::new(now), p(1, 0.0));
         let down = |t: &Titans| (0..MANY).map(|n| t.told(1, now)[n][1].as_i64().unwrap()).collect::<Vec<_>>();
-        assert_eq!(down(&t), [0, 0, 0, 0]);
+        assert_eq!(down(&t), [0; MANY]);
         let on = |n: u8, d: f64| Told { blows: vec![(n, d, 10.0, 0.0, 0.0, 0.0)], ..Told::default() };
         assert_eq!((t.take(&a, on(2, 100.0), 290, now), t.take(&a, on(3, 40.0), 290, now)), (1, 0));
         t.step(&[a], 299, now);
-        assert_eq!(down(&t), [0, 0, 1, 0]);
+        assert_eq!(down(&t), [0, 0, 1, 0, 0, 0, 0, 0]);
         t.step(&[a], 300, now);
-        assert_eq!(down(&t), [0, 0, 0, 0]);
+        assert_eq!(down(&t), [0; MANY]);
         assert_eq!((t.of[2].hp, t.of[3].hp, t.of[3].born), (100.0, 60.0, 1));
         assert_eq!(t.take(&a, on(1, 100.0), 301, now), 1);
         t.step(&[a], 600, now);
-        assert_eq!((down(&t), t.of[3].hp, t.of[3].born), (vec![0, 0, 0, 0], 60.0, 2));
+        assert_eq!((down(&t), t.of[3].hp, t.of[3].born), (vec![0; MANY], 60.0, 2));
     }
 
     #[test]

@@ -17,7 +17,7 @@ try {
   const p = await b.newPage(), q = await b2.newPage(); for (const x of [p, q]) { x.on('pageerror', (e) => errs.push((e.stack || e.message).slice(0, 400))); await x.setViewport({ width: 1280, height: 720 }); }
   for (const x of [p, q]) await x.setCookie({ name: 'marcuru_admin', value: process.env.DRAFT_ADMIN || '', domain: host, path: '/' });
   const E = (f, x) => p.evaluate(f, x), load = async (x) => {
-    await x.goto(`${BASE}/arcade/draft-game?field&npc`); await x.waitForFunction(() => window.__dg && __dg.view3d && __dg.ui && __dg.war && document.getElementById('dg3d').style.visibility !== 'hidden' && __dg.view3d.titans().all().length === 4, { timeout: 150000 }); await sleep(1500);
+    await x.goto(`${BASE}/arcade/draft-game?field&npc`); await x.waitForFunction(() => window.__dg && __dg.view3d && __dg.ui && __dg.war && document.getElementById('dg3d').style.visibility !== 'hidden' && __dg.view3d.titans().all().length === 8, { timeout: 150000 }); await sleep(1500);
     await x.evaluate(async () => { if (__dg.enemy) __dg.enemy.step = () => ''; const src = (n) => [...performance.getEntriesByType('resource')].map((r) => r.name).find((u) => u.includes(`/static/${n}.js?v=`)); window.M = { tune: await import(src('draft-tune')), stats: await import(src('draft-stats')) }; });
   };
   await load(p); const v0 = await E(() => fetch('/arcade/draft-game/tune').then((r) => r.json())); if (Object.keys(v0.set).length) { console.error('This copy has numbers set already:', JSON.stringify(v0.set)); process.exit(2); } await load(q);

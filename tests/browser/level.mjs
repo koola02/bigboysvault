@@ -31,7 +31,7 @@ try {
   // the titans: level 1 at the start, a fifth weaker; two of them, far from one another and from the bases; nobody else stands there
   await sleep(1500);
   const T = await A.evaluate(() => { const g = window.__dg, t = g.view3d.titans(), l = t.all().map((q) => q.home), d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), far = []; for (let i = 0; i < l.length; i++) for (let j = 0; j < i; j++) far.push(d(l[i], l[j])); return { npc: !!g.enemy, level: t.level(), clock: Math.round(t.clock()), homes: l.map((p) => p.map(Math.round)), apart: Math.round(Math.min(...far)), base: Math.round(Math.min(...l.flatMap((p) => [d(p, [28, 147]), d(p, [28, -91])]))) }; });
-  say(!T.npc, 'nobody to practise on any more'); say(T.level === 1 && T.homes.length === 4 && T.apart > 20 && T.base > 35, 'the titans: level 1, far from one another and from the bases', JSON.stringify(T));
+  say(!T.npc, 'nobody to practise on any more'); say(T.level === 1 && T.homes.length === 8 && T.apart > 20 && T.base > 35, 'the titans: level 1, far from one another and from the bases', JSON.stringify(T));
   await A.evaluate(() => { const t = window.__dg.view3d.titans(), war = t.war; window.__war = war; t.war = () => {}; t.alone(); });      // (the server's clock keeps out of it)
        // (from here on this game's own ones, by a clock of the check's)
   const hit = () => A.evaluate(() => { const g = window.__dg, t = g.view3d.titans(), q = t.list()[0], was = q.u.hp; t.hurt(q.k, 100); const n = was - q.u.hp; q.u.hp = 100; q.lastAt = 0; return n; }), secs = (s) => A.evaluate((s) => { const i = window.__dg.view3d.titans(); i.war(s, 0, null); return i.level(); }, s);
