@@ -10,7 +10,7 @@ try {
   for (const p of [A, B]) { await p.evaluate(() => __dg.go('field')); await p.waitForFunction(() => __dg.place === 'field' && __dg.war.info().w, { timeout: 60000 }); } await sleep(2500);
   const a = await me(A), b = await me(B); say(a.side !== b.side, 'one on each side', [a.side, b.side]); for (const m of [a, b]) say(m.side ? m.y < -43 : m.y > 99, 'at their own base', m);
   const k = await A.evaluate(() => __dg.net.others()[0].k); for (const p of [A, B]) await p.evaluate(() => { __dg.P.free = 1; __dg.P.x = 28; __dg.P.y = 28; }); await sleep(600);
-  await A.evaluate((k) => __dg.net.hit(k, 30), k); await sleep(1200); const h = await me(B); say(h.hp > 55 && h.hp < 100, 'the enemy is hurt', h);
+  await A.evaluate((k) => __dg.net.hit(k, 30), k); await sleep(1200); const h = await me(B); say(h.hp > 40 && h.hp < 100, 'the enemy is hurt (a critical hit: 52)', h);
   await A.evaluate((k) => { for (let i = 0; i < 4; i++) __dg.net.hit(k, 40); }, k); await sleep(2000); const a2 = await me(A), b2 = await me(B); say(a2.kd[1] === a.kd[1] + 1 && b2.kd[2] === b.kd[2] + 1, 'the kill and the death count', [a2.kd, b2.kd]);
   await sleep(11000); const b3 = await me(B); say(b3.hp > 0 && (b3.side ? b3.y < -43 : b3.y > 99), 'back at their own base', b3);
   say(!errs.length, 'no errors', [...new Set(errs)].join(' | '));

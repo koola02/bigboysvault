@@ -225,7 +225,7 @@
   // (release 137, the owner) the big button is the character's own basic attack, as often as it is tapped. Power makes it the super attack
   // until that has been used (or Power is tapped again); it takes 20 seconds to come back
   // (the owner, 15 Dec 2026: "Add attacks upgrades") what an upgrade does to this player's attacks: static/draft-kits.js; who has which: static/draft-level.js
-  let KITS = null; import('/static/draft-kits.js?v=201').then((m) => { KITS = m; }).catch((err) => console.error(err)); const ranksOf = (k) => (levels && !inLobby() ? levels.ranks(k) : null), soonUp = (kind) => (KITS ? KITS.sooner(P.c.id, kind, ranksOf()) : 1), grownUp = (kind, k) => (KITS ? KITS.grown(kind, ranksOf(k)) : 1), shutYet = (what) => what === 'power' && !!levels && !inLobby() && levels.locked();
+  let KITS = null; import('/static/draft-kits.js?v=202').then((m) => { KITS = m; }).catch((err) => console.error(err)); const ranksOf = (k) => (levels && !inLobby() ? levels.ranks(k) : null), soonUp = (kind) => (KITS ? KITS.sooner(P.c.id, kind, ranksOf()) : 1), grownUp = (kind, k) => (KITS ? KITS.grown(kind, ranksOf(k)) : 1), shutYet = (what) => what === 'power' && !!levels && !inLobby() && levels.locked();
   const atkEl = $('dgAttack'), powerEl = $('dgPower'), waitEl = $('dgWait'), RELOAD = () => T(`c.${P.c.id}.reload`, STATS ? STATS.reload(P.c.id) : 20) * soonUp(2) * (shop ? shop.soon() : 1), BASIC = { kaede: ['attack_aim'], felis: ['attack_throw1', 'attack_throw2'], yuna: ['attack_shear1', 'attack_shear2'], reaper: ['attack_swing1', 'attack_swing2'], emissary: ['attack_fan'], ray: ['attack_volt'] }, FLIES = { kaede: 1, felis: 1, yuna: 1, emissary: 1, ray: 1 };
   // (release 141, the owner: "a second skill ... needs to click to activate on the basic attack") tapped, it goes on the big button; that does it, and it takes 15 seconds to come back
   const skillEl = $('dgSkill'), skillWait = $('dgSkillWait'), AGAIN = () => T(`c.${P.c.id}.again`, 15) * soonUp(1) * (shop ? shop.soon() : 1), SKILLS = { kaede: 'attack_laser', felis: 'attack_pounce', reaper: 'attack_reap1', russguy: 'attack_omni', yuna: 'attack_string', emissary: 'attack_call', ray: 'attack_orbs', taurion: 'attack_grow' }, REAPS = ['attack_reap1', 'attack_reap2'];
@@ -595,7 +595,7 @@
     return cvs;
   }
   // (the owner, 14 Dec 2026: "maybe instead of per character make it per stat ... So it would be easier to compare") everything the admins can set, a list for each stat with everybody in it: static/draft-adjust.js
-  let ADJ = null; const adjusting = () => (ADJ ? Promise.resolve(ADJ) : import('/static/draft-adjust.js?v=210').then((m) => (ADJ = m)));
+  let ADJ = null; const adjusting = () => (ADJ ? Promise.resolve(ADJ) : import('/static/draft-adjust.js?v=211').then((m) => (ADJ = m)));
   function showAdjust() {
     const ch = $('dgChars'); if (ADJ && ADJ.unsaved(ch)) return;      // (typed and not saved yet: it is still there when the menu is opened again)
     ch.textContent = ''; adjusting().then((m) => { if (!STATS || !adjusts() || ch.firstChild) return; m.compare(el, ch, { CHARS, STATS, portrait, cmOf, CM, MIN_CM, MAX_CM, kept: (c, j) => {
@@ -830,7 +830,7 @@
   // Release 67: the 3D World is the game (the 2D Map, Side View and Showroom were removed with their pictures)
   // (the owner, 13 Dec 2026: "I have a message ... that says 3d could not start on this device. Fix that") it is nearly always a file that didn't come, as when the site is just being brought up to date: the page is
   // loaded again by itself, up to four times, a little later each time. Only then does it say so, with why, and a button
-  const ROOT3 = '/static/draft-3d.js?v=372';
+  const ROOT3 = '/static/draft-3d.js?v=373';
   // which of the game's files don't come: the 3D's own, and all that each of them asks for
   async function missing(root, how = 'default') {
     const seen = new Set(), bad = [], look = async (u) => { if (seen.has(u)) return; seen.add(u); let t = ''; try { const r = await fetch(u, { cache: how, signal: AbortSignal.timeout(12000) }); if (!r.ok) throw new Error(String(r.status)); t = await r.text(); } catch (e) { bad.push(`${u.split('/').pop().split('?')[0]} (${String(e.message).slice(0, 40)})`); return; } await Promise.all([...t.matchAll(/^import [^\n]*?from '(\/static\/[^']+)'/gm)].map((m) => look(m[1]))); };
@@ -889,7 +889,7 @@
     requestAnimationFrame((t) => { last = t; loop(t); });
   });
   document.querySelector('.dg-pill').addEventListener('click', (e) => { if (!inLobby()) e.preventDefault(); });      // (in a battle it isn't there)
-  import('/static/draft-lobby-ui.js?v=216').then((m) => {
+  import('/static/draft-lobby-ui.js?v=217').then((m) => {
     ui = m.createLobbyUI({ root: dgEl, CHARS, me: () => me, pickChar, go, place: () => place, stats: () => STATS, show: (t) => { if (view3d) view3d.show(t); }, say: (t) => { if (net) net.say(t); }, act: (a) => { if (net) net.act(a); }, settings: openOld, hideMe: (v) => { if (view3d) view3d.hideMe(v); }, whoIs: (p) => { const f = $('dgPf'), i = f.querySelector('img'); if (!p.pic) { if (i) i.remove(); } else if (!i || i.getAttribute('src') !== p.pic) { const n = i || el('img'); n.alt = ''; n.draggable = false; n.src = p.pic; f.append(n); } if (p.name) { myName = p.name; showWho(); } } }); ui.resize(VW, VH, phone.matches); ui.place(place);
   }).catch((err) => console.error(err));
   // (the owner, 14 Dec 2026) the battle spells and the shop
@@ -902,7 +902,7 @@
   }
   function flash(far, drag) { const to = flashTo(far, drag); if (!to) return false; [P.x, P.y, P.face] = to; P.warp = P.pounce = P.push = P.haul = P.leap = P.iai = P.lunge = P.step = null; P.jumped = false; land(); return true; }
   const loose = () => { P.stun = P.slow = P.caught = P.drag = P.chill = 0; P.haul = P.push = null; if (view3d && view3d.titans()) view3d.titans().free(); };
-  Promise.all([import('/static/draft-spells.js?v=204'), import('/static/draft-shop.js?v=205')]).then(([s, m]) => {
+  Promise.all([import('/static/draft-spells.js?v=204'), import('/static/draft-shop.js?v=206')]).then(([s, m]) => {
     spells = s.createSpells({ btn: $('dgSpell'), P, hear, can: () => !inLobby() && !P.down && P.hp > 0 && !worldLoading && !(war && war.ended()) && (P.seized ? /^(purify|aegis)$/.test(s.chosen()) : !(P.stun > 0) || s.chosen() === 'purify'), flash, cross: (b, x, y) => crossAt(b, x, y), point: (e) => onDg(e.clientX, e.clientY), mark: (far, way) => { if (view3d) view3d.flickTo(far > 0 && way ? flashTo(far, way) : null); }, free: loose, cover: (n, secs) => { if (shop) shop.cover(n, secs); }, others: (k) => { const o = net && net.others().find((q) => q.k === k); return o ? o.bf || 0 : 0; }, level: () => (levels && levels.level(net && net.me())) || 1 });
     shop = m.createShop({ ranks: () => ranksOf(), root: dgEl, P, hear, spells, who: () => P.c.id, on: () => !inLobby() && !worldLoading && !(war && war.ended()), act: (a) => { if (net) net.act(a); }, mend: (d) => mendBy(d), foes: () => (net ? net.others().filter((o) => !o.e.dead && sideOf(o.k) === 'foe').map((o) => [o.k, Math.hypot(o.e.x - P.x, o.e.y - P.y) * 1.36]) : []) });
   }).catch((err) => console.error(err));
@@ -916,7 +916,7 @@
   const onWar = (w, k) => { if (!war) return; war.take(w, k); if (w && place === 'field' && w.side !== camp && view3d) { camp = w.side; if (!homed) homeward(); } homed = false; };
   let war = null; const homeward = (whole) => { if (!view3d) return; const sp = inMatch() && ui ? ui.spot() : null, a = placeAt(WORLD, ownSide(), sp ? sp.i : net ? Math.abs(net.me() || 0) % 5 : 0); if (whole) Object.assign(P, WHOLE()); Object.assign(P, { x: a.x, y: a.y, face: a.f, z: 0, vz: 0, push: null, leap: null, jumped: false }); P.ox = P.oy = 0; land(); view3d.cam.yaw = -Math.PI / 2 - a.f; };
   import('/static/draft-mana.js?v=201').then((m) => { mana = m.createMana({ P, bag: () => (inLobby() ? null : shop), lv: () => (levels && !inLobby() && levels.level(net && net.me())) || 1, home: () => !!war && war.home(), after: myBar, root: dgEl, btns: [[skillEl, 'skill'], [powerEl, 'power']], hear }); }).catch((err) => console.error(err));
-  import('/static/draft-level.js?v=204').then((m) => { levels = m.createLevel({ root: dgEl, hear, btns: [atkEl, skillEl, powerEl], act: (a) => { if (net) net.act(a); }, off: () => inLobby() || !!(war && war.ended()), onUp: () => { if (view3d && !P.down) view3d.heal(1.1); } }); }).catch((err) => console.error(err));
+  import('/static/draft-level.js?v=205').then((m) => { levels = m.createLevel({ root: dgEl, hear, btns: [atkEl, skillEl, powerEl], act: (a) => { if (net) net.act(a); }, off: () => inLobby() || !!(war && war.ended()), onUp: () => { if (view3d && !P.down) view3d.heal(1.1); } }); }).catch((err) => console.error(err));
   import('/static/draft-war.js?v=219').then((m) => {
     war = m.createWar({ root: dgEl, P, W: WORLD, CHARS, place: () => place, view3d: () => (view3d && !worldLoading ? view3d : null), hear, sendHit: (i, d) => { if (net) net.fort(i, d); }, sendKill: (n) => { if (net) net.beat(n); }, emote: (g) => { if (net) net.emote(g); }, where: (k) => { const o = net && net.others().find((q) => q.k === k); if (o) return o.e; const T = k - 2700000000; if (T >= 0 && T < 4) { const q = view3d && view3d.titans() && view3d.titans().all()[T]; return q ? q.e : null; } const c = view3d && view3d.creeps(), q = c && c.of(k); return q ? q.e : null; }, leave: goHome, again: homeward });
   }).catch((err) => console.error(err));

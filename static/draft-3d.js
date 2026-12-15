@@ -8,8 +8,8 @@
 // background, and the character - a blank stage for the new design. Release 105: the floor is a drawn anime meadow.
 import * as THREE from 'three';
 import { createCameraRig } from '/static/draft-camera.js?v=231';
-import { createTitans } from '/static/draft-titans.js?v=222';
-import { createCreeps } from '/static/draft-creeps.js?v=202';
+import { createTitans } from '/static/draft-titans.js?v=223';
+import { createCreeps } from '/static/draft-creeps.js?v=203';
 import { createFalls } from '/static/draft-falls.js?v=203';
 import { createGrass } from '/static/draft-grass.js?v=208';
 import { createRocky, bd } from '/static/draft-rocky.js?v=214';
@@ -30,7 +30,7 @@ import { dealt, slowing, pushing, reachOf, farther, farPart, centreOf, shadowOf,
 import { createYuna } from '/static/draft-yuna.js?v=204';      // Yuna: what moves on her
 import { createEmissary } from '/static/draft-emissary.js?v=203';      // the White Emissary: what moves on her, and on her shadows
 import { createShades, THROW, CALL, ALL, strikes } from '/static/draft-shades.js?v=216';      // and her powers
-import { createAngel, SHEAR, STRING, SEND } from '/static/draft-angel.js?v=210';      // and her powers
+import { createAngel, SHEAR, STRING, SEND } from '/static/draft-angel.js?v=211';      // and her powers
 import { createKairi } from '/static/draft-kairi.js?v=202';      // (the owner, 12 Dec 2026) Kairi the mage: his head by the side it is seen from, his rising hair
 import { createVolt, VOLT, ORBS } from '/static/draft-volt.js?v=205';      // and his black and white lightning
 import { createKaede } from '/static/draft-kaede.js?v=201';      // (release 168) what moves on Kaede as she fights
