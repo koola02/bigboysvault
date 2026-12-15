@@ -22,9 +22,14 @@ struct Panel {
     manifest: Manifest,
 }
 
+pub(crate) struct Link {
+    pub href: &'static str,
+    pub label: String,
+}
+
 impl Panel {
-    fn load(database: &str, uploads: &str) -> Option<Self> {
-        let base = FsPath::new(database).parent()?.join("profile-panel").canonicalize().ok()?;
+    fn load(database: &str, uploads: &str, folder: &str) -> Option<Self> {
+        let base = FsPath::new(database).parent()?.join(folder).canonicalize().ok()?;
         let root = base.join("content").canonicalize().ok()?;
         if !root.starts_with(&base) || !root.join("index.html").is_file() { return None; }
         for folder in ["static", uploads] {
@@ -37,6 +42,13 @@ impl Panel {
             return None;
         }
         Some(Self { root, manifest })
+    }
+
+    // The companion has a separate file list and can be replaced independently.
+    // Neither its location nor its owner can be supplied by an HTTP request.
+    fn companion(&self, database: &str, uploads: &str) -> Option<Self> {
+        Self::load(database, uploads, "profile-companion")
+            .filter(|next| next.manifest.trainer_id == self.manifest.trainer_id)
     }
 
     fn asset(&self, name: &str) -> Option<PathBuf> {
@@ -54,15 +66,24 @@ async fn permitted(app: &App, h: &HeaderMap, profile: Option<i64>) -> Option<Pan
     let raw = community::cookie_value(h)?;
     let (db, uploads) = (app.db_path.clone(), app.uploads.clone());
     with_db(app, move |c| {
-        let Some(panel) = Panel::load(&db, &uploads) else { return Ok(None) };
+        let Some(panel) = Panel::load(&db, &uploads, "profile-panel") else { return Ok(None) };
         let id = panel.manifest.trainer_id;
         if profile.is_some_and(|p| p != id) || !session_matches(c, &raw, id)? { return Ok(None); }
         Ok(Some(panel))
     }).await.ok().flatten()
 }
 
-pub(crate) async fn label(app: &App, h: &HeaderMap, profile: i64) -> Option<String> {
-    Some(permitted(app, h, Some(profile)).await?.manifest.label)
+pub(crate) async fn links(app: &App, h: &HeaderMap, profile: i64) -> Option<Vec<Link>> {
+    let panel = permitted(app, h, Some(profile)).await?;
+    let (db, uploads) = (app.db_path.clone(), app.uploads.clone());
+    tokio::task::spawn_blocking(move || {
+        let extra = panel.companion(&db, &uploads);
+        let mut links = vec![Link { href: "/me/panel/", label: panel.manifest.label }];
+        if let Some(other) = extra {
+            links.push(Link { href: "/me/panel/extra/", label: other.manifest.label });
+        }
+        links
+    }).await.ok()
 }
 
 fn headers(mut res: Response) -> Response {
@@ -83,6 +104,13 @@ fn missing() -> Response { headers(StatusCode::NOT_FOUND.into_response()) }
 
 async fn serve(app: App, req: Request, name: String) -> Response {
     let Some(panel) = permitted(&app, req.headers(), None).await else { return missing() };
+    let (panel, name) = if let Some(relative) = name.strip_prefix("extra/") {
+        let (db, uploads) = (app.db_path.clone(), app.uploads.clone());
+        let Ok(Some(extra)) = tokio::task::spawn_blocking(move || panel.companion(&db, &uploads)).await else { return missing() };
+        (extra, if relative.is_empty() { "index.html".to_owned() } else { relative.to_owned() })
+    } else {
+        (panel, name)
+    };
     if name == "_session" { return headers(StatusCode::NO_CONTENT.into_response()); }
     let Ok(Some(path)) = tokio::task::spawn_blocking(move || panel.asset(&name)).await else { return missing() };
     // Stream large files instead of buffering a copy per request on the small server.
@@ -133,6 +161,33 @@ mod checks {
         assert!(allowed(&session));
         members::end_session(&c,&session).unwrap();
         assert!(!allowed(&session));
+    }
+
+    #[test]
+    fn companion_is_optional_and_must_share_the_owner() {
+        let dir = std::env::temp_dir().join(format!("panel-test-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let data = dir.join("test.sqlite");
+        let db = data.to_str().unwrap();
+        let write = |name: &str, owner: i64| {
+            let base = dir.join(name);
+            fs::create_dir_all(base.join("content")).unwrap();
+            fs::write(base.join("content/index.html"), name).unwrap();
+            let manifest = serde_json::json!({
+                "trainer_id": owner, "label": name, "files": ["index.html"]
+            });
+            fs::write(base.join("manifest.json"), manifest.to_string()).unwrap();
+        };
+        write("profile-panel", 1);
+        let first = Panel::load(db, "", "profile-panel").unwrap();
+        assert!(first.companion(db, "").is_none());
+        write("profile-companion", 2);
+        assert!(first.companion(db, "").is_none());
+        write("profile-companion", 1);
+        let other = first.companion(db, "").unwrap();
+        assert_ne!(first.asset("index.html"), other.asset("index.html"));
+        assert!(other.asset("manifest.json").is_none());
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
