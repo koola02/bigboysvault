@@ -15,7 +15,7 @@ try {
     }
     // the wall stands on whatever land there is: taller than anybody climbs, all the way round
     let low = 99; for (let k = 0; k < 720; k++) { const a = (k / 720) * 2 * Math.PI, d = at(a), c = Math.cos(a), n = Math.sin(a), inn = W.heightAt(28 + c * (d - 0.15), 28 + n * (d - 0.15)), on = W.heightAt(28 + c * (d + 0.15), 28 + n * (d + 0.15)); low = Math.min(low, on - inn); } out.low = low; out.tall = TALL;
-    const bases = await import('/static/draft-bases.js'); out.pave = bases.BASES.map((q) => { const y = q.y + q.way * (q.r + 8); return [paved(q.x, y), W.heightAt(q.x, y), Math.hypot(0, y - q.y) > q.r]; }); return out;
+    const bases = await import('/static/draft-bases.js'); out.pave = bases.BASES.map((q) => { const y = q.y + q.way * 20.2; return [paved(q.x, y), W.heightAt(q.x, y), Math.hypot(0, y - q.y) > q.r]; }); return out;
   });
   say(!r.push.length, `thrown at the wall ${r.n} times, all round, on foot and through the air: always inside it`, r.push.length ? JSON.stringify(r.push) : `nearest ${(-r.far).toFixed(2)} squares`); say(r.low > 1.5, 'the wall is higher than the land inside it everywhere', `at least ${r.low.toFixed(2)} squares`); say(r.pave.every((q) => q[0] && q[1] < 0.05 && q[2]), 'the paving in front of each base lies flat on the ground, outside the base', JSON.stringify(r.pave));
   // (the walk map: src/draft_walk.bin)

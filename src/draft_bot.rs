@@ -435,7 +435,7 @@ pub struct Brain {
 
 pub(crate) fn cell(x: f64, y: f64) -> usize {
     let i = ((x - X0).floor().clamp(1.0, W as f64 - 2.0)) as usize;
-    let j = ((y - Y0).floor().clamp(1.0, 278.0)) as usize;
+    let j = ((y - Y0).floor().clamp(1.0, (N / W) as f64 - 2.0)) as usize;
     j * W + i
 }
 pub(crate) fn middle(c: usize) -> (f64, f64) {

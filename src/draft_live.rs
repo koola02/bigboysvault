@@ -1557,20 +1557,20 @@ mod tests {
         s.join("aaa".into(), Some(1), "Ana".into(), String::new(), t);
         let on = |x: f64, y: f64, bh: Vec<(u8, f64)>| Live { x, y, bh, ..at(1.0) }.clean();
         // the casual game: the dark base (28, -56) is the enemy's. The left lane's outer tower, from out of its reach
-        let a = s.tick("aaa", on(-24.0, 12.0, vec![(0, 60.0), (9, 60.0)]), t).unwrap();
+        let a = s.tick("aaa", on(-7.0, 12.0, vec![(0, 60.0), (9, 60.0)]), t).unwrap();
         assert_eq!((a["war"]["tw"][1].clone(), a["war"]["won"].clone(), a["war"]["bl"][1][0].clone(), a["war"]["open"].clone()), (json!([940.0, 1500.0, 1000.0, 1500.0]), Value::Null, json!([1, 1]), json!([false, false])));
         for _ in 0..4 {
-            s.tick("aaa", on(-24.0, 12.0, vec![(0, HARDEST)]), t).unwrap();
+            s.tick("aaa", on(-7.0, 12.0, vec![(0, HARDEST)]), t).unwrap();
         }
         let w = s.wars.get_mut("field").unwrap();
         (w.towers[1][0], w.towers[1][1]) = (0.0, 0.0);
         // on its floor: the fountain can be hurt, and the power strikes
-        s.tick("aaa", on(28.0, -83.0, vec![(4, 50.0)]), t).unwrap();
-        s.tick("aaa", on(28.0, -83.0, vec![]), t + Duration::from_millis(600)).unwrap();
-        let a = s.tick("aaa", on(28.0, -83.0, vec![]), t + Duration::from_millis(1200)).unwrap();
+        s.tick("aaa", on(28.0, -48.0, vec![(4, 50.0)]), t).unwrap();
+        s.tick("aaa", on(28.0, -48.0, vec![]), t + Duration::from_millis(600)).unwrap();
+        let a = s.tick("aaa", on(28.0, -48.0, vec![]), t + Duration::from_millis(1200)).unwrap();
         assert_eq!((a["war"]["f"][1].as_f64(), a["hurt"].as_f64(), a["war"]["shots"][0].clone()), (Some(1950.0), Some(15.0), json!([1, 1, 1])));
         // fallen: it counts
-        let a = s.tick("aaa", Live { h: Some(0.0), ..on(28.0, -83.0, vec![]) }, t + Duration::from_millis(1300)).unwrap();
+        let a = s.tick("aaa", Live { h: Some(0.0), ..on(28.0, -48.0, vec![]) }, t + Duration::from_millis(1300)).unwrap();
         assert_eq!((a["war"]["score"].clone(), a["war"]["kd"][0][5].as_u64()), (json!([0, 1]), Some(1)));
         // no war in the lobby
         assert!(s.tick("aaa", Live { r: "lobby".into(), ..at(1.0) }.clean(), t).unwrap()["war"].is_null());
@@ -1609,13 +1609,13 @@ mod tests {
             s.tick("aaa", Live { r: "lobby".into(), ..at(1.0) }.clean(), t);
             assert!(s.matches[&n].load.is_none());
             let room = if mode == "casual" { "field".to_string() } else { format!("m{n}") };
-            let a = s.tick("aaa", Live { r: room.clone(), x: 28.0, y: 137.0, ..at(1.0) }.clean(), t).unwrap();
-            assert!(a["people"].as_array().unwrap().iter().all(|p| p["y"].as_f64().unwrap() < -70.0), "{mode}: they set out from their own base");
+            let a = s.tick("aaa", Live { r: room.clone(), x: 28.0, y: 102.0, ..at(1.0) }.clean(), t).unwrap();
+            assert!(a["people"].as_array().unwrap().iter().all(|p| p["y"].as_f64().unwrap() < -43.0), "{mode}: they set out from their own base");
             // Ana stands halfway down the left lane: they come for her, and only they can hurt her
             let mut hurt = 0.0;
             for _ in 0..900 {
                 t += Duration::from_millis(100);
-                let a = s.tick("aaa", Live { r: room.clone(), x: -29.0, y: 22.0, ..at(1.0) }.clean(), t).unwrap();
+                let a = s.tick("aaa", Live { r: room.clone(), x: -7.0, y: 22.0, ..at(1.0) }.clean(), t).unwrap();
                 assert_eq!(a["people"].as_array().unwrap().len(), 5);
                 // (no titan is an AI player's to move, and they have a level like everybody else)
                 assert!(!a["war"]["ti"].to_string().contains("30000000") && a["war"]["lv"]["all"].as_array().unwrap().len() == 6);
@@ -1658,7 +1658,7 @@ mod tests {
         for (k, c) in a.iter().zip(pals).chain(b.iter().zip(foes)) {
             s.players.values_mut().find(|p| p.k == *k).unwrap().s.c = c.to_string();
         }
-        s.tick("aaa", Live { r: "field".into(), x: 28.0, y: 137.0, ..at(1.0) }.clean(), *t);
+        s.tick("aaa", Live { r: "field".into(), x: 28.0, y: 102.0, ..at(1.0) }.clean(), *t);
         (a, b)
     }
 
@@ -1729,6 +1729,39 @@ mod tests {
         assert!(held(&s, foe));
     }
 
+    /// (16 Dec 2026, the smaller map with its narrow lanes) Nobody runs on the spot against a wall, nobody leaves the land, and the creeps of either side come up to the other's towers.
+    #[test]
+    fn in_a_whole_battle_nobody_gets_stuck() {
+        for (pals, foes) in [(["yuna", "russguy", "kaede", "emissary"], ["felis", "reaper", "taurion", "ray"]), (["ray", "taurion", "felis", "yuna"], ["kaede", "reaper", "russguy", "emissary"])] {
+            let (mut s, mut t) = (Stage::new(), Instant::now());
+            let (a, b) = casual_with(&mut s, &mut t, &pals, &foes);
+            let (mut was, mut worst, mut far, mut near): (HashMap<u32, (f64, f64, u32)>, u32, HashMap<u32, f64>, [f64; 2]) = (HashMap::new(), 0, HashMap::new(), [999.0; 2]);
+            for i in 0..9000 {
+                t += Duration::from_millis(100);
+                s.tick("aaa", Live { r: "field".into(), x: 28.0, y: 111.0, ..at(1.0) }.clean(), t);
+                for p in s.players.values().filter(|p| a.contains(&p.k) || b.contains(&p.k)) {
+                    // (a leap may end in the rubble round a base, or on the very edge of a rock: then there is open ground beside it)
+                    assert!((0..2).any(|b| crate::draft_war::seen(b, p.s.x, p.s.y).0 < 19.0) || [(0.0, 0.0), (1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)].iter().any(|d| draft_bot::open(draft_bot::cell(p.s.x + d.0, p.s.y + d.1)) != 0) || draft_bot::high(p.s.x, p.s.y) > 0.3, "{} in a wall at {:.1}, {:.1}", p.s.c, p.s.x, p.s.y);
+                    let q = was.entry(p.k).or_insert((p.s.x, p.s.y, i));
+                    if p.s.m != "run" || (p.s.x - q.0).hypot(p.s.y - q.1) > 1.0 {
+                        *q = (p.s.x, p.s.y, i);
+                    }
+                    worst = worst.max(i - q.2);
+                    let home = crate::draft_war::seen(usize::from(b.contains(&p.k)), p.s.x, p.s.y).0;
+                    far.entry(p.k).and_modify(|d| *d = d.max(home)).or_insert(home);
+                }
+                for (_, side, x, y, ..) in s.wars["field"].creeps.bodies() {
+                    let d = &mut near[usize::from(side)];
+                    *d = d.min(crate::draft_war::seen(usize::from(1 - side), x, y).0);
+                }
+            }
+            println!("longest run on the spot {:.1} s, furthest from home {:?}, creeps nearest to the other base {near:?}", f64::from(worst) / 10.0, far.values().map(|d| d.round()).collect::<Vec<_>>());
+            assert!(worst < 40, "{worst}");
+            assert!(far.values().all(|d| *d > 70.0), "{far:?}");
+            assert!(near.iter().all(|d| *d < 73.0), "{near:?}");
+        }
+    }
+
     #[test]
     fn a_battle_of_ai_players_is_a_fight_with_every_attack() {
         let mut used: HashMap<String, HashMap<String, u32>> = HashMap::new();
@@ -1739,7 +1772,7 @@ mod tests {
             let mut v = Value::Null;
             for _ in 0..9000 {
                 t += Duration::from_millis(100);
-                v = s.tick("aaa", Live { r: "field".into(), x: 28.0, y: 146.0, ..at(1.0) }.clean(), t).unwrap();
+                v = s.tick("aaa", Live { r: "field".into(), x: 28.0, y: 111.0, ..at(1.0) }.clean(), t).unwrap();
                 for p in s.players.values().filter(|p| p.bot.is_some()) {
                     if g.insert(p.k, p.s.g) != Some(p.s.g) {
                         let m = p.s.emo.split(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']).next().unwrap().to_string();

@@ -175,6 +175,8 @@ pub static LANES: LazyLock<[[Vec<(f64, f64)>; 2]; 2]> = LazyLock::new(|| {
         if own == 0 {
             mid.reverse();
         }
+        // (a lane's drawing begins under the stairs: from their foot on it is the way)
+        mid.retain(|p| (0..2).all(|b| seen(b, p.0, p.1).0 > FOOT + 3.0));
         let mut l = vec![before(own, home, 10.0), before(own, home, FOOT + 1.5)];
         l.extend(mid);
         l.extend([before(1 - own, away, FOOT + 1.5), before(1 - own, away, 10.0)]);
@@ -493,7 +495,9 @@ impl Creep {
             }
             let wide = if self.next > 2 && self.next + 3 < lane.len() { [0.0, -1.3, 1.3][self.k as usize % 3] } else { 0.0 };
             let a = toward(lane[self.next - 1], p) + std::f64::consts::FRAC_PI_2;
-            self.walk((p.0 + a.cos() * wide, p.1 + a.sin() * wide), go, t);
+            // (beside the middle only where there is room: a fence may stand close to the path)
+            let beside = (p.0 + a.cos() * wide, p.1 + a.sin() * wide);
+            self.walk(if open(cell(beside.0, beside.1)) == 255 { beside } else { p }, go, t);
             return;
         }
         // the other side's fountain, once their lane has no tower left
@@ -725,7 +729,9 @@ mod tests {
         assert!((1.5..9.5).contains(&far), "{far:.1} squares off the path");
         let was = g.c.all[0].y;
         g.run(&mut all, 14.0, |_, _, _| ());
-        assert!(g.c.all.iter().all(|c| c.left.is_none() && off(c) < 3.2), "all back on it");
+        // (16 Dec 2026: on the shorter lane the first of them are at the other side's tower by now, and strike it from beside the path)
+        let tower = crate::draft_plan::TOWERS[1][0];
+        assert!(g.c.all.iter().all(|c| c.left.is_none() && (off(c) < 3.2 || gap(c.at(), tower) < 4.0)), "all back on it");
         assert!(g.c.all[0].y < was - 10.0, "and on their way");
     }
 
