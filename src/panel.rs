@@ -96,7 +96,7 @@ fn headers(mut res: Response) -> Response {
     h.insert("x-robots-tag", HeaderValue::from_static("noindex, nofollow, noarchive"));
     h.insert("referrer-policy", HeaderValue::from_static("no-referrer"));
     h.insert("cross-origin-resource-policy", HeaderValue::from_static("same-origin"));
-    h.insert("content-security-policy", HeaderValue::from_static("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"));
+    h.insert("content-security-policy", HeaderValue::from_static("default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"));
     res
 }
 
@@ -176,12 +176,15 @@ fn envelope(s: Sample) -> Option<serde_json::Value> {
     }))
 }
 
+#[path = "panel_brain.rs"]
+mod brain;
+
 pub(crate) async fn response_curve(
     State(app): State<App>,
     Path(name): Path<String>,
     req: Request,
 ) -> Response {
-    if name != "extra/_curve" { return missing(); }
+    if name != "extra/_curve" && name != "extra/_council" { return missing(); }
     let Some(base) = permitted(&app, req.headers(), None).await else { return missing() };
     let (db, uploads) = (app.db_path.clone(), app.uploads.clone());
     if !matches!(tokio::task::spawn_blocking(move || base.companion(&db, &uploads)).await, Ok(Some(_))) {
@@ -189,6 +192,15 @@ pub(crate) async fn response_curve(
     }
     if req.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()) != Some("application/json") {
         return headers(StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response());
+    }
+    if name == "extra/_council" {
+        if req.headers().get("sec-fetch-site").is_some_and(|s| s != "same-origin") {
+            return missing();
+        }
+        let Ok(bytes) = axum::body::to_bytes(req.into_body(), 768).await else {
+            return headers(StatusCode::PAYLOAD_TOO_LARGE.into_response());
+        };
+        return brain::respond(&app.db_path, &bytes).await;
     }
     let Ok(bytes) = axum::body::to_bytes(req.into_body(), 512).await else {
         return headers(StatusCode::PAYLOAD_TOO_LARGE.into_response());
