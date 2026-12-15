@@ -161,7 +161,7 @@ pub struct Did {
 
 /// A place on a stair of a base, or before it, so far from the base's middle.
 fn before(base: usize, part: usize, r: f64) -> (f64, f64) {
-    let ((x, y, way), (a, b)) = (AT[base], STAIRS[base][part]);
+    let ((x, y, way), (a, b)) = (AT[base], STAIRS[part]);
     let a = ((a + b) / 2.0).to_radians();
     (x + way * a.cos() * r, y - way * a.sin() * r)
 }

@@ -9,7 +9,7 @@
 // them can be hit (`skin`), everything they have is twice what it was (TWICE), they go for the player, the practice enemy or a shadow, whoever is at hand (`folk`), and now and then they take one up and bite (devour).
 // Their moves and their numbers (how long, how fast, when and where it hits) come with each model: /static/draft-titans/<name>.glb and .json (made in GPTcode 3d/out/titan_*).
 import { tune, part as hundredths } from '/static/draft-tune.js?v=201';
-import { DENS, wild } from '/static/draft-land.js?v=202';
+import { DENS, wild, halfOf } from '/static/draft-land.js?v=202';
 import { createWay } from '/static/draft-way.js?v=201';
 import { hairOn } from '/static/draft-smiling.js?v=216';
 const V = 7, AT = '/static/draft-titans/', METRE = 1.765 / 2.4, TALL = 4.8 * METRE;      // (METRE: how many squares; Taurion, 2.4 m, is 1.765 of them)
@@ -35,7 +35,7 @@ const MARK = { get secs() { return Math.max(30, tune('titan.mark', 10) * 60); } 
 // They hunt over all of their half and never leave it: not the lanes, the bases, nor the safe way across between the halves
 const TURN = { get secs() { return Math.max(20, tune('titan.turn', 5) * 60); } };
 // which half of the map: 0 the dark base's (the upper one), 1 the blue one's
-export const halfOf = (x, y) => (y < 28 + 0.51 * (x - 28) ? 0 : 1);
+export { halfOf };
 const dice = (n) => () => { n = (n + 0x6d2b79f5) | 0; let t = Math.imul(n ^ (n >>> 15), 1 | n); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 export const levelAt = (secs) => Math.min(MIGHT.length, 1 + Math.floor(Math.max(0, secs) / MARK.secs));
 // the `n`-th one: of which kind, and on which half; and its place there, by the battle's number, so the same for everybody in it, and on the other half the same one turned half round

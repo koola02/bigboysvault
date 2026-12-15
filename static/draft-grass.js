@@ -3,9 +3,10 @@
 // drawn picture laid over and over; thick grass and flowers stand up out of it on flat crossed shapes (about 320 triangles
 // a piece, four pieces). Nothing sways, and the same spot always looks the same. The player walks on the ground itself:
 // the blades stand round the shoes. The character's shadow is one patch of darker green, on ground and grass alike. The
-// land is flat (release 117, the owner: "make the map not feeling round") and runs on to the horizon, the drawing giving way to
-// the far meadow's own green; the standing grass grows up out of it so gradually, far off, that none ever pops.
-const T = 4.2 / 1.36, R = 8, HOME = [28.5, 33], DIR = '/static/draft-grass/', V = 1;
+// land is flat and ends a few squares outside the map's wall, over the gorge (static/draft-border.js LIP); far off the drawing gives way to a plain
+// green; the standing grass grows up out of it so gradually, far off, that none ever pops.
+export const T = 4.2 / 1.36, HOME = [28.5, 33];      // (how big a piece of the drawing is, and where one lies: the rocky ground's green goes by the same, static/draft-rocky.js)
+const R = 8, DIR = '/static/draft-grass/', V = 1;
 const LAYOUT = '0313220103002133310002031222030132212320001010023300002201322222032221311222113133301103021312111211321202012033131210032';      // which piece lies where round the start, 11 x 11
 
 export function createGrass({ THREE, scene, ground, maxAniso, hole, land = null, pave = null }) {      // (pave: the paving round the bases, static/draft-border.js: its sums, and its picture on the way)

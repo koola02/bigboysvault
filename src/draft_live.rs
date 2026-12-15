@@ -51,10 +51,8 @@ const MOST: usize = 40;
 /// How many games one person may have open.
 const SCREENS: usize = 3;
 const MOVES: [&str; 4] = ["stand", "walk", "run", "jump"];
-/// The floor's edges, in map squares (as in static/draft-game.js).
-const EDGE: (f64, f64) = (-18.0, 74.0);
-/// And along its length (16 Dec 2026: more than twice as long as it is wide).
-const EDGE_Y: (f64, f64) = (-79.0, 135.0);
+// The land's edges, in map squares, across and along.
+use crate::draft_plan::{ACROSS as EDGE, ALONG as EDGE_Y};
 
 /// One of the White Emissary's shadows (12 Dec 2026), as its own player's game moves it: which one (0 to 3), where (x, y, z), which way it faces,
 /// what it does (0 stands, 1 runs), its health, how many attacks it has made, and which one the last was.

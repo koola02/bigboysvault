@@ -4,10 +4,11 @@
 // is 2.4 squares up, with real steps to it: <name>_heights.bin says how high everything is, so anybody can walk the stairs, jump the rails and stand on the walls.
 const DIR = '/static/draft-bases/', V = 5, Q = 16, N = 640, UNIT = 0.03;
 // where each stands: its middle, and which way its front looks along the map's y. Side 0 of a match starts in the blue one, side 1 in the dark one
-export const BASES = [{ id: 'blue', x: 28, y: 112, way: -1, r: 17.15 }, { id: 'dark', x: 28, y: -56, way: 1, r: 18.2 }];
-// the floor's height; the two stairs, left and right as whoever comes from the field sees them, each facing its lane: from which angle to which (src/draft_war.rs has the same); how far out the floor goes, the
+import { MIDDLES, DOORS, FLOOR, FOOT } from '/static/draft-land.js?v=202';
+export const BASES = [{ id: 'blue', ...MIDDLES[0], way: -1, r: 17.15 }, { id: 'dark', ...MIDDLES[1], way: 1, r: 18.2 }];
+// the floor's height; the two stairs, left and right as whoever comes from the field sees them, each facing its lane: from which angle to which (static/draft-land.js; the server's are made from it); how far out the floor goes, the
 // stairs, and the fountain's own body
-export const UPON = 2.4, STAIRS = { blue: [[188, 242], [298, 352]], dark: [[188, 242], [298, 352]] }, FLOOR = 12.7, FOOT = 17.3, BODY = { blue: 5.5, dark: 4.05 };
+export { FLOOR, FOOT }; export const UPON = 2.4, STAIRS = { blue: DOORS, dark: DOORS }, BODY = { blue: 5.5, dark: 4.05 };
 // from a base's middle: how far, and at which angle (0 to 360)
 export const seen = (b, x, y) => { const dx = (x - b.x) * b.way, dy = -(y - b.y) * b.way; return [Math.hypot(dx, dy), ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360]; };
 export const stairAt = (b, a) => STAIRS[b.id].findIndex(([p, q]) => (a >= p && a <= q) || (a + 360 >= p && a + 360 <= q));
