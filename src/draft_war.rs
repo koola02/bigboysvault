@@ -21,7 +21,7 @@ use std::time::{Duration, Instant};
 pub const TOWER: [f64; 2] = [1000.0, 1500.0];
 pub const FOUNTAIN: f64 = 2000.0;
 /// The bases' middles on the map, and which way their front looks along it (as in static/draft-bases.js): side 0 blue, side 1 dark.
-pub const AT: [(f64, f64, f64); 2] = [(28.0, 147.0, -1.0), (28.0, -91.0, 1.0)];
+pub const AT: [(f64, f64, f64); 2] = [(28.0, 112.0, -1.0), (28.0, -56.0, 1.0)];
 /// The stairs, left and right as whoever comes from the field sees them (the owner, 15 Dec 2026: "instead of 3 just make it 2 wide side stairs facing their lanes"): from which angle to which (degrees).
 pub const STAIRS: [[(f64, f64); 2]; 2] = [[(188.0, 242.0), (298.0, 352.0)]; 2];
 /// How far from the middle the floor goes, and the stairs.

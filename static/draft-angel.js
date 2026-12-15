@@ -421,5 +421,5 @@ export function createAngel({ THREE, scene, camera, renderer, aim, land, drop, f
   }
   function step(dt) { for (const s of spare) readySpirit(s); stepFlying(dt); stepSpirits(Math.min(dt, 0.08)); stepBits(dt); }
   function put(p) { const a = state.get(p); if (!a) return; if (a.hold) for (const g of a.hold) scene.remove(g); dropString(a); state.delete(p); }
-  return { update, step, put, grip, strings: () => [...state.values()].map((a) => a.str).filter(Boolean), spirits: () => spirits, count: () => ({ flying: flying.length, strings: [...state.values()].filter((a) => a.str).length, spirits: spirits.length, spare: spare.length, bits: bits.length }) };
+  return { update, step, put, grip, strings: () => [...state.values()].map((a) => a.str).filter(Boolean), spirits: () => spirits, away: () => flying, count: () => ({ flying: flying.length, strings: [...state.values()].filter((a) => a.str).length, spirits: spirits.length, spare: spare.length, bits: bits.length }) };
 }

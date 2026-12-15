@@ -6,8 +6,8 @@
 //
 // What isn't a character's own file: [whose it is, the folder's files, the folder's V in its own module]. src/draft.rs has a test that these numbers are the modules' own.
 export const EXTRA = [
-  ['map', '/static/draft-border/', 3, ['wall.bin', 'paving.webp', 'trees.webp']],
-  ['map', '/static/draft-rocky/', 5, ['rocky.bin', 'heights.bin', 'map.webp', 'codex.webp', 'cracks.webp', 'mine.webp']],
+  ['map', '/static/draft-border/', 4, ['wall.bin', 'paving.webp', 'trees.webp']],
+  ['map', '/static/draft-rocky/', 6, ['rocky.bin', 'heights.bin', 'map.webp', 'codex.webp', 'cracks.webp', 'mine.webp']],
   ['map', '/static/draft-bases/', 5, ['blue.bin', 'dark.bin', 'blue_heights.bin', 'dark_heights.bin', 'blue_floor.webp', 'dark_floor.webp', 'dark_ground.webp', 'blue_shade.webp', 'dark_shade.webp', 'tile.webp']],
   ['map', '/static/draft-towers/', 2, ['blue.bin', 'dark.bin']],
   ['map', '/static/draft-bushes/', 1, ['leaves.webp']],

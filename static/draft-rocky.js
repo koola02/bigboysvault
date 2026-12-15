@@ -6,7 +6,7 @@
 // (14 Dec 2026, the owner: "Reduced the number of rocks greatly. I want just the same amount and variation as the previous ones. I dont like those elevated rock floors as well") as many rocks to the square, of the same kinds and
 // sizes, as on the map before this one, and no raised ground at all: the plates and the great flat-topped ones are gone (GPTcode/3d/out/rocky_sides: edit.py).
 import { CLEAR } from '/static/draft-border.js?v=204';
-const DIR = '/static/draft-rocky/', V = 5, LO = -70.5, SP = 200, ZLO = -140.5, ZSP = 340, STRIPS = 7;
+const DIR = '/static/draft-rocky/', V = 6, LO = -24, SP = 104, ZLO = -88, ZSP = 232, STRIPS = 7;
 // where the bare earth is: static/draft-land.js (15 Dec 2026, the two-lane map: the rocky field in the middle with its bowed walls of rock, a lane on either side, the safe crossing)
 export { bd } from '/static/draft-land.js?v=202'; import { LAND, landPicture } from '/static/draft-land.js?v=202';
 
@@ -16,7 +16,7 @@ export function createRocky({ THREE, scene, ground, maxAniso, small = false }) {
   const less = (t, most) => { const i = t.image, w = i.naturalWidth || i.width, h = i.naturalHeight || i.height, k = most / Math.max(w, h); if (k >= 1) return t; const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, c.width, c.height); c.way = i.way ? { src: i.way.src, most } : /^https?:/.test(i.src) ? { src: i.src, most } : null; c.once = !!c.way; t.image = c; return t; };      // (a phone's pictures: smaller, to keep within what it can hold)
   const SH = 10, u = { uSh: { value: Array.from({ length: SH }, () => new THREE.Vector4(0, 0, 1, 0)) }, uFt: { value: new Float32Array(SH) }, uEye: { value: new THREE.Vector2(28.5, 33) }, uFwd: { value: new THREE.Vector2(0, -1) }, uCodex: { value: null }, uMine: { value: null }, uCracks: { value: null }, uMap: { value: null }, uGrass: { value: null }, uLand: { value: landPicture(THREE) }, uMe: { value: new THREE.Vector3(0, -99, 0) } };
   let on = false, tris = 0;
-  const picture = (name, o = {}) => new Promise((ok, no) => new THREE.TextureLoader().load(`${DIR}${name}.webp?v=${V}`, (t) => { if (small && name === 'map') less(t, 1536); t.colorSpace = THREE.NoColorSpace; t.anisotropy = maxAniso; t.wrapS = t.wrapT = o.clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping; ok(t); }, undefined, no));
+  const picture = (name, o = {}) => new Promise((ok, no) => new THREE.TextureLoader().load(`${DIR}${name}.webp?v=${V}`, (t) => { if (small && name === 'map') less(t, 1024); t.colorSpace = THREE.NoColorSpace; t.anisotropy = maxAniso; t.wrapS = t.wrapT = o.clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping; ok(t); }, undefined, no));
   const got = (r) => { if (!r.ok) throw new Error('rocky floor'); return r; };
   const mat = new THREE.ShaderMaterial({ uniforms: u, side: THREE.DoubleSide,
     vertexShader: `attribute vec3 aN; attribute vec4 aC; varying vec3 vP, vN; varying vec4 vC; varying float vD; uniform vec2 uEye, uFwd;
@@ -30,7 +30,7 @@ export function createRocky({ THREE, scene, ground, maxAniso, small = false }) {
         vec3 c; float kind = vC.a * 2.55, green = 0.0;
         if (kind > 0.5 && holed(vP)) discard;
         vec2 p = vP.xz; float out_ = bd(p); if (kind < 0.5 && (out_ > 9.5 || clearOf(p) < 0.0)) discard;
-        vec4 m = texture2D(uMap, (p + vec2(70.0, 140.0)) / vec2(196.0, 336.0));
+        vec4 m = texture2D(uMap, (p + vec2(34.0, 95.0)) / vec2(124.0, 246.0));
         if (kind > 1.5) c = mix(vC.rgb, vec3(0.66, 0.50, 0.42), 0.62);
         else if (kind > 0.5) {
           vec3 a = abs(vN); vec2 q = a.y > 0.6 ? vP.xz : a.x > a.z ? vP.zy : vP.xy;
@@ -87,7 +87,7 @@ export function createRocky({ THREE, scene, ground, maxAniso, small = false }) {
     on = true;
   });
   // how high the land is here: the ledges and every boulder's top, smooth between the map's dots (16 to a square)
-  const G = { n: 1664, m: 2880, r0: -24, s0: -62, q: 16, unit: 0.016 }; let land = null;
+  const G = { n: 1088, m: 2048, r0: -6, s0: -36, q: 16, unit: 0.016 }; let land = null;
   function height(x, y) {
     if (!on) return 0;
     const fx = (x - G.r0) * G.q, fy = (y - G.s0) * G.q, i = Math.floor(fx), j = Math.floor(fy); if (i < 0 || j < 0 || i >= G.n - 1 || j >= G.m - 1) return 0;

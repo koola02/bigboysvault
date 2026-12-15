@@ -52,9 +52,9 @@ const MOST: usize = 40;
 const SCREENS: usize = 3;
 const MOVES: [&str; 4] = ["stand", "walk", "run", "jump"];
 /// The floor's edges, in map squares (as in static/draft-game.js).
-const EDGE: (f64, f64) = (-42.0, 98.0);
-/// And along its length (13 Dec 2026: the map is twice as long as it is wide).
-const EDGE_Y: (f64, f64) = (-112.0, 168.0);
+const EDGE: (f64, f64) = (-18.0, 74.0);
+/// And along its length (16 Dec 2026: more than twice as long as it is wide).
+const EDGE_Y: (f64, f64) = (-79.0, 135.0);
 
 /// One of the White Emissary's shadows (12 Dec 2026), as its own player's game moves it: which one (0 to 3), where (x, y, z), which way it faces,
 /// what it does (0 stands, 1 runs), its health, how many attacks it has made, and which one the last was.
@@ -1556,7 +1556,7 @@ mod tests {
         let (mut s, t) = (Stage::new(), Instant::now());
         s.join("aaa".into(), Some(1), "Ana".into(), String::new(), t);
         let on = |x: f64, y: f64, bh: Vec<(u8, f64)>| Live { x, y, bh, ..at(1.0) }.clean();
-        // the casual game: the dark base (28, -91) is the enemy's. The left lane's outer tower, from out of its reach
+        // the casual game: the dark base (28, -56) is the enemy's. The left lane's outer tower, from out of its reach
         let a = s.tick("aaa", on(-24.0, 12.0, vec![(0, 60.0), (9, 60.0)]), t).unwrap();
         assert_eq!((a["war"]["tw"][1].clone(), a["war"]["won"].clone(), a["war"]["bl"][1][0].clone(), a["war"]["open"].clone()), (json!([940.0, 1500.0, 1000.0, 1500.0]), Value::Null, json!([1, 1]), json!([false, false])));
         for _ in 0..4 {

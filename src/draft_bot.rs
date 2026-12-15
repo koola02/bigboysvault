@@ -30,10 +30,10 @@ pub fn is(k: u32) -> bool {
     k >= AI
 }
 
-const W: usize = 140;
-const N: usize = W * 280;
-const X0: f64 = -42.0;
-const Y0: f64 = -112.0;
+const W: usize = 92;
+const N: usize = W * 214;
+const X0: f64 = -18.0;
+const Y0: f64 = -79.0;
 static WALK: &[u8; N * 2] = include_bytes!("draft_walk.bin");
 const WAYS: [(i32, i32); 8] = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)];
 
@@ -1966,7 +1966,7 @@ mod tests {
             let k = AI + 1 + i as u32;
             // (one before it, fallen, gives it the other lane)
             let lane = i % 2;
-            let before: Vec<Body> = (0..lane as u32).map(|j| Body { alive: false, ..body(j + 1, 0, 28.0, 147.0, 0.0) }).collect();
+            let before: Vec<Body> = (0..lane as u32).map(|j| Body { alive: false, ..body(j + 1, 0, 28.0, 112.0, 0.0) }).collect();
             let (mut now, mut b, mut base) = (Instant::now(), Brain::new(1, k), [0.0; 5]);
             let mut me = Live { c: c.into(), ..Default::default() };
             let mut s = scene(k, &[]);
@@ -2036,7 +2036,7 @@ mod tests {
         let s = scene(k, &[]);
         b.step(&mut me, &s, &Told::default(), now);
         // (in the middle of the field, where the land is open)
-        let spot = (0..W * 278).map(middle).filter(|p| p.0 > 10.0 && p.0 < 46.0 && p.1 > 10.0 && p.1 < 46.0 && (-8..9).all(|i| (-8..9).all(|j| open(cell(p.0 + f64::from(i), p.1 + f64::from(j))) == 255))).next().unwrap_or((28.0, 28.0));
+        let spot = (0..W * 212).map(middle).filter(|p| p.0 > 10.0 && p.0 < 46.0 && p.1 > 10.0 && p.1 < 46.0 && (-8..9).all(|i| (-8..9).all(|j| open(cell(p.0 + f64::from(i), p.1 + f64::from(j))) == 255))).next().unwrap_or((28.0, 28.0));
         (me.x, me.y) = spot;
         let (mut moves, mut harm, mut fates, mut g) = (Vec::new(), 0.0, Vec::new(), me.g);
         for i in 0..600 {

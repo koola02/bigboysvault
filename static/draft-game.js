@@ -112,9 +112,9 @@
   // Release 98 (6 Dec 2026, the owner: "Make sure that savings of the remaining ones are organized ... Realistic Sky,
   // Realistic Terrain, Realistic House and buildings ... Remove them from the game draft as well. We will focus moving
   // forward on different design"): no landscape, floors, bridge or sky any more (their libraries are kept in Draft Game
-  // Assets). The world is a blank stage: a floor 140 squares wide and 280 long (13 Dec 2026, the owner: "Double the size of the in game map - stretch it like oblong"),
+  // Assets). The battle map, 88 squares wide and 211 long (16 Dec 2026, the owner: "The map is too big and there are so many unnecessary spaces"; before, 139 by 280),
   // centred on square (28, 28): meadow, with rocks over a third of it, and a base for each side at its two ends (static/draft-bases.js).
-  const WORLD = { w: 56, h: 56, x0: -42, x1: 98, y0: -112, y1: 168, floors: [], walls: [], decks: [] };
+  const WORLD = { w: 56, h: 56, x0: -18, x1: 74, y0: -79, y1: 135, floors: [], walls: [], decks: [] };
   WORLD.terrainAt = () => 0;
   WORLD.heightAt = () => 0;
   function collide(e) { e.x = Math.max(WORLD.x0, Math.min(WORLD.x1, e.x)); e.y = Math.max(WORLD.y0, Math.min(WORLD.y1, e.y)); if (WORLD.fence) WORLD.fence(e); }      // (14 Dec 2026: the battle map's border is a curve, static/draft-border.js)
@@ -752,7 +752,7 @@
   const onMine = (d) => { if ($('dgMenu').hidden) hurt(P, d * (shop ? shop.armour() : 1), P.c.id); };      // (a titan's blow: the items' Defense helps)
   // (the owner, 13 Dec 2026: "Remove emisari as npc") nobody stands there to practise on any more; for a check that needs somebody: ?npc
   const NPC = /[?&]npc\b/.test(location.search);
-  function startEnemy() { const c = NPC && CHARS.find((x) => x.id === 'emissary'); if (c) import('/static/draft-enemy.js?v=213').then((m) => { enemy = m.createEnemy({ c, P, W: WORLD, speedOf, stepCycle, AWAY: T('base.away', 10), back: () => ({ x: 28.5, y: 112, f: Math.PI / 2 }) }); }).catch((err) => console.error(err)); }
+  function startEnemy() { const c = NPC && CHARS.find((x) => x.id === 'emissary'); if (c) import('/static/draft-enemy.js?v=213').then((m) => { enemy = m.createEnemy({ c, P, W: WORLD, speedOf, stepCycle, AWAY: T('base.away', 10), back: () => ({ x: 28.5, y: 88, f: Math.PI / 2 }) }); }).catch((err) => console.error(err)); }
   function onHit(k, d, slow, away, kind = 0) { if (hud && d > 0) hud.struck(k); if (STATS && lvPlus()) d *= STATS.harder(P.c.id, lvPlus());
     // (what the bag does to a blow on a player or a creep the server works out; on the rest it is done here: src/draft_shop.rs)
     if (shop && d > 0) { if (/^(t\d|enemy|target|b\d)$/.test(k)) d *= shop.harder(kind); if (/^(t\d|enemy|target)$/.test(k)) { const c = shop.lucky(kind); d *= c; if (c > 1) crit(k); } if (/^t\d$/.test(k) || isCreep(k)) shop.steals(isCreep(k) ? d * shop.harder(kind) : d, kind); }
@@ -921,7 +921,7 @@
     war = m.createWar({ root: dgEl, P, W: WORLD, CHARS, place: () => place, view3d: () => (view3d && !worldLoading ? view3d : null), hear, sendHit: (i, d) => { if (net) net.fort(i, d); }, sendKill: (n) => { if (net) net.beat(n); }, emote: (g) => { if (net) net.emote(g); }, where: (k) => { const o = net && net.others().find((q) => q.k === k); if (o) return o.e; const T = k - 2700000000; if (T >= 0 && T < 4) { const q = view3d && view3d.titans() && view3d.titans().all()[T]; return q ? q.e : null; } const c = view3d && view3d.creeps(), q = c && c.of(k); return q ? q.e : null; }, leave: goHome, again: homeward });
   }).catch((err) => console.error(err));
   // what lies over a battle: the map, the faces beside the score, whoever is being fought
-  let hud = null; import('/static/draft-hud.js?v=203').then((m) => { hud = m.createHud({ root: dgEl, P, CHARS, net: () => net, view3d: () => view3d, war: () => war, sideOf: (k) => sideOf(k), away: AWAY, whole: (id) => (STATS ? STATS.bar(id) : FULL), hear, on: () => !inLobby() && !worldLoading && !!view3d && !!war && !!war.info().w }); }).catch((err) => console.error(err));
+  let hud = null; import('/static/draft-hud.js?v=203').then((m) => { hud = m.createHud({ ground: (x, y) => WORLD.heightAt(x, y), root: dgEl, P, CHARS, net: () => net, view3d: () => view3d, war: () => war, sideOf: (k) => sideOf(k), away: AWAY, whole: (id) => (STATS ? STATS.bar(id) : FULL), hear, on: () => !inLobby() && !worldLoading && !!view3d && !!war && !!war.info().w }); }).catch((err) => console.error(err));
   window.__dg = { get hud() { return hud; }, get shop() { return shop; }, get spells() { return spells; }, get mana() { return mana; }, get surrender() { return surrender; }, get levels() { return levels; }, get war() { return war; }, go, get turn() { return turn; }, get ui() { return ui; }, get place() { return worldLoading ? '' : place; }, get going() { return place; },      // (place: once it is ready)
     foe, pal, get enemy() { return enemy; }, get net() { return net; }, get more() { return more; }, P, opt, pickChar, CHARS, WORLD, pad, step: stepPlayer, get sound() { return sound; }, get view3d() { return view3d; } };
 })();
