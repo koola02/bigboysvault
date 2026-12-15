@@ -71,7 +71,7 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
   // works out what it does, and the others show the same (`follow`); a blow on it goes to the server, and to its lead. Without the server (`on` false) each game has its own, as before
   const together = { on: false, alone: false, me: 0 }, wire = () => ({ mine: true, known: false, claim: 0, ask: false, w: null, out: [], owed: 0, heard: 0, born: 0 }), led = (q) => !together.on || q.wire.mine;
   const away = (q) => { set(q, 'dead'); q.root.visible = false; q.fellAt = -1; }, up0 = (q) => !/^(die|dead)$/.test(q.mode);
-  function settleIn(q, turn, hp = 100) { q.wire.w = null; q.leaves = false; q.cover = null; q.hurtBy.clear(); seat(q); [q.e.x, q.e.y] = q.good = [...q.home]; q.e.z = W.heightAt(...q.home); q.e.face = Math.random() * 6.283; q.yaw = yawOf(q.e.face); q.u.hp = hp; q.u.show = 0; q.roared = false; q.born = life.seed; fade(q, 1); q.root.visible = true; set(q, 'calm', 'idle', 0); q.wait = rnd(2, 5); }
+  function settleIn(q, turn, hp = 100) { q.wire.w = null; q.leaves = false; q.cover = null; q.hurtBy.clear(); seat(q); [q.e.x, q.e.y] = q.good = [...q.home]; q.e.z = W.heightAt(...q.home); q.e.face = Math.random() * 6.283; q.yaw = yawOf(q.e.face); q.u.hp = hp; q.u.show = q.u.mine = 0; q.roared = false; q.born = life.seed; fade(q, 1); q.root.visible = true; set(q, 'calm', 'idle', 0); q.wait = rnd(2, 5); }
   // beaten, it falls; with a place of its own somewhere else (a new battle, while it held somebody) it lets go of them, goes off in steam and is there
   function fall(q) { letGo(q); q.leaves = false; set(q, 'die', 'die', 0.12); q.fellAt = clock(); q.fell = false; q.steam = 0; }
   function leave(q) { letGo(q); q.leaves = true; q.push = null; q.stun = q.slow = 0; set(q, 'die', 'idle', 0.3); q.fell = true; q.steam = 0; }
@@ -177,7 +177,7 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
   function hurt(k, d, slow, away) {
     const q = all.find((z) => z.k === k), now = performance.now(); if (!q || q.mode === 'dead' || q.mode === 'die') return;
     if (q.lastD === d && now - q.lastAt < 12) return; q.lastD = d; q.lastAt = now;      // (one blow that touches several parts of it at once is one blow)
-    const part = (d * 100) / Math.max(1, healthOf(q.K)) / might(); q.u.show = 5; q.u.hurtT = 0;
+    const part = (d * 100) / Math.max(1, healthOf(q.K)) / might(); q.u.show = q.u.mine = 4; q.u.hurtT = 0;
     if (together.on) { const w = q.wire; w.out.push([+k.slice(1), +part.toFixed(2), +(+d).toFixed(1), +(slow || 0), away ? +away[0].toFixed(2) : 0, away ? +away[1].toFixed(2) : 0]); w.owed += part; q.u.hp = Math.max(0.4, q.u.hp - part); if (!w.mine) return; }      // (whether it was the last one, the server says)
     else q.u.hp = Math.max(0, q.u.hp - part);
     feel(q, d, slow, away, 'me');
@@ -344,8 +344,8 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
     together.on = true; together.me = me; const t = performance.now();
     for (const q of all) {
       const n = +q.k.slice(1), s = q.wire, [hp, down, lead, seen, age, blows, last, born] = L[n] || []; if (hp === undefined) continue; const first = !s.known; s.known = true; s.born = born;
-      if (down) { if (first) { if (q.mode !== 'dead') { letGo(q); away(q); } } else if (up0(q)) { q.u.hp = 0; q.u.show = 5; fall(q); } s.heard = last; s.out = []; s.owed = 0; s.w = null; continue; }
-      if (q.leaves) { s.heard = last; continue; } if (!up0(q)) back(q, markNow()); const left = Math.max(0.4, hp - s.owed); if (left < q.u.hp - 0.5) q.u.show = 5; q.u.hp = hp >= 100 && !s.owed ? 100 : left;
+      if (down) { if (first) { if (q.mode !== 'dead') { letGo(q); away(q); } } else if (up0(q)) { q.u.hp = 0; q.u.show = 4; fall(q); } s.heard = last; s.out = []; s.owed = 0; s.w = null; continue; }
+      if (q.leaves) { s.heard = last; continue; } if (!up0(q)) back(q, markNow()); const left = Math.max(0.4, hp - s.owed); if (left < q.u.hp - 0.2) q.u.show = 4; q.u.hp = hp >= 100 && !s.owed ? 100 : left;
       if (t > s.claim) s.claim = 0; const own = lead === me || !!s.claim;
       if (seen && (!own || first) && halfOf(seen[1], seen[2]) === q.half) {      const o = s.w, at = t - age, w = { x: seen[1], y: seen[2], f: seen[3], clip: seen[4], t: seen[5], mode: seen[6], rate: seen[7], hold: seen[8], lead, at, vx: 0, vy: 0, fresh: true }; if (o && at - o.at > 30) { const k = 1000 / (at - o.at), vx = (w.x - o.x) * k, vy = (w.y - o.y) * k; if (Math.hypot(vx, vy) < 16) { w.vx = vx; w.vy = vy; } } if (!o || at - o.at > 30 || o.lead !== lead) s.w = w; else o.lead = lead; if (first) { [q.e.x, q.e.y] = [w.x, w.y]; q.e.z = W.heightAt(w.x, w.y); } }
       if (own !== s.mine) mine(q, own); if (own && !first) for (const [i, by, d, slow, px, py] of blows) if (i > s.heard) feel(q, d, slow, px || py ? [px, py] : null, `p${by}`); s.heard = last;
