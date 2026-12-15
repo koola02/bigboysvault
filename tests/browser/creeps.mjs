@@ -4,7 +4,7 @@
 //   DRAFT_ADMIN=<the local copy's admin token> node tests/browser/creeps.mjs http://127.0.0.1:3000 [a folder for pictures]
 //
 // Needs what smoke.mjs needs. Ends with code 1 when any check fails.
-import puppeteer from 'puppeteer-core';
+import puppeteer from 'puppeteer-core'; import { readFileSync } from 'node:fs';
 
 const BASE = (process.argv[2] || 'http://localhost:3000').replace(/\/+$/, ''), host = new URL(BASE).hostname, OUT = process.argv[3];
 if (!/^(localhost|127\.0\.0\.1)$/.test(host)) { console.error('Only for a local copy.'); process.exit(2); }
@@ -32,7 +32,9 @@ try {
   let l = await all(); const own = await free(my), lead = own[0]; await put(lead.x + 2.5, lead.y + way * 4.5, way > 0 ? -Math.PI / 2 : Math.PI / 2, way > 0 ? 0 : Math.PI); await sleep(1200); await shot('2_own');
   const look = () => E(() => [...document.querySelectorAll('.dg-plate.bare')].map((t) => t.className.split(' ')[1])), bars = await look(); say(bars.length >= 3 && bars.every((c) => c === 'shade'), 'a thin blue bar over each of their own, and nothing else', bars.join()); say(own.every((q) => q.now === 'run'), 'they run', own.map((q) => q.now).join()); say((await me()).hp > 99, 'their own side does nothing to the player', (await me()).hp);
   // the other side's: they come for the player, who stands on the path before them
-  const foe = (await free(1 - my))[0]; await put(foe.x, foe.y - way * 9, way > 0 ? Math.PI / 2 : -Math.PI / 2, way > 0 ? Math.PI : 0); await sleep(500); { const b = await look(); say(b.includes('foe'), 'a thin red bar over the enemy\'s', b.join()); } let least = 100; const seen = new Set(); let balls = 0;
+  // (on the path itself, which winds: nine squares further along it)
+  const { lanes } = await import('data:text/javascript;base64,' + readFileSync(new URL('../../static/draft-land.js', import.meta.url)).toString('base64')), before = (q) => { const gap = ([x, y]) => Math.hypot(x - q.x, y - q.y), l = lanes(8).sort((a, b) => Math.min(...a.map(gap)) - Math.min(...b.map(gap)))[0], on = l.filter(([, y]) => (q.y - y) * way > 0).sort((a, b) => Math.abs(gap(a) - 9) - Math.abs(gap(b) - 9)); return on[0]; };
+  const foe = (await free(1 - my))[0], [X, Y] = before(foe); await put(X, Y, Math.atan2(foe.y - Y, foe.x - X), Math.atan2(X - foe.x, Y - foe.y)); await sleep(500); { const b = await look(); say(b.includes('foe'), 'a thin red bar over the enemy\'s', b.join()); } let least = 100; const seen = new Set(); let balls = 0;
   for (let i = 0; i < 160 && !(i > 40 && balls); i++) { await sleep(100); const m = await me(); least = Math.min(least, m.hp); for (const q of await all()) if (q.side !== my) seen.add(q.now); balls = Math.max(balls, await E(() => window.__dg.view3d.creeps().count().balls)); if (i === 18) await shot('3_foes'); }
   say(least < 100, 'they strike the player', least.toFixed(0)); say([...seen].some((x) => /^attack/.test(x)), 'their blows are seen', [...seen].join()); say(balls > 0, 'and what the casters throw', balls); await shot('4_fight');
   // the player strikes back, until one is beaten
