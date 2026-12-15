@@ -3,7 +3,7 @@
 // that only this player's own game can: moving, attack speed, shorter waits, mana, more health, titans' blows, and the passives that are a matter of time. Open anywhere, as Mobile Legends' shop is.
 import { ITEMS, SLOTS, BACK, BEST } from '/static/draft-items.js?v=203';
 import { tune, onTune } from '/static/draft-tune.js?v=201';
-import { kitOf, stronger, canCrit, critOf, rule } from '/static/draft-kits.js?v=201';
+import { kitOf, stronger, chanceOf, critHit } from '/static/draft-kits.js?v=201';
 const V = 1, NONE = { atk: 0, mag: 0, spd: 0, def: 0, mdef: 0, hp: 0, move: 0, mana: 0, regen: 0, cd: 0, steal: 0, crit: 0 };
 export const pic = (id) => `/static/draft-shop/${id}.webp?v=${V}`;
 export const STAT = { atk: ['Physical Damage', '%'], mag: ['Magic Damage', '%'], spd: ['Attack Speed', '%'], crit: ['Critical Chance', '%'], def: ['Defense', ''], mdef: ['Magic Defense', ''], hp: ['Health', ''], move: ['Movement Speed', '%'], mana: ['Mana', ''], regen: ['Mana Back In 5 Seconds', ''], cd: ['Shorter Waits', '%'], steal: ['Health Back From Basic Hits', '%'] };
@@ -91,7 +91,7 @@ export function createShop({ root, P, on, act, hear, foes, spells, mend, who }) 
     absorb(d) { hurtT = 0; if (!shield || shield.left <= 0) return d; const a = Math.min(d, shield.has); shield.has -= a; if (shield.has <= 0) shield = null; return d - a; },
     cover(n, secs) { shield = { has: n, left: secs }; }, covered: () => !!shield, tough: () => (has('tough') ? 1 - most('tough', 'short') : 1), 
     // is this one critical (static/draft-kits.js)? then so many times as hard
-    lucky: (kind) => (canCrit(P.c.id, kind) && Math.random() * 100 < critOf(P.c.id) + mine.crit ? (rule('critdamage') + (has('fury') ? fx('fury', 'harder') : 0)) / 100 : 1),
+    lucky: (kind) => (Math.random() * 100 < chanceOf(P.c.id, kind, mine.crit) ? critHit(kind, has('fury') ? fx('fury', 'harder') : 0) : 1),
     step(dt) {
       hurtT += dt; if (shield && (shield.left -= dt) <= 0) shield = null; phoenix = Math.max(0, phoenix - dt); if (btn.hidden) return; if (!on()) { close(); return; }
       if (P.down) return; if (has('giant') && hurtT > fx('giant', 'after') && P.hp > 0 && P.hp < 100) P.hp = Math.min(100, P.hp + fx('giant', 'heals') * dt);

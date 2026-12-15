@@ -84,8 +84,10 @@ export function createAngel({ THREE, scene, camera, renderer, aim, land, drop, f
   function toss(p) {
     const from = V(), to = aim(p).clone(), f = aim(p).foot; palm(p, '_R', from); palm(p, '_L', w); from.lerp(w, 0.5); to.y = Math.max(to.y, (f ? land(f.x, f.z) : -1e9) + 0.45);
     const dx = to.x - from.x, dz = to.z - from.z, L = Math.hypot(dx, dz) || 0.01, l = Math.max(L, 2.2); if (L < l) { to.x = from.x + (dx / L) * l; to.z = from.z + (dz / L) * l; }
-    const wide = mid(l * 0.2, 0.75, 2.1), T = mid((l * 2 + wide * 2.6) / FAST, 0.55, 2.4);
-    for (const s of [1, -1]) flying.push({ p, mv: p.hit.mv, g: scissors(), tr: trail(), s, from: from.clone(), to: to.clone(), dx: dx / L, dz: dz / L, wide, T, t: 0, pos: from.clone(), was: from.clone(), hits: new Map(), back: null, a: rnd(0, 6) });
+    // (15 Dec 2026) whoever stands right before her was inside the ring the scissors flew, and they never touched him: for him they go out narrow, one at each side
+    let near = 9; for (const q of foes(p)) { const x = q.e.x - from.x, z = q.e.y - from.z, d = (x * dx + z * dz) / L; if (d > -0.3 && d < 2 && Math.abs(x * dz - z * dx) / L < 0.6) near = Math.min(near, Math.max(0, d)); }
+    const wide = near < 2 ? 0.3 + 0.2 * near : mid(l * 0.2, 0.75, 2.1), T = mid((l * 2 + wide * 2.6) / FAST, 0.55, 2.4);
+    for (const s of [1, -1]) flying.push({ p, mv: p.hit.mv, g: scissors(), tr: trail(), s, from: from.clone(), to: to.clone(), dx: dx / L, dz: dz / L, wide, T, t: 0, wait: near < 2 ? 9 : 0.4, pos: from.clone(), was: from.clone(), hits: new Map(), back: null, a: rnd(0, 6) });
     bit(GLOW, from.x, from.y, from.z, 0, 0, 0, 0.14, 0.2, { to: 0.5 }); bit(STAR, from.x, from.y, from.z, 0, 0, 0, 0.2, 0.12, { to: 0.4, spin: 3 });
   }
   const home = V();
@@ -102,7 +104,7 @@ export function createAngel({ THREE, scene, camera, renderer, aim, land, drop, f
         const g = land(a.pos.x, a.pos.z); if (a.t > 0.08 && k < 0.9) { if (g > a.pos.y + 0.2) { a.back = true; a.pos.copy(a.was); bit(STAR, a.pos.x, a.pos.y - drop(a.pos.x, a.pos.z), a.pos.z, 0, 0, 0, 0.22, 0.2, { to: 0.9, spin: 5 }); onNoise('steel', a.pos.x, a.pos.z, 0.4); } else a.pos.y = Math.max(a.pos.y, g + 0.3); }
       }
       // whoever it touches on the way
-      { const far = a.pos.distanceTo(a.was), m = Math.max(1, Math.ceil(far / 0.2)), at = V(); for (let j = 1; j <= m; j++) { at.lerpVectors(a.was, a.pos, j / m); for (const f of foes(a.p)) if (!(a.hits.get(f.whole || f) > a.t - 0.4) && inside(f, at, 0.3)) { a.hits.set(f.whole || f, a.t); const y = at.y - drop(at.x, at.z); bit(STAR, at.x, y, at.z, 0, 0, 0, 0.22, 0.2, { to: 0.7, spin: 4 }); bit(GLOW, at.x, y, at.z, 0, 0, 0, 0.16, 0.25, { to: 0.65 }); for (let c = 0; c < 3; c++) bit(FEATHER, at.x, y, at.z, rnd(-1.6, 1.6), rnd(0.4, 1.8), rnd(-1.6, 1.6), rnd(0.5, 0.9), rnd(0.12, 0.2), { pull: 2, drag: 1.6, spin: rnd(-4, 4) }); onTouch(a.p, f, a.mv); } } }
+      { const far = a.pos.distanceTo(a.was), m = Math.max(1, Math.ceil(far / 0.2)), at = V(); for (let j = 1; j <= m; j++) { at.lerpVectors(a.was, a.pos, j / m); for (const f of foes(a.p)) if (!(a.hits.get(f.whole || f) > a.t - a.wait) && inside(f, at, 0.3)) { a.hits.set(f.whole || f, a.t); const y = at.y - drop(at.x, at.z); bit(STAR, at.x, y, at.z, 0, 0, 0, 0.22, 0.2, { to: 0.7, spin: 4 }); bit(GLOW, at.x, y, at.z, 0, 0, 0, 0.16, 0.25, { to: 0.65 }); for (let c = 0; c < 3; c++) bit(FEATHER, at.x, y, at.z, rnd(-1.6, 1.6), rnd(0.4, 1.8), rnd(-1.6, 1.6), rnd(0.5, 0.9), rnd(0.12, 0.2), { pull: 2, drag: 1.6, spin: rnd(-4, 4) }); onTouch(a.p, f, a.mv); } } }
       if (done || a.t > 6) { scene.remove(a.g, a.tr.m); a.tr.m.geometry.dispose(); a.tr.m.material.dispose(); flying.splice(i, 1); bit(STAR, home.x, home.y, home.z, 0, 0, 0, 0.2, 0.15, { to: 0.5, spin: 3 }); continue; }
       a.a += dt * 23 * a.s; const o = a.g.position.copy(a.pos); o.y -= drop(o.x, o.z) * mid(a.t * 4); a.g.scale.setScalar(BIG); a.g.rotation.set(-Math.PI / 2 + 0.5, 0, 0); a.g.rotateZ(a.a); stepTrail(a.tr, o, 0.06);
       if (Math.random() < dt * 16) bit(STAR, o.x + rnd(-0.1, 0.1), o.y + rnd(-0.1, 0.1), o.z + rnd(-0.1, 0.1), 0, -0.2, 0, rnd(0.25, 0.45), rnd(0.06, 0.13), { spin: 2 });

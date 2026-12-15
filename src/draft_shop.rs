@@ -400,10 +400,10 @@ impl Shop {
     }
     /// Is this one critical? Then so many times as hard.
     pub fn lucky(&mut self, k: u32, id: &str, kind: u8) -> Option<f64> {
-        if !kits::can_crit(id, kind) {
+        let chance = kits::chance(id, kind, self.stats(k).crit);
+        if chance <= 0.0 {
             return None;
         }
-        let chance = kits::crit(id) + self.stats(k).crit;
         if self.dice == 0 && cfg!(test) {
             // (a test that is about something else goes by plain hits; the one about luck gives it a number to start from)
             return None;
@@ -415,7 +415,7 @@ impl Shop {
         self.dice ^= self.dice >> 7;
         self.dice ^= self.dice << 17;
         let more = if self.has(k, "fury") { fx("fury", "harder") } else { 0.0 };
-        ((self.dice % 10_000) as f64 / 100.0 < chance).then(|| (kits::rule("critdamage") + more) / 100.0)
+        ((self.dice % 10_000) as f64 / 100.0 < chance).then(|| kits::crit_hit(kind, more))
     }
     /// How much of a blow gets through so much defense.
     pub fn through(def: f64) -> f64 {
@@ -668,8 +668,11 @@ mod tests {
         };
         let (often, more) = part("kaede", &[], 0);
         assert!((often - 30.0).abs() < 1.5 && (more - 1.75).abs() < 1e-9, "{often} {more}");
-        assert_eq!(part("ray", &[], 0).0, 0.0);
-        assert_eq!(part("kaede", &[], 1).0, 0.0, "a skill isn't, but for an assassin's claws");
+        assert!((part("ray", &[], 0).0 - 5.0).abs() < 0.8);
+        assert_eq!(part("yuna", &[], 2).0, 0.0, "an attack that harms nobody has none");
+        let (often, more) = part("kaede", &[], 1);
+        assert!((often - 12.0).abs() < 1.0 && (more - 1.5).abs() < 0.04, "seldom, and not so hard, for a skill: {often} {more}");
+        assert!((part("kaede", &["fury"], 2).0 - 22.0).abs() < 1.5, "half of what items give");
         assert!((part("felis", &[], 1).0 - 20.0).abs() < 1.5);
         let (often, more) = part("kaede", &["fury"], 0);
         assert!((often - 58.0).abs() < 1.5 && (more - 2.0).abs() < 1e-9, "{often} {more}");

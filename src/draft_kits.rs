@@ -63,7 +63,7 @@ fn tuned(name: &str, k: &Kit) -> Kit {
         lasts: n("lasts", k.lasts, 60.0),
         finish: n("finish", k.finish, 1000.0),
         under: n("under", k.under, 100.0),
-        crits: n("crits", k.crits, 1.0),
+        crits: n("crits", k.crits, 100.0),
     }
 }
 /// One of somebody's attacks, as the admins have it. (Asked for at every blow: worked out once for each round of changes.)
@@ -99,9 +99,17 @@ pub fn rule(k: &str) -> f64 {
 pub fn crit(id: &str) -> f64 {
     within(&format!("c.{id}.crit"), DATA.people.get(id).map_or(0.0, |p| p.crit), 0.0, 100.0)
 }
-/// Can this attack be critical?
-pub fn can_crit(id: &str, kind: u8) -> bool {
-    kind == BASIC || of(id, kind).crits > 0.0
+/// How many of this attack's blows in a hundred are critical, with so much more chance from items: the page's `chanceOf`.
+pub fn chance(id: &str, kind: u8, items: f64) -> f64 {
+    match (kind, of(id, kind).crits) {
+        (BASIC, _) => crit(id) + items,
+        (_, c) if c > 0.0 => c + items * rule("crititems") / 100.0,
+        _ => 0.0,
+    }
+}
+/// How much of a plain blow a critical one is.
+pub fn crit_hit(kind: u8, more: f64) -> f64 {
+    (rule(if kind == BASIC { "critdamage" } else { "critskill" }) + more) / 100.0
 }
 /// How much harder a blow is for so much more physical and magic power (%): the page's `stronger`.
 pub fn stronger(id: &str, kind: u8, atk: f64, mag: f64) -> f64 {
@@ -140,7 +148,13 @@ mod tests {
             let all: f64 = (0..3).map(|k| of(id, k).magic).sum();
             assert!(all > 60.0 && all < 240.0 && crit(id) >= 20.0, "{id}");
         }
-        assert!(crit("kaede") > crit("russguy") && crit("ray") == 0.0);
+        assert!(crit("kaede") > crit("russguy") && crit("ray") == 5.0);
+        // every attack that does harm can be critical, a second attack and a super seldom
+        for (id, p) in &DATA.people {
+            for (k, a) in [(SECOND, &p.second), (2, &p.power)] {
+                assert!(a.crits <= 20.0 && (a.magic + a.pen + a.breaks + a.slow == 0.0 || a.crits >= 5.0), "{id} {k}");
+            }
+        }
         assert_eq!(DATA.shades.len(), 4);
         assert_eq!(of("", SHADE + 2).magic, 100.0, "the Warlock's bolt");
     }

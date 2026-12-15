@@ -54,7 +54,7 @@ function lists({ CHARS, STATS, portrait, cmOf, MIN_CM, MAX_CM }) {
   const creeps = (cells) => CREEPS.map((K) => ({ id: `creep.${K.id}`, pic: `/static/draft-creeps/${K.id}-face.webp?v=1`, name: K.name, cells: cells(K, `creep.${K.id}`) }));
   const rows = (...l) => l.map((x) => ({ name: x[1], cells: [F(x)] })), three = ['Basic', 'Second', 'Super'], HERS = "Emisari's Shadows";
   // (the owner, 15 Dec 2026: "Mage support magic damage, Marksman fighter physical damage ... 40% pure magic damage with % slow effect") what each attack's harm is and what else it does (static/draft-kits.js)
-  const kinds = [['magic', 'Magic Part', 'Per Cent Of The Damage. The Rest Is Physical', 100], ['pen', 'Defense Ignored', 'Per Cent', 100], ['mpen', 'Magic Defense Ignored', 'Per Cent', 100], ['slow', 'Slows Them', 'Per Cent', 95], ['secs', 'Slows Them For', 'Seconds', 20], ['breaks', 'Takes Off Their Defense', 'Per Cent', 100], ['mbreaks', 'Takes Off Their Magic Defense', 'Per Cent', 100], ['weak', 'They Hit Softer', 'Per Cent', 95], ['lasts', 'Less Defense And Softer Hits For', 'Seconds', 30], ['finish', 'Harder On The Weak', 'Per Cent', 1000], ['under', 'The Weak: Below This Health', 'Per Cent', 100], ['crits', 'Can Be Critical', '1: Yes. 0: No. Basic Attacks Always Can', 1]];
+  const kinds = [['magic', 'Magic Part', 'Per Cent Of The Damage. The Rest Is Physical', 100], ['pen', 'Defense Ignored', 'Per Cent', 100], ['mpen', 'Magic Defense Ignored', 'Per Cent', 100], ['slow', 'Slows Them', 'Per Cent', 95], ['secs', 'Slows Them For', 'Seconds', 20], ['breaks', 'Takes Off Their Defense', 'Per Cent', 100], ['mbreaks', 'Takes Off Their Magic Defense', 'Per Cent', 100], ['weak', 'They Hit Softer', 'Per Cent', 95], ['lasts', 'Less Defense And Softer Hits For', 'Seconds', 30], ['finish', 'Harder On The Weak', 'Per Cent', 1000], ['under', 'The Weak: Below This Health', 'Per Cent', 100]];
   const kit = (id, k, f, most) => F([`${kitKey(id, k)}.${f}`, three[k] || f, ownKit(id, k, f), 0, most]);
   return [
     ['health', 'Health', [
@@ -112,10 +112,10 @@ function lists({ CHARS, STATS, portrait, cmOf, MIN_CM, MAX_CM }) {
       { title: 'A Free Level', note: 'For Everybody', cols: ['Minutes'], rows: rows(['rule.mark', 'Every (Minutes)', 5, 0.5, 120]) },
     ]],
     ['kinds', 'Damage Types', [
-      { title: 'Critical Hits', note: 'How Many Basic Hits In A Hundred', cols: ['Chance (%)'], rows: people((c) => [F([`c.${c.id}.crit`, 'Critical Chance', critOwn(c.id), 0, 100])], has) },
-      { title: 'For Everybody', note: 'Per Cent', cols: ['Per Cent'], rows: rows(['rule.critdamage', 'A Critical Hit Is This Much Of A Hit', RULES.critdamage, 100, 1000], ['rule.physskill', 'Physical Damage Items, On Second And Super', RULES.physskill, 0, 1000], ['rule.magbasic', 'Magic Damage Items, On Basic Attacks', RULES.magbasic, 0, 1000]) },
+      { title: 'Critical Hits', note: 'How Many Blows In A Hundred', cols: three, rows: people((c) => [F([`c.${c.id}.crit`, 'Critical Chance, Basic', critOwn(c.id), 0, 100]), ...[1, 2].map((k) => kit(c.id, k, 'crits', 100))], has) },
+      { title: 'For Everybody', note: 'Per Cent', cols: ['Per Cent'], rows: rows(['rule.critdamage', 'A Critical Basic Hit Is This Much Of A Hit', RULES.critdamage, 100, 1000], ['rule.critskill', 'A Critical Second Or Super Is This Much Of One', RULES.critskill, 100, 1000], ['rule.crititems', 'Critical Chance Of Items, On Second And Super', RULES.crititems, 0, 1000], ['rule.physskill', 'Physical Damage Items, On Second And Super', RULES.physskill, 0, 1000], ['rule.magbasic', 'Magic Damage Items, On Basic Attacks', RULES.magbasic, 0, 1000]) },
       ...kinds.map(([f, title, note, most]) => ({ title, note, cols: three, rows: people((c) => three.map((_, k) => kit(c.id, k, f, most)), has) })),
-      { title: HERS, note: 'What Their Blows Do', loose: true, rows: shadows((_, __, i) => kinds.filter((x) => x[0] !== 'crits').map(([f, title, , most]) => F([`kit.${SHADE[i]}.${f}`, title, ownKit('emissary', 3 + i, f), 0, most]))) },
+      { title: HERS, note: 'What Their Blows Do', loose: true, rows: shadows((_, __, i) => [...kinds, ['crits', 'Critical Chance', '', 100]].map(([f, title, , most]) => F([`kit.${SHADE[i]}.${f}`, title, ownKit('emissary', 3 + i, f), 0, most]))) },
     ]],
     ['gold', 'Gold', [
       { title: 'Everybody', note: 'Gold', cols: ['Gold'], rows: rows(['gold.start', 'At The Start', 300, 0, 100000], ['gold.second', 'Every Second', 1, 0, 10000]) },

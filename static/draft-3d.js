@@ -671,6 +671,7 @@ export function start(ctx) {
     }
     for (const k of Object.keys(a)) if (a[k] && a[k].mix) a[k].setEffectiveWeight(a[k].mix / sum);
     if (a.sprint) e.fast = (a.sprint.mix || 0) / ((a.sprint.mix || 0) + (a.run.mix || 0) || 1);      // how much of the sprint is in his run now: his stride grows with it, so the planted foot stays put
+    if (!(p.rate > 0)) p.rate = 1;      // (15 Dec 2026) the first attack of somebody new: no pace yet in its first moment, and without one the move stood still and hit nobody
     if (p.cur) p.cur.timeScale = p.hit && p.cur === a.attack_power && p.hit.mv === 'attack_power' && p.rate < 1 ? p.rate : p.hit && p.rate !== 1 && p.cur === a[p.hit.mv] ? p.rate : e.move === 'run' && !a.run ? 1.7 : p.vital && p.cur && (p.cur === a.stand || p.cur === a.stand_s) ? p.vital.pace : 1;
     if (p.c.stride) for (const k of ['walk', 'run', 'walk_s', 'run_s', 'sprint']) if (a[k]) { a[k].timeScale = 0; if (going) a[k].time = ((((p.back ? -(e.cyc || 0) : e.cyc || 0) % 1) + 1) % 1) * a[k].getClip().duration; }
     let all = 0; for (const k of Object.keys(p.over)) {
