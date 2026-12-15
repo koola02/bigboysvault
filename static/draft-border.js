@@ -21,7 +21,7 @@ export const PAVING = `uniform sampler2D uPave; ${EDGE}
     bool dark = p.y < ${f1(MAP.mid)}; vec2 c = dark ? vec2(${f1(PAVED[1].x)}, ${f1(PAVED[1].y)}) : vec2(${f1(PAVED[0].x)}, ${f1(PAVED[0].y)}); float d = distance(p, c) - (dark ? ${f1(PAVED[1].r)} : ${f1(PAVED[0].r)});
     vec2 X = dFdx(p), Y = dFdy(p); if (d > 2.0 || edge(p) > 0.5) return vec4(0.0); float px = max(length(X), length(Y)) * 0.75 + 1e-4;
     if (d > px) return vec4(0.0); float n = pvn(p * 1.7) * 0.6 + pvn(p * 4.3) * 0.4;
-    vec2 u = abs(p - b) / 22.0; vec3 t = textureGrad(uPave, u, X / 22.0, Y / 22.0).rgb, l = textureGrad(uPave, abs(p - b + vec2(0.085, 0.085)) / 22.0, X / 22.0, Y / 22.0).rgb;
+    vec2 u = abs(p - c) / 22.0; vec3 t = textureGrad(uPave, u, X / 22.0, Y / 22.0).rgb, l = textureGrad(uPave, abs(p - c + vec2(0.085, 0.085)) / 22.0, X / 22.0, Y / 22.0).rgb;
     vec3 lo = dark ? vec3(0.335, 0.270, 0.385) : vec3(0.365, 0.455, 0.540), hi = dark ? vec3(0.760, 0.700, 0.775) : vec3(0.800, 0.865, 0.885), ink = dark ? vec3(0.200, 0.150, 0.240) : vec3(0.270, 0.350, 0.430);
     vec3 col = mix(lo, hi, clamp(t.g * 1.25 - 0.14, 0.0, 1.0)); col *= 0.955 + 0.09 * n; float bl = t.r * 0.9, fl = t.b * 0.9;
     col = mix(col, col * 1.14, pvl(l.r * 0.9, 0.055, px) * 0.8 * (1.0 - smoothstep(20.0, 60.0, far))); col = mix(col, ink, pvl(bl, 0.052, px) * 0.85); col = mix(col, mix(ink, col, 0.35), pvl(fl, 0.026, px) * 0.75);
