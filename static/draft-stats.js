@@ -4,7 +4,7 @@
 // Whoever isn't listed yet has no stats to show and plays as before.
 // (release 157, the owner's table, 10 Dec 2026) each role has its own base stats, and each character takes their role's: attack is Basic Attack, power is Skills
 // Damage (the super and the second skill)
-import { SHADES } from '/static/draft-shades.js?v=215';
+import { SHADES } from '/static/draft-shades.js?v=216';
 import { tune, part, onTune } from '/static/draft-tune.js?v=201';
 export { tune, part, onTune, heard, isSet, save } from '/static/draft-tune.js?v=201';
 export const ROLES = {

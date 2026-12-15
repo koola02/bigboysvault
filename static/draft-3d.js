@@ -8,7 +8,7 @@
 // background, and the character - a blank stage for the new design. Release 105: the floor is a drawn anime meadow.
 import * as THREE from 'three';
 import { createCameraRig } from '/static/draft-camera.js?v=231';
-import { createTitans } from '/static/draft-titans.js?v=220';
+import { createTitans } from '/static/draft-titans.js?v=221';
 import { createCreeps } from '/static/draft-creeps.js?v=202';
 import { createFalls } from '/static/draft-falls.js?v=203';
 import { createGrass } from '/static/draft-grass.js?v=208';
@@ -26,10 +26,10 @@ import { createFelis, FELIS_FACES } from '/static/draft-felis.js?v=203';      //
 import { createSwords, lasts, HEAVY, OMNI } from '/static/draft-swords.js?v=210';      // (release 134) the samurai's
 import { createSun } from '/static/draft-sun.js?v=204';      // (release 166) Taurion's
 import { createTaurion } from '/static/draft-taurion.js?v=202';      // what Taurion's moves leave in the world, and his body on top of them
-import { dealt, slowing, pushing, reachOf, farther, farPart, centreOf, shadowOf, quick as quickOf, swift, isSkill, tune } from '/static/draft-stats.js?v=230';
+import { dealt, slowing, pushing, reachOf, farther, farPart, centreOf, shadowOf, quick as quickOf, swift, isSkill, tune } from '/static/draft-stats.js?v=231';
 import { createYuna } from '/static/draft-yuna.js?v=204';      // Yuna: what moves on her
 import { createEmissary } from '/static/draft-emissary.js?v=203';      // the White Emissary: what moves on her, and on her shadows
-import { createShades, THROW, CALL, ALL, strikes } from '/static/draft-shades.js?v=215';      // and her powers
+import { createShades, THROW, CALL, ALL, strikes } from '/static/draft-shades.js?v=216';      // and her powers
 import { createAngel, SHEAR, STRING, SEND } from '/static/draft-angel.js?v=210';      // and her powers
 import { createKairi } from '/static/draft-kairi.js?v=202';      // (the owner, 12 Dec 2026) Kairi the mage: his head by the side it is seen from, his rising hair
 import { createVolt, VOLT, ORBS } from '/static/draft-volt.js?v=205';      // and his black and white lightning

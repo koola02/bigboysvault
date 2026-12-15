@@ -2,13 +2,13 @@
 // "Add titan and fountain damage and other things that could deal damage", "And their movement speed", "And attack speed. Anything that can be adjusted"). Only the admins' menu fetches this
 // (static/draft-game.js, showAdjust). What is set is kept by the server for everybody (static/draft-tune.js, src/draft_tune.rs); a box that says the game's own number keeps nothing.
 import { tune, save } from '/static/draft-tune.js?v=201';
-import { SHADES, KEYS, holds } from '/static/draft-shades.js?v=215';
-import { TITANS, LEVELS, FAROFF, healthOwn, harmOwn, sightOwn } from '/static/draft-titans.js?v=220';
+import { SHADES, KEYS, holds } from '/static/draft-shades.js?v=216';
+import { TITANS, LEVELS, FAROFF, healthOwn, harmOwn, sightOwn } from '/static/draft-titans.js?v=221';
 import { CREEPS } from '/static/draft-creeps.js?v=202';
 import { ITEMS, SPELLS, BACK } from '/static/draft-items.js?v=201';
-import { STAT } from '/static/draft-shop.js?v=202';
+import { STAT } from '/static/draft-shop.js?v=203';
 import { MANA, MORE, HOME } from '/static/draft-mana.js?v=201';
-import { SHADOWS, LEAST, shadowFarOwn, shadowHits, shadowFar, shadowMost, shadowWas, pushOwn } from '/static/draft-stats.js?v=230';
+import { SHADOWS, LEAST, shadowFarOwn, shadowHits, shadowFar, shadowMost, shadowWas, pushOwn } from '/static/draft-stats.js?v=231';
 
 // a box: [what the server calls it, what it says, the game's own number, the least, the most]
 const FAST = [25, 400];
