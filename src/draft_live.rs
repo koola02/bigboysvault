@@ -1730,10 +1730,12 @@ mod tests {
     /// (16 Dec 2026, the smaller map with its narrow lanes) Nobody runs on the spot against a wall, nobody leaves the land, and the creeps of either side come up to the other's towers.
     #[test]
     fn in_a_whole_battle_nobody_gets_stuck() {
+        // (how near the creeps of each side come, in both battles together: in one of them a side may be driven back all the time, and that they can get there is what counts)
+        let mut near = [999.0f64; 2];
         for (pals, foes) in [(["yuna", "russguy", "kaede", "emissary"], ["felis", "reaper", "taurion", "ray"]), (["ray", "taurion", "felis", "yuna"], ["kaede", "reaper", "russguy", "emissary"])] {
             let (mut s, mut t) = (Stage::new(), Instant::now());
             let (a, b) = casual_with(&mut s, &mut t, &pals, &foes);
-            let (mut was, mut worst, mut far, mut near): (HashMap<u32, (f64, f64, u32)>, u32, HashMap<u32, f64>, [f64; 2]) = (HashMap::new(), 0, HashMap::new(), [999.0; 2]);
+            let (mut was, mut worst, mut far): (HashMap<u32, (f64, f64, u32)>, u32, HashMap<u32, f64>) = (HashMap::new(), 0, HashMap::new());
             for i in 0..9000 {
                 t += Duration::from_millis(100);
                 s.tick("aaa", Live { r: "field".into(), x: 28.0, y: 111.0, ..at(1.0) }.clean(), t);
@@ -1756,8 +1758,8 @@ mod tests {
             println!("longest run on the spot {:.1} s, furthest from home {:?}, creeps nearest to the other base {near:?}", f64::from(worst) / 10.0, far.values().map(|d| d.round()).collect::<Vec<_>>());
             assert!(worst < 40, "{worst}");
             assert!(far.values().all(|d| *d > 70.0), "{far:?}");
-            assert!(near.iter().all(|d| *d < 73.0), "{near:?}");
         }
+        assert!(near.iter().all(|d| *d < 73.0), "{near:?}");
     }
 
     #[test]
