@@ -452,6 +452,8 @@ pub struct Brain {
     loose: f64,
     /// The lane it has gone over to, till when; since when there has been nothing for it to do where it is.
     over_to: Option<(usize, f64)>,
+    /// The lane it is on now, and till when it stays there.
+    on: Option<(usize, f64)>,
     idle: Option<f64>,
     /// What somebody of its side has last said, where, and till when it goes by it.
     said: Option<(u8, (f64, f64), f64)>,
@@ -772,6 +774,7 @@ impl Brain {
             hop: 0.0,
             loose: 0.0,
             over_to: None,
+            on: None,
             idle: None,
             said: None,
             asleep: false,
@@ -1915,7 +1918,7 @@ impl Brain {
             return;
         }
         self.recall = None;
-        let lane = self.lane(n);
+        let lane = self.settled(n);
         let way = &LANES[side][lane];
         let along = |p: (f64, f64)| way.iter().enumerate().map(|(i, q)| (i, gap(*q, p))).min_by(|a, b| a.1.total_cmp(&b.1)).unwrap_or((0, 0.0));
         let here = along(at);
@@ -1977,7 +1980,7 @@ impl Brain {
         let needs = |m: &&Body| {
             let hurt = angel && m.hp < 55.0 && seen(side, m.x, m.y).0 > FOOT;
             let l = gap((m.x, m.y), at);
-            l > 3.0 && l < HELP + if hurt { 12.0 } else { 0.0 } + if quiet { 38.0 } else { 0.0 } && (l < 15.0 || !den(cell(m.x, m.y))) && (hurt || n.round((m.x, m.y), 11.0) > 0) && (n.free)(cell(m.x, m.y))
+            l > 3.0 && l < HELP + if hurt { 12.0 } else { 0.0 } + if quiet { 12.0 } else { 0.0 } && (l < 15.0 || !den(cell(m.x, m.y))) && (hurt || n.round((m.x, m.y), 11.0) > 0) && (n.free)(cell(m.x, m.y))
         };
         let how = |m: &Body| m.hp * 0.2 + gap((m.x, m.y), at);
         if let Some(m) = n.mates.iter().filter(needs).min_by(|a, b| how(a).total_cmp(&how(b))) {
@@ -2032,7 +2035,7 @@ impl Brain {
         // nothing to strike, nobody to meet, for a while: over to the other lane, if there is more to do there; till then up and down a little, never rooted to the spot
         let still = here.1 < 4.0 && here.0.abs_diff(to) < 2;
         self.idle = if still { self.idle.or(Some(t)) } else if here.0.abs_diff(to) > 5 { None } else { self.idle };
-        if self.idle.is_some_and(|i| t - i > 5.0) && self.over_to.is_none_or(|o| t >= o.1) {
+        if self.idle.is_some_and(|i| t - i > 9.0) && self.over_to.is_none_or(|o| t >= o.1) {
             let other = &LANES[side][1 - lane];
             let there = |p: (f64, f64)| other.iter().map(|q| gap(*q, p)).fold(f64::MAX, f64::min) < 12.0;
             let (a, b) = (n.mates.iter().filter(|m| there((m.x, m.y))).count(), n.foes.iter().filter(|f| f.person() && there(f.at())).count());
@@ -2067,12 +2070,34 @@ impl Brain {
             self.strike(me, n, Aim::Part(4), (bx, by), 4.0);
         }
     }
+    /// The lane it is on, and it stays there for a good while: it doesn't turn back half way because the other one looks worse now. (Seen on film, 16 Dec 2026: one ran from lane to lane and back for a minute, and struck nobody.)
+    /// It leaves one only with a teammate on it to keep it, from the base, or when it has nothing more to do there.
+    fn settled(&mut self, n: &Now) -> usize {
+        let (side, foe) = (usize::from(n.side), usize::from(1 - n.side));
+        let (now, till) = *self.on.get_or_insert((n.lane, 0.0));
+        let want = self.lane(n);
+        if want == now {
+            return now;
+        }
+        let by = |l: usize| n.mates.iter().filter(|m| LANES[side][l].iter().any(|q| gap(*q, (m.x, m.y)) < 10.0)).count();
+        let done = next(&n.towers[foe], now).is_none() || laid_open(&n.towers[foe]);
+        // (back to its own lane only when that has nobody)
+        if !done && want == n.lane && by(want) > 0 && self.together(n).is_none() {
+            return now;
+        }
+        let home = seen(side, n.at.0, n.at.1).0 < 22.0;
+        if done || (self.t >= till && (home || by(now) > 0) && n.round(n.at, 15.0) == 0) {
+            self.on = Some((want, self.t + 40.0));
+            return want;
+        }
+        now
+    }
     /// The lane it plays on: its own, or the other one when that needs it more: its side's tower there is being struck, with nobody by it, or its own is done.
     fn lane(&self, n: &Now) -> usize {
         let (own, side, foe) = (n.lane, usize::from(n.side), usize::from(1 - n.side));
         let pressed = |l: usize| next(&n.towers[side], l).is_some_and(|i| n.theirs.iter().filter(|c| to_tower(side, i, c.0, c.1) < n.tower).count() >= 3 && !n.mates.iter().any(|m| to_tower(side, i, m.x, m.y) < n.tower + 8.0));
-        // (whoever is nearest goes to keep it, not everybody)
-        let mine = |l: usize| next(&n.towers[side], l).is_some_and(|i| { let p = TOWERS[side][i]; !n.mates.iter().any(|m| gap((m.x, m.y), p) < gap(n.at, p)) });
+        // (one goes to keep it, not everybody: the first of them who is well enough; and nobody when somebody is already nearer to it)
+        let mine = |l: usize| next(&n.towers[side], l).is_some_and(|i| { let p = TOWERS[side][i]; !n.mates.iter().any(|m| m.hp > 45.0 && ((is(m.k) && m.k < n.k) || gap((m.x, m.y), p) < 40.0)) });
         if pressed(own) {
             own
         } else if let Some((l, _)) = self.over_to.filter(|o| self.t < o.1) {
