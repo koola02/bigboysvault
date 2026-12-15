@@ -3,7 +3,7 @@
 // (static/draft-game.js, showAdjust). What is set is kept by the server for everybody (static/draft-tune.js, src/draft_tune.rs); a box that says the game's own number keeps nothing.
 import { tune, save } from '/static/draft-tune.js?v=201';
 import { SHADES, KEYS, holds } from '/static/draft-shades.js?v=216';
-import { TITANS, LEVELS, FAROFF, healthOwn, harmOwn, sightOwn } from '/static/draft-titans.js?v=222';
+import { TITANS, BITE, LEVELS, FAROFF, healthOwn, harmOwn, sightOwn } from '/static/draft-titans.js?v=222';
 import { CREEPS } from '/static/draft-creeps.js?v=202';
 import { ITEMS, SPELLS, BACK } from '/static/draft-items.js?v=201';
 import { STAT } from '/static/draft-shop.js?v=203';
@@ -77,7 +77,8 @@ function lists({ CHARS, STATS, portrait, cmOf, MIN_CM, MAX_CM }) {
       { title: 'Towers', note: 'Whoever Comes Near First: Characters, Shadows And Creeps', cols: ['Damage'], rows: rows(['tower.hit', 'On A Character, At The Start', 7, 0, 999], ['tower.hitmore', 'More Each Minute', 0.4, 0, 100], ['tower.hitmost', 'At Most', 16, 0, 999], ['tower.heat', 'Harder With Each Hit On The Same One (%)', 15, 0, 1000], ['tower.heatmost', 'Harder At Most (%)', 60, 0, 10000], ['tower.creep', 'On A Creep', 14, 0, 9999]) },
       { title: 'Fountain', note: 'Strikes Whoever Enters The Base', cols: ['Damage'], rows: rows(['base.blow', 'Fountain, At The Start', 15, 0, 999], ['base.blowmore', 'More Each Minute', 1, 0, 100], ['base.blowmost', 'At Most', 35, 0, 999]) },
       { title: 'AI Players', note: 'Beside The Character They Play', cols: ['To Others (%)', 'To Towers (%)'], rows: [{ name: 'AI Players', cells: [F(['ai.hit', 'To Others', 100, 0, 1000]), F(['ai.base', 'To Towers And Fountain', 100, 0, 1000])] }] },
-      { title: 'Titans', note: 'The Whole Attack, At Level 2', loose: true, rows: titans((K, k) => [...BLOWS[K.id].map((n, i) => F([`${k}.attack${i + 1}`, n, harmOwn(K, `attack${i + 1}`), 0, 999])), F([`${k}.bite`, 'Eating You (% Of Your Health)', 100, 0, 100])]) },
+      { title: 'Titans', note: 'The Whole Attack, At Level 2', loose: true, rows: titans((K, k) => [...BLOWS[K.id].map((n, i) => F([`${k}.attack${i + 1}`, n, harmOwn(K, `attack${i + 1}`), 0, 999])), F([`${k}.eat`, 'Eating You', BITE.base, 0, 999])]) },
+      { title: 'Titans', note: 'Added To Eating You Each Time The Beaten Are Back', cols: ['Damage'], rows: rows(['titan.eatmore', 'More Each Mark', BITE.more, 0, 999]) },
     ]],
     ['distance', 'Distance', [
       { title: 'Characters', note: 'Metres', cols: three, rows: people((c) => PARTS.map((k) => far(c, k)), has) },
