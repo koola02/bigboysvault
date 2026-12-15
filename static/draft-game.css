@@ -264,3 +264,5 @@ html.dg-wide .dg-btns { --k: clamp(.91px, .29vmin, 1.42px); }
 .dg-b.no { filter: grayscale(1) brightness(.6); }
 
 .dg-why { max-width: 70vw; color: rgba(255, 255, 255, .7); font-weight: 500; font-size: 13px; overflow-wrap: anywhere; }
+/* (the owner, 15 Dec 2026) a critical hit, over whoever it struck */
+.dg-crit { position: absolute; left: 50%; top: -15px; color: #ffd84a; font: italic 900 15px/1 "Roboto", "Segoe UI", system-ui, sans-serif; letter-spacing: .5px; text-shadow: 0 0 3px #7a1200, 0 1px 2px #7a1200, 0 0 6px #ff4a1c; transform: translateX(-50%); white-space: nowrap; animation: dg-crit .75s ease-out forwards; } @keyframes dg-crit { 0% { opacity: 0; transform: translate(-50%, 6px) scale(1.5); } 18% { opacity: 1; transform: translate(-50%, 0) scale(1); } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -12px) scale(1); } } @media (prefers-reduced-motion: reduce) { .dg-crit { animation-duration: .01s; animation-fill-mode: none; } }

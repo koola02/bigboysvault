@@ -20,7 +20,7 @@ export const STATS = {
   kaede: as('Marksman', { art: 'Eternal Lotus Bloom', hurts: 1, does: '' }),
   russguy: as('Fighter', { art: "Oni's Earthbreaker", hurts: 1, does: 'Pushes Enemies Back' }),
   // (release 166, the owner, 11 Dec 2026: "super abrupt and heavy hitting attacks"; the sun with "high aoe, about 10x of usuke's super attack")
-  taurion: as('Fighter', { attack: 6, art: 'Solar Incarnation', hurts: 1, does: 'Burns Everyone In A Huge Ring, Pushes Enemies Back' }),
+  taurion: as('Fighter', { health: 8, defense: 8, attack: 6, art: 'Solar Incarnation', hurts: 1, does: 'Burns Everyone In A Huge Ring, Pushes Enemies Back' }),
   // (the owner, 12 Dec 2026: "a mage") high power, low defense; the quickest runner of them all only while his super lasts
   ray: as('Mage', { defense: 4, art: 'White Thunder Judgment', hurts: 1, does: '{c.ray.faster|80}% Faster For {c.ray.secs|8} Seconds, With A Beam To Hold Or Tap' }),
   felis: as('Assassin', { art: 'Nine Lives Reaping', hurts: 1, gives: 'Drains 10 Health A Second For {c.felis.drain|5} Seconds', does: 'Slows One Enemy, Then Stuns Them For {c.felis.stun|2} Seconds · Gives Sora {c.felis.back|5} Health A Second And {c.felis.fury|20}% Stronger, Faster Basic Attacks' }),
@@ -33,10 +33,10 @@ export const STATS = {
 export const harder = (id, plus) => { const s = STATS[id], a = s ? (s.attack + s.power) / 2 : 5; return plus ? (0.75 + 0.05 * (a + plus)) / (0.75 + 0.05 * a) : 1; };
 const might = (id, power, plus = 0) => { const s = STATS[id]; return s ? 0.75 + 0.05 * ((power ? s.power : s.attack) + plus) : 1; };      // `plus`: so much more of every stat, for now (Taurion grown)
 // what each move takes from whoever it hits, before whose it is
-const HARM = { attack_palm: 5, attack_aim: 4, attack_throw1: 9, attack_throw2: 9, attack_shear1: 5, attack_shear2: 5, attack_swing1: 4, attack_swing2: 4, attack_draw: 9, attack_cut1: 9, attack_cut2: 9, attack_cut3: 10, attack_cut4: 12, attack_cut5: 18, attack_dash1: 9, attack_dash2: 9, attack_dash3: 14, attack_leap1: 24, attack_leap2: 34, attack_heavy: 28, attack_reap1: 8, attack_reap2: 8, attack_laser: 30, attack_power: 35 };
+const HARM = { attack_palm: 5, attack_aim: 4, attack_throw1: 10, attack_throw2: 10, attack_shear1: 5, attack_shear2: 5, attack_swing1: 4, attack_swing2: 4, attack_draw: 9, attack_cut1: 9, attack_cut2: 9, attack_cut3: 10, attack_cut4: 12, attack_cut5: 18, attack_dash1: 9, attack_dash2: 9, attack_dash3: 14, attack_leap1: 24, attack_leap2: 34, attack_heavy: 28, attack_reap1: 8, attack_reap2: 8, attack_laser: 30, attack_power: 35 };
 // Sora's claws, each of the samurai's six slashes (the owner, 11 Dec 2026) and what Sora's cat drains in a second, are what they are
 // (the owner, 12 Dec 2026) Kairi's: 5 a small ball, 20 a big one; his beam, what a second of it takes
-const PLAIN = { attack_scratch: 10, attack_omni: 10, attack_fan: 5, attack_volt: 5, attack_orb1: 12, attack_orb2: 12, attack_orb3: 12, attack_orb4: 12, attack_beam: 12, attack_zap: 12 }, OWN = { felis: { attack_power: 10 }, kaede: { attack_power: 45 }, russguy: { attack_power: 45 }, taurion: { attack_power: 45 }, reaper: { attack_power: 45, attack_reap1: 10, attack_reap2: 10 } };
+const PLAIN = { attack_scratch: 10, attack_omni: 8, attack_fan: 5, attack_volt: 6, attack_orb1: 12, attack_orb2: 12, attack_orb3: 12, attack_orb4: 12, attack_beam: 10, attack_zap: 10 }, OWN = { felis: { attack_power: 10 }, kaede: { attack_power: 45 }, russguy: { attack_power: 45 }, taurion: { attack_power: 45 }, reaper: { attack_power: 45, attack_reap1: 10, attack_reap2: 10 } };
 // (the balance of 15 Dec 2026, GPTcode/docs/balance: fewer sudden falls at level 1, rarer and stronger supers) seconds until a super is ready again; what a full health bar is; how much of a level counts for health and defense (%)
 export const reload = (id) => ({ kaede: 40, russguy: 40, taurion: 40, reaper: 40 }[id] || 20), BAR = 115, HARDY = 50, hardy = (plus) => (plus * tune('rule.levelhard', HARDY)) / 100;
 // (release 157) the super and the second skills go by Skills Damage, the rest by Basic Attack
@@ -117,7 +117,7 @@ const THROWS = { russguy: 2.6, taurion: 3.2 }; export const pushOwn = (id) => me
 // how fast somebody runs, beside what a 5 was (release 147, the owner's: a 10 runs as an 8 did, a 9 as a 7.5, ... a 5 as a 5.5, a 4 as a 5, and so on down)
 export const pace = (id, plus = 0) => { const s = STATS[id]; return (s ? Math.min(1.5, 1 + 0.06 * (3 + (s.speed + plus) / 2 - 5)) : 1) * part(`c.${id}.run`); };
 // how fast somebody's basic attack is, beside the game's own (1), however it was set (the owner, 14 Dec 2026: "and attack speed"): the others' games go by it too
-export const swift = (mv = '') => farPart(mv) === 'basic' && !/_(poise|hop|catch)$/.test(mv), isSkill = (mv = '') => farPart(mv) !== 'basic';      // (14 Dec 2026, the shop) what attack speed is for; what Magic Defense is for
+export const swift = (mv = '') => farPart(mv) === 'basic' && !/_(poise|hop|catch)$/.test(mv), kindOf = (mv = '') => ({ basic: 0, second: 1, power: 2 })[farPart(mv)];      // (14 Dec 2026, the shop) what attack speed is for; which of the three attacks a blow is, as the server hears it (static/draft-kits.js)
 export const quick = (id, mv = '') => (farPart(mv) === 'basic' && !/_(poise|hop|catch)$/.test(mv) ? Math.max(0.1, part(`c.${id}.fast`)) : 1);
 // somebody has set something: what is said, and the stats
 onTune((people) => { SLOWED = Math.max(0, 1 - tune('c.reaper.hold', 50) / 100); for (const [o, k, t] of SAYS) o[k] = t.replace(/\{([\w.]+)\|([\d.]+)\}/g, (_, n, own) => String(tune(n, +own))); for (const id in STATS) { for (const k of ['gives', 'does']) if (STATS[id][k]) FIRST[id][k] = STATS[id][k]; if (people) apply(id, people[id]); } });

@@ -3,9 +3,10 @@
 // that only this player's own game can: moving, attack speed, shorter waits, mana, more health, titans' blows, and the passives that are a matter of time. Open anywhere, as Mobile Legends' shop is.
 import { ITEMS, SLOTS, BACK, BEST } from '/static/draft-items.js?v=201';
 import { tune, onTune } from '/static/draft-tune.js?v=201';
-const V = 1, NONE = { atk: 0, mag: 0, spd: 0, def: 0, mdef: 0, hp: 0, move: 0, mana: 0, regen: 0, cd: 0, steal: 0 };
+import { kitOf, stronger, canCrit, critOf, rule } from '/static/draft-kits.js?v=201';
+const V = 1, NONE = { atk: 0, mag: 0, spd: 0, def: 0, mdef: 0, hp: 0, move: 0, mana: 0, regen: 0, cd: 0, steal: 0, crit: 0 };
 export const pic = (id) => `/static/draft-shop/${id}.webp?v=${V}`;
-export const STAT = { atk: ['Basic Attack Damage', '%'], mag: ['Magic Damage', '%'], spd: ['Attack Speed', '%'], def: ['Defense', ''], mdef: ['Magic Defense', ''], hp: ['Health', ''], move: ['Movement Speed', '%'], mana: ['Mana', ''], regen: ['Mana Back In 5 Seconds', ''], cd: ['Shorter Waits', '%'], steal: ['Health Back From Basic Hits', '%'] };
+export const STAT = { atk: ['Physical Damage', '%'], mag: ['Magic Damage', '%'], spd: ['Attack Speed', '%'], crit: ['Critical Chance', '%'], def: ['Defense', ''], mdef: ['Magic Defense', ''], hp: ['Health', ''], move: ['Movement Speed', '%'], mana: ['Mana', ''], regen: ['Mana Back In 5 Seconds', ''], cd: ['Shorter Waits', '%'], steal: ['Health Back From Basic Hits', '%'] };
 const KINDS = [['best', 'Best For You'], ['attack', 'Attack'], ['magic', 'Magic'], ['defense', 'Defense'], ['mana', 'Mana'], ['boots', 'Boots']];
 const WHY = ['Kill', 'Shadow', 'Titan', 'Tower Destroyed', 'Kill', 'Creep', 'Sold', 'Creep Nearby', 'Assist'], of = (id) => ITEMS.findIndex((i) => i.id === id), num = (n) => Math.floor(n).toLocaleString('en-US');
 // one of the numbers in what an item does, what an item gives, and what it says it does: all as the admins have them (static/draft-adjust.js)
@@ -84,11 +85,13 @@ export function createShop({ root, P, on, act, hear, foes, spells, mend, who }) 
     // how fast somebody's basic attacks go, beside their own speed; `cold`: an enemy with a Winter Plate stands close to this player (the server slows the AI players)
     haste: (k = me) => (1 + sum(bagOf(k)).spd / 100) * (inspired(k) ? 1 + tune('spell.inspire.power', 70) / 100 : 1) * (k === me && chillT > 0 ? 1 - most('winter', 'slow', 0.9) : 1),
     // a blow of this player's on what the server doesn't work out with the bag: titans, stairs, the fountain; and the health it gives back
-    harder: (skill) => (1 + (skill ? mine.mag : mine.atk) / 100) * (skill && has('orb') ? 1 + fx('orb', 'all') / 100 : 1), steals: (d, skill) => { if (!skill && d > 0) mend((d * mine.steal) / 100 + (spells.is('inspire') ? spells.n('inspire', 'heal') : 0)); },
+    harder: (kind) => stronger(P.c.id, kind, mine.atk, mine.mag) * (has('orb') ? 1 + (kitOf(P.c.id, kind).magic / 100) * fx('orb', 'all') / 100 : 1), steals: (d, kind) => { if (!kind && d > 0) mend((d * mine.steal) / 100 + (spells.is('inspire') ? spells.n('inspire', 'heal') : 0)); },
     // a blow on this player: their items' health (every blow is less of the whole), their defense against titans and the like, the shield first of all
     frail: (t, k = me) => t / (1 + (sum(bagOf(k)).hp * t) / 100), armour: () => 100 / (100 + mine.def),
     absorb(d) { hurtT = 0; if (!shield || shield.left <= 0) return d; const a = Math.min(d, shield.has); shield.has -= a; if (shield.has <= 0) shield = null; return d - a; },
-    cover(n, secs) { shield = { has: n, left: secs }; }, covered: () => !!shield, tough: () => (has('tough') ? 1 - most('tough', 'short') : 1), chilled: () => 1 - most('frost', 'slow', 0.9), chill: () => fx('frost', 'secs'),
+    cover(n, secs) { shield = { has: n, left: secs }; }, covered: () => !!shield, tough: () => (has('tough') ? 1 - most('tough', 'short') : 1), 
+    // is this one critical (static/draft-kits.js)? then so many times as hard
+    lucky: (kind) => (canCrit(P.c.id, kind) && Math.random() * 100 < critOf(P.c.id) + mine.crit ? (rule('critdamage') + (has('fury') ? fx('fury', 'harder') : 0)) / 100 : 1),
     step(dt) {
       hurtT += dt; if (shield && (shield.left -= dt) <= 0) shield = null; phoenix = Math.max(0, phoenix - dt); if (btn.hidden) return; if (!on()) { close(); return; }
       if (P.down) return; if (has('giant') && hurtT > fx('giant', 'after') && P.hp > 0 && P.hp < 100) P.hp = Math.min(100, P.hp + fx('giant', 'heals') * dt);

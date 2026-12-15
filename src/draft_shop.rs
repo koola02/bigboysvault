@@ -8,6 +8,7 @@
 //! upgrade of smaller ones, and takes off what those in the bag cost. The shop is open anywhere, as Mobile Legends' is. The server keeps the gold and the
 //! bags and works out every blow with them, for people and AI players alike; what is sold is in static/draft-items.js, one list for both.
 
+use crate::draft_kits::{self as kits, BASIC};
 use crate::draft_tune::{get, within};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -56,6 +57,7 @@ pub struct Stats {
     pub regen: f64,
     pub cd: f64,
     pub steal: f64,
+    pub crit: f64,
 }
 #[derive(Deserialize)]
 struct Item {
@@ -124,6 +126,7 @@ fn tuned(i: &Item) -> Stats {
         regen: n("regen", s.regen),
         cd: n("cd", s.cd),
         steal: n("steal", s.steal),
+        crit: n("crit", s.crit),
     }
 }
 /// One of the numbers in what an item does.
@@ -169,15 +172,40 @@ struct Purse {
     sage: bool,
     thunder: Option<Instant>,
     skilled: Option<Instant>,
+    /// What somebody's attacks have left on them (static/draft-kits.js): so much less Defense, so much less Magic Defense, hitting so much softer (parts of one), till when.
+    broken: (f64, Option<Instant>),
+    mbroken: (f64, Option<Instant>),
+    weak: (f64, Option<Instant>),
+}
+/// Two of the same kind don't add up: the stronger one counts, and a new one as strong begins again.
+fn lay(on: &mut (f64, Option<Instant>), part: f64, secs: f64, now: Instant) {
+    let till = now + Duration::from_secs_f64(secs);
+    if part > 0.0 && secs > 0.0 && (still(*on, now) <= part) {
+        *on = (part, Some(till));
+    }
+}
+fn still(on: (f64, Option<Instant>), now: Instant) -> f64 {
+    if on.1.is_some_and(|t| t > now) { on.0 } else { 0.0 }
 }
 
-/// What a blow comes to: for whoever is struck, back to whoever struck, healing for them, and whether it slows.
+/// Who strikes and who is struck, as whom, and how much their level is for the one who is struck (src/draft_bot.rs `hardy`).
+#[derive(Clone, Copy)]
+pub struct Pair<'a> {
+    pub by: u32,
+    pub mine: &'a str,
+    pub who: u32,
+    pub his: &'a str,
+    pub plus: f64,
+}
+
+/// What a blow comes to: for whoever is struck, back to whoever struck, healing for them, how much slower (%) it makes them and for how long, and whether it was a critical one.
 #[derive(Default, Debug, PartialEq, Clone, Copy)]
 pub struct Blow {
     pub hurt: f64,
     pub back: f64,
     pub mend: f64,
-    pub chill: bool,
+    pub slow: (f64, f64),
+    pub crit: bool,
 }
 
 #[derive(Default)]
@@ -185,6 +213,7 @@ pub struct Shop {
     of: HashMap<u32, Purse>,
     last: u32,
     at: Option<Instant>,
+    dice: u64,
 }
 
 impl Shop {
@@ -356,34 +385,60 @@ impl Shop {
             s.regen += t.regen;
             s.cd += t.cd;
             s.steal += t.steal;
+            s.crit += t.crit;
         }
         // (the waits are never more than 40 % shorter)
         s.cd = s.cd.min(40.0);
         s
     }
-    /// How much harder a blow is: a basic one, or a skill's.
-    pub fn harder(&self, k: u32, skill: bool) -> f64 {
+    /// How much harder a blow of `k`'s is for what they carry, as whom they play: physical power for physical harm, magic power for magic (src/draft_kits.rs).
+    pub fn harder(&self, k: u32, id: &str, kind: u8) -> f64 {
         let s = self.stats(k);
-        if skill {
-            (1.0 + s.mag / 100.0) * if self.has(k, "orb") { 1.0 + fx("orb", "all") / 100.0 } else { 1.0 }
-        } else {
-            1.0 + s.atk / 100.0
+        // (the Archmage Orb: more of all their magic power, so of all the magic harm there is)
+        let orb = if self.has(k, "orb") { 1.0 + kits::of(id, kind).magic / 100.0 * fx("orb", "all") / 100.0 } else { 1.0 };
+        kits::stronger(id, kind, s.atk, s.mag) * orb
+    }
+    /// Is this one critical? Then so many times as hard.
+    pub fn lucky(&mut self, k: u32, id: &str, kind: u8) -> Option<f64> {
+        if !kits::can_crit(id, kind) {
+            return None;
         }
+        let chance = kits::crit(id) + self.stats(k).crit;
+        if self.dice == 0 && cfg!(test) {
+            // (a test that is about something else goes by plain hits; the one about luck gives it a number to start from)
+            return None;
+        }
+        if self.dice == 0 {
+            self.dice = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64) | 1;
+        }
+        self.dice ^= self.dice << 13;
+        self.dice ^= self.dice >> 7;
+        self.dice ^= self.dice << 17;
+        let more = if self.has(k, "fury") { fx("fury", "harder") } else { 0.0 };
+        ((self.dice % 10_000) as f64 / 100.0 < chance).then(|| (kits::rule("critdamage") + more) / 100.0)
     }
     /// How much of a blow gets through so much defense.
     pub fn through(def: f64) -> f64 {
         100.0 / (100.0 + def.max(0.0))
     }
     /// `by` strikes `who` (another player), this hard before anybody's items. `hp`: what is left of them; `on`, `theirs`: the battle spells on each.
-    pub fn blow(&mut self, by: u32, who: u32, d: f64, skill: bool, hp: f64, on: u8, theirs: u8, now: Instant) -> Blow {
+    pub fn blow(&mut self, p: Pair, d: f64, kind: u8, hp: f64, on: u8, theirs: u8, now: Instant) -> Blow {
+        let Pair { by, mine: me, who, his: him, plus } = p;
+        let (skill, kit) = (kind != BASIC, kits::of(me, kind));
         if d <= 0.0 {
             return Blow::default();
         }
         let (mine, his) = (self.stats(by), self.stats(who));
-        let mut d = d * self.harder(by, skill);
+        let mut d = d * self.harder(by, me, kind);
         let mut out = Blow::default();
+        if let Some(more) = self.lucky(by, me, kind) {
+            d *= more;
+            out.crit = true;
+        }
         let (storm, sage, thunder) = (self.has(by, "storm"), self.has(by, "sage"), self.has(by, "thunder"));
         let p = self.purse(by);
+        // (somebody has made them hit softer)
+        d *= 1.0 - still(p.weak, now);
         if skill {
             p.sage = sage;
             if thunder && p.thunder.is_none_or(|t| now.saturating_duration_since(t) >= Duration::from_secs_f64(fx("thunder", "each"))) {
@@ -402,19 +457,32 @@ impl Shop {
         if self.has(by, "ruin") && hp < fx("ruin", "below") {
             d *= 1.0 + fx("ruin", "more") / 100.0;
         }
-        let mut def = if skill { his.mdef } else { his.def };
-        let past = if skill { "pierce" } else { "breaker" };
-        if self.has(by, past) {
-            def *= 1.0 - share(past, "skip");
+        if hp < kit.under {
+            d *= 1.0 + kit.finish / 100.0;
+        }
+        // how much of their Defense and of their Magic Defense counts: what the attack goes past, what has been broken of it, what the striker carries against it; and what they carry themselves, on either side
+        let w = self.purse(who);
+        let (mut keep, mut mkeep) = ((1.0 - kit.pen / 100.0) * (1.0 - still(w.broken, now)), (1.0 - kit.mpen / 100.0) * (1.0 - still(w.mbroken, now)));
+        if self.has(by, "breaker") {
+            keep *= 1.0 - share("breaker", "skip");
+        }
+        if self.has(by, "pierce") {
+            mkeep *= 1.0 - share("pierce", "skip");
         }
         if !skill && on & INSPIRED != 0 {
-            def *= 1.0 - (spell("inspire", "skip") / 100.0).min(1.0);
+            let part = 1.0 - (spell("inspire", "skip") / 100.0).min(1.0);
+            (keep, mkeep) = (keep * part, mkeep * part);
             out.mend += spell("inspire", "heal");
         }
-        if theirs & FLASHED != 0 {
-            def += spell("flicker", "guard");
-        }
-        d *= Shop::through(def);
+        let flash = if theirs & FLASHED != 0 { spell("flicker", "guard") } else { 0.0 };
+        let (phys, magic) = kits::sides(him, plus, 1.0 - keep, 1.0 - mkeep);
+        let m = kit.magic / 100.0;
+        d *= (1.0 - m) * phys * Shop::through(his.def * keep + flash) + m * magic * Shop::through(his.mdef * mkeep + flash);
+        // what it leaves on them
+        let w = self.purse(who);
+        lay(&mut w.broken, kit.breaks / 100.0, kit.lasts, now);
+        lay(&mut w.mbroken, kit.mbreaks / 100.0, kit.lasts, now);
+        lay(&mut w.weak, kit.weak / 100.0, kit.lasts, now);
         if skill {
             let guard = self.has(who, "guard");
             let w = self.purse(who);
@@ -435,7 +503,12 @@ impl Shop {
         if !skill {
             out.mend += d * mine.steal / 100.0;
         }
-        out.chill = skill && self.has(by, "frost");
+        if kit.secs > 0.0 {
+            out.slow = (kit.slow, kit.secs);
+        }
+        if skill && self.has(by, "frost") && fx("frost", "slow") >= out.slow.0 {
+            out.slow = (fx("frost", "slow"), fx("frost", "secs"));
+        }
         out.hurt = d;
         out
     }
@@ -516,23 +589,90 @@ mod tests {
         assert_eq!(gives(item("storm")), DATA.items[item("storm")].stats);
     }
 
+    /// Two whose own Defense stands at nought here, so that only what is being looked at counts: nobody's attack (all physical, never critical), on nobody.
+    fn hit(s: &mut Shop, d: f64, kind: u8, hp: f64, theirs: u8, t: Instant) -> Blow {
+        s.blow(Pair { by: 1, mine: "nobody", who: 2, his: "nobody", plus: 0.0 }, d, kind, hp, 0, theirs, t)
+    }
+
     #[test]
     fn attack_defense_and_what_they_do_to_a_blow() {
         let (mut s, t) = (rich(1, 1e6), Instant::now());
         s.purse(2).gold = 1e6;
-        let plain = s.blow(1, 2, 10.0, false, 100.0, 0, 0, t);
-        assert_eq!(plain, Blow { hurt: 10.0, ..Default::default() });
+        assert_eq!(hit(&mut s, 10.0, 0, 100.0, 0, t), Blow { hurt: 10.0, ..Default::default() });
         s.buy(1, item("crimson"));
-        let b = s.blow(1, 2, 10.0, false, 100.0, 0, 0, t);
+        let b = hit(&mut s, 10.0, 0, 100.0, 0, t);
         assert!((b.hurt - 13.0).abs() < 1e-9 && (b.mend - 1.95).abs() < 1e-9);
-        assert_eq!(s.blow(1, 2, 10.0, true, 100.0, 0, 0, t).hurt, 10.0, "no harder skills for it");
+        assert!((hit(&mut s, 10.0, 1, 100.0, 0, t).hurt - 11.5).abs() < 1e-9, "half of it for a skill");
         s.buy(2, item("thorn"));
-        let c = s.blow(1, 2, 10.0, false, 100.0, 0, 0, t);
+        let c = hit(&mut s, 10.0, 0, 100.0, 0, t);
         assert!((c.hurt - 13.0 / 1.5).abs() < 1e-9 && (c.back - 13.0 / 7.5).abs() < 1e-9);
-        let v = s.blow(1, 2, 10.0, true, 100.0, 0, VENGEFUL, t);
-        assert!((v.hurt - 6.5).abs() < 1e-9 && (v.back - 3.5).abs() < 1e-9);
+        let v = hit(&mut s, 10.0, 1, 100.0, VENGEFUL, t);
+        assert!((v.hurt - 11.5 / 1.5 * 0.65).abs() < 1e-9 && (v.back - 11.5 / 1.5 * 0.35).abs() < 1e-9);
         s.buy(1, item("breaker"));
-        assert!(s.blow(1, 2, 10.0, false, 100.0, 0, 0, t).hurt > 12.5, "harder, and through a third of the armour");
+        assert!(hit(&mut s, 10.0, 0, 100.0, 0, t).hurt > 12.5, "harder, and through a third of the armour");
+    }
+
+    #[test]
+    fn magic_meets_magic_defense_and_steel_meets_defense() {
+        let t = Instant::now();
+        let mut on = |mine: &str, kind: u8, worn: Option<&str>| {
+            let mut s = rich(2, 1e6);
+            if let Some(i) = worn {
+                s.buy(2, item(i));
+            }
+            // (no critical ones in this)
+            let d = s.blow(Pair { by: 1, mine, who: 2, his: "taurion", plus: 0.0 }, 10.0, kind, 100.0, 0, 0, t);
+            if d.crit { d.hurt / 1.75 } else { d.hurt }
+        };
+        // the mage's balls are stopped by a Guardian Shield, not by a Thorn Armor; the marksman's bubbles the other way round
+        assert!(on("ray", 1, Some("guard")) < on("ray", 1, None) * 0.72 && (on("ray", 1, Some("thorn")) - on("ray", 1, None)).abs() < 1e-9);
+        assert!(on("kaede", 0, Some("thorn")) < on("kaede", 0, None) * 0.7 && (on("kaede", 0, Some("guard")) - on("kaede", 0, None)).abs() < 1e-9);
+        // and an assassin's are stopped a little by either
+        let (bare, a, b) = (on("reaper", 1, None), on("reaper", 1, Some("thorn")), on("reaper", 1, Some("guard")));
+        assert!(a < bare && b < bare && a > bare * 0.6 && b > bare * 0.7);
+    }
+
+    #[test]
+    fn what_an_attack_leaves_on_somebody_lasts_so_long() {
+        let (mut s, t) = (rich(2, 1e6), Instant::now());
+        s.buy(2, item("thorn"));
+        let cut = |s: &mut Shop, kind: u8, hp: f64, t: Instant| s.blow(Pair { by: 1, mine: "russguy", who: 2, his: "taurion", plus: 0.0 }, 10.0, kind, hp, 0, 0, t).hurt;
+        // six slashes, and their armour is worth less for three seconds
+        let (first, next) = (cut(&mut s, 1, 100.0, t), cut(&mut s, 1, 100.0, t));
+        assert!(next > first * 1.05, "{first} {next}");
+        assert!((cut(&mut s, 1, 100.0, t + Duration::from_secs(4)) - first).abs() < 1e-9, "over");
+        // the support's shears: whoever they touch hits softer for a while
+        let mut s = Shop::default();
+        let back = |s: &mut Shop, t: Instant| s.blow(Pair { by: 2, mine: "ray", who: 1, his: "yuna", plus: 0.0 }, 10.0, 0, 100.0, 0, 0, t).hurt;
+        let was = back(&mut s, t);
+        s.blow(Pair { by: 1, mine: "yuna", who: 2, his: "ray", plus: 0.0 }, 5.0, 0, 100.0, 0, 0, t);
+        assert!((back(&mut s, t) - was * 0.9).abs() < 1e-9 && (back(&mut s, t + Duration::from_secs(3)) - was).abs() < 1e-9);
+        // Sora's claws on somebody nearly done; Kaede's blossom slows
+        let claw = |s: &mut Shop, hp: f64| (0..60).map(|_| s.blow(Pair { by: 1, mine: "felis", who: 2, his: "ray", plus: 0.0 }, 10.0, 1, hp, 0, 0, t).hurt).fold(f64::MAX, f64::min);
+        assert!((claw(&mut s, 30.0) / claw(&mut s, 80.0) - 1.25).abs() < 1e-9);
+        assert_eq!(s.blow(Pair { by: 1, mine: "kaede", who: 2, his: "ray", plus: 0.0 }, 10.0, 2, 100.0, 0, 0, t).slow, (30.0, 1.5));
+    }
+
+    #[test]
+    fn critical_hits_come_as_often_as_they_say() {
+        let t = Instant::now();
+        let mut part = |mine: &str, bag: &[&str], kind: u8| {
+            let mut s = rich(1, 1e6);
+            s.dice = 88172645463325252;
+            for i in bag {
+                s.buy(1, item(i));
+            }
+            let l: Vec<Blow> = (0..20_000).map(|_| s.blow(Pair { by: 1, mine, who: 2, his: "nobody", plus: 0.0 }, 10.0, kind, 100.0, 0, 0, t)).collect();
+            let (c, n): (Vec<&Blow>, Vec<&Blow>) = l.iter().partition(|b| b.crit);
+            (c.len() as f64 / 200.0, if c.is_empty() || n.is_empty() { 1.0 } else { c[0].hurt / n[0].hurt })
+        };
+        let (often, more) = part("kaede", &[], 0);
+        assert!((often - 30.0).abs() < 1.5 && (more - 1.75).abs() < 1e-9, "{often} {more}");
+        assert_eq!(part("ray", &[], 0).0, 0.0);
+        assert_eq!(part("kaede", &[], 1).0, 0.0, "a skill isn't, but for an assassin's claws");
+        assert!((part("felis", &[], 1).0 - 20.0).abs() < 1.5);
+        let (often, more) = part("kaede", &["fury"], 0);
+        assert!((often - 58.0).abs() < 1.5 && (more - 2.0).abs() < 1e-9, "{often} {more}");
     }
 
     #[test]

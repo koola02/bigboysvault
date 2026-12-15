@@ -102,10 +102,25 @@ fn rebalance(c: &rusqlite::Connection) -> rusqlite::Result<()> {
     tx.commit()
 }
 
+/// (the owner, 15 Dec 2026: "Study each attacks and make their attacks balance", src/draft_kits.rs) Kairi's small ball goes by the game's own number again, once: two at a time, 8 each, it
+/// took more than a marksman's shots. What was set for everybody is kept beside it, whole, in `draft_kits_before`.
+const KITS: &str = "draft_kits_before";
+fn kits(c: &rusqlite::Connection) -> rusqlite::Result<()> {
+    let tx = rusqlite::Transaction::new_unchecked(c, rusqlite::TransactionBehavior::Immediate)?;
+    if marcuru_rs::blocks::setting(&tx, KITS)?.is_some() {
+        return Ok(());
+    }
+    marcuru_rs::blocks::set_setting(&tx, KITS, &crate::draft::own_ball(&tx)?)?;
+    tx.commit()
+}
+
 /// At the start: what was set before.
 pub fn load(c: &rusqlite::Connection) {
     if let Err(e) = rebalance(c) {
         eprintln!("draft_tune: the new balance could not be put in: {e}");
+    }
+    if let Err(e) = kits(c) {
+        eprintln!("draft_tune: the kinds of harm could not be put in: {e}");
     }
     if let (Ok(m), Ok(mut now)) = (read(c), NOW.write()) {
         *now = m;
@@ -162,6 +177,11 @@ mod tests {
         assert_eq!(crate::draft::set_stats(&c).unwrap(), json!({ "ray": { "basic": 8.0 }, "felis": { "second": 15.0 } }));
         let before: Value = serde_json::from_str(&marcuru_rs::blocks::setting(&c, BEFORE).unwrap().unwrap()).unwrap();
         assert_eq!((before["set"]["gold.second"].as_f64(), before["people"]["ray"]["stats"]["power"].as_f64()), (Some(0.5), Some(20.0)));
+        // the kinds of harm: only Kairi's ball, once
+        kits(&c).unwrap();
+        assert_eq!(crate::draft::set_stats(&c).unwrap(), json!({ "ray": {}, "felis": { "second": 15.0 } }));
+        assert!(marcuru_rs::blocks::setting(&c, KITS).unwrap().unwrap().contains("\"basic\":8"));
+        kits(&c).unwrap();
         // what they set from now on is theirs
         write(&c, &BTreeMap::from([("gold.second".to_string(), Some(3.0))])).unwrap();
         rebalance(&c).unwrap();

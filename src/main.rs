@@ -6,6 +6,7 @@ mod draft_bot;
 mod draft_bot_shades;
 mod draft_creep;
 mod draft_shop;
+mod draft_kits;
 mod draft_level;
 mod draft_plan;
 mod draft_live;

@@ -390,6 +390,17 @@ pub fn rebalance(c: &rusqlite::Connection) -> rusqlite::Result<String> {
     Ok(was)
 }
 
+/// (15 Dec 2026, src/draft_tune.rs `kits`) Kairi's basic attack hits as the game has it again. Gives what was set before.
+pub fn own_ball(c: &rusqlite::Connection) -> rusqlite::Result<String> {
+    let mut e = edits(c)?;
+    let was = serde_json::to_string(&e).unwrap_or_default();
+    if let Some(p) = e.get_mut("ray") {
+        p.stats.basic = None;
+        marcuru_rs::blocks::set_setting(c, PEOPLE_KEY, &serde_json::to_string(&e).unwrap_or_default())?;
+    }
+    Ok(was)
+}
+
 /// The characters' stats as the admins set them, by character: only what isn't the game's own.
 pub fn set_stats(c: &rusqlite::Connection) -> rusqlite::Result<serde_json::Value> {
     Ok(edits(c)?.into_iter().map(|(id, p)| (id, json!(p.stats.clean()))).collect::<serde_json::Map<_, _>>().into())

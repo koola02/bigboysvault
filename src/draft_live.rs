@@ -8,6 +8,8 @@
 
 use crate::draft_bot::{self, Brain};
 use crate::draft_creep;
+use crate::draft_kits::BASIC;
+use crate::draft_shop::Pair;
 use crate::admin::{power, Power};
 use crate::community::{fail, ok};
 use crate::draft_war::{One, War};
@@ -162,7 +164,7 @@ fn line(s: &str) -> String {
 
 /// What a player has just done to the creeps: how hard, slowed, thrown back.
 struct Struck {
-    hits: Vec<(u32, f64, bool)>,
+    hits: Vec<(u32, f64, u8)>,
     slow: Vec<u32>,
     push: Vec<(u32, f64, f64)>,
 }
@@ -428,9 +430,12 @@ struct Player {
     slow: u32,
     /// How many times it has been thrown back, and how far the last time.
     push: (u32, f64, f64),
-    /// How much health its own blows have given it back, all told; and how many times somebody's frost has slowed it (src/draft_shop.rs).
+    /// How much health its own blows have given it back, all told; how many times a blow has slowed it, and how much (%) and for how long the last time (src/draft_shop.rs).
     mend: f64,
     chill: u32,
+    cold: (f64, f64),
+    /// How many of its own blows were critical, and whom the last one struck.
+    crits: (u32, u32),
     /// When it last spoke.
     spoke: Option<Instant>,
     /// Which team it is on in the casual game, for as long as it is there.
@@ -682,7 +687,7 @@ impl Stage {
                 let l: Vec<&str> = draft_bot::cast().collect();
                 let c = (0..l.len()).map(|i| l[(i + self.last as usize * 3) % l.len()]).find(|c| !there.contains(c)).unwrap_or(l[self.last as usize % l.len()]);
                 let s = Live { c: c.into(), r: "lobby".into(), m: "stand".into(), h: Some(100.0), ..Default::default() };
-                let p = Player { k, who: None, name: draft_bot::name(c).into(), pic: String::new(), at: now, checked: now, hurt: 0.0, shurt: [0.0; SHADES], dark: [None; SHADES], slow: 0, push: (0, 0.0, 0.0), mend: 0.0, chill: 0, spoke: None, camp: None, bot: Some(Brain::new(me, k)), away: false, stand: None, last: now, fell: None, s };
+                let p = Player { k, who: None, name: draft_bot::name(c).into(), pic: String::new(), at: now, checked: now, hurt: 0.0, shurt: [0.0; SHADES], dark: [None; SHADES], slow: 0, push: (0, 0.0, 0.0), mend: 0.0, chill: 0, cold: (0.0, 0.0), crits: (0, 0), spoke: None, camp: None, bot: Some(Brain::new(me, k)), away: false, stand: None, last: now, fell: None, s };
                 self.players.insert(format!("ai {k}"), p);
                 if let Some(m) = self.matches.get_mut(&n) {
                     m.mem.push((k, t));
@@ -812,7 +817,7 @@ impl Stage {
             }
         }
         for p in self.players.values_mut().filter(|p| p.s.r == room) {
-            let (mend, chill) = (p.mend, p.chill);
+            let (mend, chill, cold) = (p.mend, p.chill, p.cold);
             let own = p.bot.is_some();
             let Some(b) = p.bot.as_mut().or(p.stand.as_mut()) else { continue };
             let fight = fight && !b.asleep;
@@ -820,7 +825,7 @@ impl Stage {
             if own {
                 p.at = now;
             }
-            let told = draft_bot::Told { hurt: p.hurt, slow: p.slow, push: p.push, shurt: p.shurt, cat: ties.iter().any(|t| *t == (p.k, true)), pin: ties.iter().any(|t| *t == (p.k, false)), mend, chill };
+            let told = draft_bot::Told { hurt: p.hurt, slow: p.slow, push: p.push, shurt: p.shurt, cat: ties.iter().any(|t| *t == (p.k, true)), pin: ties.iter().any(|t| *t == (p.k, false)), mend, chill, cold };
             let there: Vec<draft_bot::Body> = people.iter().chain(&wild).copied().collect();
             let were = p.s.sh.clone();
             let out = b.step(&mut p.s, &draft_bot::Scene { k: p.k, side: side_of(p.k), all: &there, dark: &dark, towers, aims, sides, fight, plus: plus(p.k), bag, gifts }, &told, now);
@@ -828,31 +833,34 @@ impl Stage {
             did.push((p.k, out));
         }
         self.dark_gold(room, &dark_beaten);
+        let who: HashMap<u32, String> = self.players.values().filter(|p| p.s.r == room).map(|p| (p.k, p.s.c.clone())).collect();
         let state: HashMap<u32, (f64, u8)> = self.players.values().filter(|p| p.s.r == room).map(|p| (p.k, (p.s.h.unwrap_or(100.0), p.s.bf))).collect();
         for (k, mut out) in did {
             // each blow, with what both of them carry
             let (mut back, mut mend, mut cold) = (0.0, 0.0, Vec::new());
             if let Some(w) = self.wars.get_mut(room) {
-                for (q, d, skill) in &mut out.hits {
+                let mine = names.iter().find(|n| n.0 == k).map_or("", |n| n.1.as_str());
+                for (q, d, kind) in &mut out.hits {
                     match q {
                         draft_bot::Ref::P(q) if !draft_creep::is(*q) && foes(k, *q) => {
                             let on = state.get(&k).map_or(0, |s| s.1);
                             let (hp, theirs) = state.get(q).copied().unwrap_or((100.0, 0));
-                            let b = w.shop.blow(k, *q, *d, *skill, hp, on, theirs, now);
+                            let his = who.get(q).map_or("", String::as_str);
+                            let b = w.shop.blow(Pair { by: k, mine, who: *q, his, plus: draft_bot::hardy(plus(*q)) }, *d, *kind, hp, on, theirs, now);
                             *d = b.hurt;
                             (back, mend) = (back + b.back, mend + b.mend);
                             if b.back > 0.0 {
                                 w.hurt(*q, k, b.back, now);
                             }
-                            if b.chill {
-                                cold.push(*q);
+                            if b.slow.0 > 0.0 {
+                                cold.push((*q, b.slow));
                             }
                         }
-                        _ => *d *= w.shop.harder(k, *skill),
+                        _ => *d *= w.shop.harder(k, mine, *kind) * w.shop.lucky(k, mine, *kind).unwrap_or(1.0),
                     }
                 }
                 for (_, d) in &mut out.base {
-                    *d *= w.shop.harder(k, false);
+                    *d *= w.shop.harder(k, mine, BASIC);
                 }
             }
             if let Some(p) = self.players.values_mut().find(|p| p.k == k).filter(|_| back + mend > 0.0) {
@@ -872,8 +880,8 @@ impl Stage {
             for q in &out.slow {
                 to(*q, false, &mut |p| p.slow = p.slow.wrapping_add(1));
             }
-            for q in &cold {
-                to(*q, false, &mut |p| p.chill = p.chill.wrapping_add(1));
+            for (q, c) in &cold {
+                to(*q, false, &mut |p| (p.chill, p.cold) = (p.chill.wrapping_add(1), *c));
             }
             for (q, x, y) in &out.push {
                 to(*q, false, &mut |p| p.push = (p.push.0.wrapping_add(1), *x, *y));
@@ -891,7 +899,7 @@ impl Stage {
                         }
                     }
                 }
-                for q in out.slow.iter().chain(&cold).chain(out.push.iter().map(|x| &x.0)).filter(|q| !draft_creep::is(**q)) {
+                for q in out.slow.iter().chain(cold.iter().map(|c| &c.0)).chain(out.push.iter().map(|x| &x.0)).filter(|q| !draft_creep::is(**q)) {
                     w.aid(k, *q, 0.0, now);
                 }
                 for (q, after, f) in &out.fates {
@@ -1026,6 +1034,7 @@ impl Stage {
         let side: HashMap<u32, u8> = self.players.values().filter(|p| p.s.r == room).map(|p| (p.k, self.team(room, p.k))).collect();
         let side = |p: &Player| side.get(&p.k).copied().unwrap_or(0);
         let shades = self.players.values().filter(|p| p.s.r == room && p.heard(now)).flat_map(|p| p.s.sh.iter().filter(|h| h.6 > 0.0).map(|h| (p.k, h.0, side(p), h.1, h.2))).collect();
+        let mine = self.players.values().find(|p| p.k == me).map_or(String::new(), |p| p.s.c.clone());
         let w = self.wars.entry(room.to_string()).or_insert_with(|| War::new(0, sides));
         let round = w.round;
         // a battle everybody has left is over: whoever comes next begins a new one, with its own clock, levels and titans
@@ -1044,8 +1053,8 @@ impl Stage {
             for (part, d) in struck {
                 w.strike(o, *part, *d, now);
             }
-            for (k, d, skill) in &creeps.hits {
-                let d = d * w.shop.harder(me, *skill);
+            for (k, d, kind) in &creeps.hits {
+                let d = d * w.shop.harder(me, &mine, *kind) * w.shop.lucky(me, &mine, *kind).unwrap_or(1.0);
                 w.strike_creep(o, *k, d);
             }
             for k in &creeps.slow {
@@ -1162,7 +1171,7 @@ impl Stage {
             return false;
         }
         self.last = self.last.wrapping_add(1);
-        self.players.insert(id, Player { k: self.last, who, name, pic, at: now, checked: now, hurt: 0.0, shurt: [0.0; SHADES], dark: [None; SHADES], slow: 0, push: (0, 0.0, 0.0), mend: 0.0, chill: 0, spoke: None, camp: None, bot: None, away: false, stand: None, last: now, fell: None, s: Live::default() });
+        self.players.insert(id, Player { k: self.last, who, name, pic, at: now, checked: now, hurt: 0.0, shurt: [0.0; SHADES], dark: [None; SHADES], slow: 0, push: (0, 0.0, 0.0), mend: 0.0, chill: 0, cold: (0.0, 0.0), crits: (0, 0), spoke: None, camp: None, bot: None, away: false, stand: None, last: now, fell: None, s: Live::default() });
         true
     }
     /// Gold for whoever beat a shadow.
@@ -1266,7 +1275,7 @@ impl Stage {
         let kinds = std::mem::take(&mut s.hk);
         let (hits, slowed, thrown) = (std::mem::take(&mut s.hits), std::mem::take(&mut s.slow), std::mem::take(&mut s.push));
         // (what is for the creeps goes to them: src/draft_creep.rs)
-        let (wild_hits, hits): (Vec<_>, Vec<_>) = hits.into_iter().enumerate().map(|(i, x)| (x.0, x.1, kinds.get(i).is_some_and(|k| *k > 0))).partition(|x: &(u32, f64, bool)| draft_creep::is(x.0));
+        let (wild_hits, hits): (Vec<_>, Vec<_>) = hits.into_iter().enumerate().map(|(i, x)| (x.0, x.1, kinds.get(i).copied().unwrap_or(0))).partition(|x: &(u32, f64, u8)| draft_creep::is(x.0));
         let (wild_slow, slowed): (Vec<_>, Vec<_>) = slowed.into_iter().partition(|k: &u32| draft_creep::is(*k));
         let (wild_push, thrown): (Vec<_>, Vec<_>) = thrown.into_iter().partition(|x: &(u32, f64, f64)| draft_creep::is(x.0));
         let creeps = Struck { hits: wild_hits, slow: wild_slow, push: wild_push };
@@ -1294,25 +1303,37 @@ impl Stage {
                 }
             }
         }
-        let mut met = Vec::new();
+        let (mut met, mut chilled) = (Vec::new(), Vec::new());
         let (on, mut back, mut mend) = (self.players.get(id).map_or(0, |p| p.s.bf), 0.0, 0.0);
-        for (k, d, skill) in hits {
+        let as_whom = self.players.get(id).map_or(String::new(), |p| p.s.c.clone());
+        let mut lucky = None;
+        for (k, d, kind) in hits {
             if let Some(q) = self.players.values_mut().find(|q| q.k == k && k != me && q.s.r == room && !safe.contains(&k)) {
                 let mut b = crate::draft_shop::Blow { hurt: d, ..Default::default() };
                 if let Some(w) = self.wars.get_mut(&room).filter(|_| room != "training") {
-                    b = w.shop.blow(me, k, d, skill, q.s.h.unwrap_or(100.0), on, q.s.bf, now);
+                    let plus = draft_bot::hardy(f64::from(w.levels.level(k)) - 4.0);
+                    b = w.shop.blow(Pair { by: me, mine: &as_whom, who: k, his: &q.s.c, plus }, d, kind, q.s.h.unwrap_or(100.0), on, q.s.bf, now);
                     if b.back > 0.0 {
                         w.hurt(k, me, b.back, now);
                     }
                 }
                 q.hurt += b.hurt;
-                q.chill = q.chill.wrapping_add(u32::from(b.chill));
+                if b.slow.0 > 0.0 {
+                    (q.chill, q.cold) = (q.chill.wrapping_add(1), b.slow);
+                    chilled.push(k);
+                }
+                if b.crit {
+                    lucky = Some(k);
+                }
                 (back, mend) = (back + b.back, mend + b.mend);
                 met.push((k, b.hurt));
             }
         }
         if let Some(p) = self.players.get_mut(id) {
             (p.hurt, p.mend) = (p.hurt + back, p.mend + mend);
+            if let Some(k) = lucky {
+                p.crits = (p.crits.0.wrapping_add(1), k);
+            }
         }
         for (k, i, d) in shits {
             if let Some(q) = self.players.values_mut().find(|q| q.k == k && k != me && q.s.r == room && !safe.contains(&k)) {
@@ -1326,7 +1347,7 @@ impl Stage {
                 q.hurt += d;
             }
         }
-        let helped: Vec<u32> = slowed.iter().copied().chain(thrown.iter().map(|x| x.0)).collect();
+        let helped: Vec<u32> = slowed.iter().copied().chain(chilled).chain(thrown.iter().map(|x| x.0)).collect();
         for k in slowed {
             if let Some(q) = self.players.values_mut().find(|q| q.k == k && k != me && q.s.r == room && !safe.contains(&k)) {
                 q.slow = q.slow.wrapping_add(1);
@@ -1341,7 +1362,7 @@ impl Stage {
         self.aids(me, &room, fresh, &helped, now);
         let war = self.war(me, &room, &struck, beaten, wild, &met, &creeps, now);
         self.dark_gold(&room, &dark);
-        let (hurt, mend, chill) = self.players.get(id).map_or((0.0, 0.0, 0), |p| (p.hurt, p.mend, p.chill));
+        let (hurt, mend, chill, cold, crits) = self.players.get(id).map_or((0.0, 0.0, 0, (0.0, 0.0), (0, 0)), |p| (p.hurt, p.mend, p.chill, p.cold, p.crits));
         // (an AI player waiting in a Custom window stands nowhere in the lobby: every page there would load its whole character for nothing)
         let mut others: Vec<&Player> = self.players.values().filter(|p| (p.k != me || p.stand.is_some()) && (p.bot.is_none() || room != "lobby") && !p.s.c.is_empty() && p.s.r == room && room != "training" && p.heard(now)).collect();
         others.sort_by_key(|p| p.k);
@@ -1362,7 +1383,7 @@ impl Stage {
         } else {
             Vec::new()
         };
-        Some(json!({ "id": id, "k": me, "game": game, "asks": asks, "all": all, "n": name, "on": self.players.values().filter(|p| p.bot.is_none() && p.here(now)).count(), "chat": chat, "kept": kept, "t": t, "hurt": hurt, "mend": mend, "chill": chill, "shurt": shurt, "slow": slow, "push": [push.0, push.1, push.2], "people": people, "war": war, "tv": crate::draft_tune::turn() }))
+        Some(json!({ "id": id, "k": me, "game": game, "asks": asks, "all": all, "n": name, "on": self.players.values().filter(|p| p.bot.is_none() && p.here(now)).count(), "chat": chat, "kept": kept, "t": t, "hurt": hurt, "mend": mend, "chill": chill, "cold": [cold.0, cold.1], "cr": [crits.0, crits.1], "shurt": shurt, "slow": slow, "push": [push.0, push.1, push.2], "people": people, "war": war, "tv": crate::draft_tune::turn() }))
     }
 }
 

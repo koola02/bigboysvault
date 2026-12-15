@@ -7,6 +7,7 @@ import { TITANS, BITE, LEVELS, FAROFF, healthOwn, harmOwn, sightOwn } from '/sta
 import { CREEPS } from '/static/draft-creeps.js?v=202';
 import { ITEMS, SPELLS, BACK } from '/static/draft-items.js?v=201';
 import { STAT } from '/static/draft-shop.js?v=203';
+import { RULES, SHADE, kitKey, ownKit, critOwn, mdefOwn } from '/static/draft-kits.js?v=201';
 import { MANA, MORE, HOME } from '/static/draft-mana.js?v=201';
 import { SHADOWS, LEAST, shadowFarOwn, shadowHits, shadowFar, shadowMost, shadowWas, pushOwn } from '/static/draft-stats.js?v=231';
 
@@ -18,8 +19,8 @@ const BLOWS = {
 };
 // the numbers in what an item or a battle spell does, and the most of each (the owner, 15 Dec 2026: "Add the items to the adjustable menu as well ... including price damage speed etc")
 const DOES = { short: ['Slows And Stuns Shorter (%)', 100], gives: ['Mana Given Back (%)', 100], more: ['More Damage (%)', 1000], below: ['Below This Health (%)', 100], every: ['Twice Every ... Hits', 100, 1], skip: ['Defense Ignored (%)', 100], next: ['Next Hit Harder (%)', 1000], all: ['More Magic Power (%)', 1000], each: ['Every ... Seconds', 600, 0.5],
-  bolt: ['Lightning Damage', 1000], slow: ['Slower (%)', 90], secs: ['Lasts (Seconds)', 60], thorns: ['Damage Given Back (%)', 100], less: ['Less From Skills (%)', 100], after: ['Not Hit For (Seconds)', 600], heals: ['Health Back A Second', 100], shield: ['Shield', 1000], near: ['Within (Metres)', 50], guard: ['More Defense', 1000], heal: ['Health Back Each Hit', 100] };
-const CAP = { cd: 40, steal: 100, move: 200, spd: 400, regen: 1000 }, BOX = { atk: 'Attack Damage (%)', mag: 'Magic Damage (%)', spd: 'Attack Speed (%)', def: 'Defense', mdef: 'Magic Defense', hp: 'Health', move: 'Run Speed (%)', mana: 'Mana', regen: 'Mana Back In 5 Seconds', cd: 'Shorter Waits (%)', steal: 'Health Back (%)' };
+  bolt: ['Lightning Damage', 1000], slow: ['Slower (%)', 90], secs: ['Lasts (Seconds)', 60], thorns: ['Damage Given Back (%)', 100], less: ['Less From Skills (%)', 100], after: ['Not Hit For (Seconds)', 600], heals: ['Health Back A Second', 100], shield: ['Shield', 1000], near: ['Within (Metres)', 50], guard: ['More Defense', 1000], harder: ['Critical Hits Harder (%)', 1000], heal: ['Health Back Each Hit', 100] };
+const CAP = { cd: 40, steal: 100, move: 200, spd: 400, regen: 1000, crit: 100 }, BOX = { atk: 'Physical Damage (%)', mag: 'Magic Damage (%)', spd: 'Attack Speed (%)', crit: 'Critical Chance (%)', def: 'Defense', mdef: 'Magic Defense', hp: 'Health', move: 'Run Speed (%)', mana: 'Mana', regen: 'Mana Back In 5 Seconds', cd: 'Shorter Waits (%)', steal: 'Health Back (%)' };
 const does = (what, x) => Object.entries(x.fx || {}).map(([k, v]) => { const [label, most, least = 0] = DOES[k]; return [`${what}.${x.id}.${k}`, what === 'spell' && k === 'more' ? 'More Each Level' : label, v, least, most]; });
 const ware = (i) => ({ id: i.id, name: i.name, pic: `/static/draft-shop/${i.id}.webp?v=1`, cells: [F([`item.${i.id}.cost`, 'Price (Gold)', i.cost, 1, 100000]), ...Object.keys(STAT).map((k) => F([`item.${i.id}.${k}`, BOX[k], i.stats[k] || 0, 0, CAP[k] || 1000])), ...does('item', i).map((x) => F(x))] });
 const one = (n) => (n >= 100 ? Math.round(n) : Math.round(n * 10) / 10);
@@ -52,9 +53,12 @@ function lists({ CHARS, STATS, portrait, cmOf, MIN_CM, MAX_CM }) {
   const shadows = (cells) => SHADES.map((S, i) => ({ id: `shade.${KEYS[i]}`, pic: `/static/draft-shades/${S.id}.webp?v=1`, name: S.name, cells: cells(`shade.${KEYS[i]}`, KEYS[i], i) }));
   const creeps = (cells) => CREEPS.map((K) => ({ id: `creep.${K.id}`, pic: `/static/draft-creeps/${K.id}-face.webp?v=1`, name: K.name, cells: cells(K, `creep.${K.id}`) }));
   const rows = (...l) => l.map((x) => ({ name: x[1], cells: [F(x)] })), three = ['Basic', 'Second', 'Super'], HERS = "Emisari's Shadows";
+  // (the owner, 15 Dec 2026: "Mage support magic damage, Marksman fighter physical damage ... 40% pure magic damage with % slow effect") what each attack's harm is and what else it does (static/draft-kits.js)
+  const kinds = [['magic', 'Magic Part', 'Per Cent Of The Damage. The Rest Is Physical', 100], ['pen', 'Defense Ignored', 'Per Cent', 100], ['mpen', 'Magic Defense Ignored', 'Per Cent', 100], ['slow', 'Slows Them', 'Per Cent', 95], ['secs', 'Slows Them For', 'Seconds', 20], ['breaks', 'Takes Off Their Defense', 'Per Cent', 100], ['mbreaks', 'Takes Off Their Magic Defense', 'Per Cent', 100], ['weak', 'They Hit Softer', 'Per Cent', 95], ['lasts', 'Less Defense And Softer Hits For', 'Seconds', 30], ['finish', 'Harder On The Weak', 'Per Cent', 1000], ['under', 'The Weak: Below This Health', 'Per Cent', 100], ['crits', 'Can Be Critical', '1: Yes. 0: No. Basic Attacks Always Can', 1]];
+  const kit = (id, k, f, most) => F([`${kitKey(id, k)}.${f}`, three[k] || f, ownKit(id, k, f), 0, most]);
   return [
     ['health', 'Health', [
-      { title: 'Characters', note: '1 To 10', cols: ['Health', 'Defense'], rows: people((c) => [stat(c, 'health', 'Health'), stat(c, 'defense', 'Defense')], has) },
+      { title: 'Characters', note: '1 To 10', cols: ['Health', 'Defense', 'Magic Defense'], rows: people((c) => [stat(c, 'health', 'Health'), stat(c, 'defense', 'Defense'), F([`c.${c.id}.mdefense`, 'Magic Defense', mdefOwn(c.id), 0, 10])], has) },
       { title: 'Health Bar', note: `When Full. ${STATS.BAR * 2}: Twice As Much Damage To Fall`, cols: ['Health Bar'], rows: people((c) => [F([`c.${c.id}.hp`, 'Health Bar', STATS.BAR, 10, 10000])], has) },
       { title: 'Levels', note: '100: As Much As The Other Stats', cols: ['Per Cent'], rows: rows(['rule.levelhard', 'Health And Defense From Levels (%)', STATS.HARDY, 0, 200]) },
       { title: 'Titans', note: 'Damage They Can Take, At Level 2', cols: ['Health'], rows: titans((K, k) => [F([`${k}.health`, 'Health', healthOwn(K), 1, 100000])]) },
@@ -106,6 +110,12 @@ function lists({ CHARS, STATS, portrait, cmOf, MIN_CM, MAX_CM }) {
       { title: 'More', note: 'Beside Those', cols: ['Number'], rows: rows(['rule.killkda', 'More For Each Point Of Their KDA (%)', 25, 0, 1000], ['rule.help', 'An Assist (% Of The Kill)', 40, 0, 100], ['rule.part', 'Helped Within (Seconds)', 5, 0.5, 120], ['creep.xpmore', 'More From Creeps Each Time They Get Stronger (%)', 50, 0, 10000], ['rule.late', 'A Titan Is Late From (Minutes)', 10, 0, 600]) },
       { title: 'Player Levels', note: 'What A Level Takes', cols: ['XP'], rows: rows(['rule.need', 'XP For Level 2', 100, 1, 10000], ['rule.needmore', 'More XP For Each Next Level', 50, 0, 10000]) },
       { title: 'A Free Level', note: 'For Everybody', cols: ['Minutes'], rows: rows(['rule.mark', 'Every (Minutes)', 5, 0.5, 120]) },
+    ]],
+    ['kinds', 'Damage Types', [
+      { title: 'Critical Hits', note: 'How Many Basic Hits In A Hundred', cols: ['Chance (%)'], rows: people((c) => [F([`c.${c.id}.crit`, 'Critical Chance', critOwn(c.id), 0, 100])], has) },
+      { title: 'For Everybody', note: 'Per Cent', cols: ['Per Cent'], rows: rows(['rule.critdamage', 'A Critical Hit Is This Much Of A Hit', RULES.critdamage, 100, 1000], ['rule.physskill', 'Physical Damage Items, On Second And Super', RULES.physskill, 0, 1000], ['rule.magbasic', 'Magic Damage Items, On Basic Attacks', RULES.magbasic, 0, 1000]) },
+      ...kinds.map(([f, title, note, most]) => ({ title, note, cols: three, rows: people((c) => three.map((_, k) => kit(c.id, k, f, most)), has) })),
+      { title: HERS, note: 'What Their Blows Do', loose: true, rows: shadows((_, __, i) => kinds.filter((x) => x[0] !== 'crits').map(([f, title, , most]) => F([`kit.${SHADE[i]}.${f}`, title, ownKit('emissary', 3 + i, f), 0, most]))) },
     ]],
     ['gold', 'Gold', [
       { title: 'Everybody', note: 'Gold', cols: ['Gold'], rows: rows(['gold.start', 'At The Start', 300, 0, 100000], ['gold.second', 'Every Second', 1, 0, 10000]) },
