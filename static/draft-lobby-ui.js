@@ -89,7 +89,7 @@ export function createLobbyUI({ root, CHARS, me, pickChar, go, place, stats, sho
   }
   // ---------------------------------------------------------------- choosing a character: its own tab; and once a match is started, everybody in it, with a clock
   let costs = null; import('/static/draft-mana.js?v=201').then((m) => { costs = (id, k) => Math.round(m.cost(id, k)); }).catch(() => {});
-  let kits = null; import('/static/draft-kits.js?v=201').then((m) => { kits = m; }).catch(() => {});
+  let kits = null; import('/static/draft-kits.js?v=202').then((m) => { kits = m; }).catch(() => {});
   // (the owner, 15 Dec 2026: "add details to our characters attack ... Like 40% pure magic damage with % slow effect") what its harm is and what else it does, a word each
   const tagsOf = (c, k, harms) => { const l = kits ? kits.says(c.id, ['basic', 'second', 'power'].indexOf(k), harms) : []; return l.length ? `<p class="dl-tags">${l.map(([t, w]) => `<i class="${t}">${esc(w)}</i>`).join('')}</p>` : ''; };
   const attacks = (c) => { const m = stats(), l = m && m.ATTACKS[c.id]; return l ? `<div class="dl-atks">${Object.keys(AT).map((k) => `<div class="dl-atk ${k}">${I(AT[k][1])}<div><small>${AT[k][0]}${k === 'basic' || !costs ? '' : ` · ${costs(c.id, k)} MANA`}</small><b>${esc(l[k][0].toUpperCase())}</b><div class="dl-what"><p>${esc(l[k][2])}</p>${tagsOf(c, k, !l[k][4])}</div></div><span>${l[k][4] ? `<b>${l[k][4][0]}</b><small>${l[k][4][1]}</small>` : `<b>${m.damageOf(c.id, k)}</b><small>DAMAGE${l[k][3] ? ` ${esc(l[k][3].toUpperCase())}` : ''}</small>`}</span></div>`).join('')}</div>` : ''; };

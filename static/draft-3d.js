@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { createCameraRig } from '/static/draft-camera.js?v=231';
 import { createTitans } from '/static/draft-titans.js?v=223';
-import { createCreeps } from '/static/draft-creeps.js?v=202';
+import { createCreeps } from '/static/draft-creeps.js?v=203';
 import { createFalls } from '/static/draft-falls.js?v=203';
 import { createGrass } from '/static/draft-grass.js?v=208';
 import { createRocky, bd } from '/static/draft-rocky.js?v=214';

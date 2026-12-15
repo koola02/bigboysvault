@@ -4,10 +4,10 @@
 import { tune, save } from '/static/draft-tune.js?v=201';
 import { SHADES, KEYS, holds } from '/static/draft-shades.js?v=216';
 import { TITANS, BITE, LEVELS, FAROFF, healthOwn, harmOwn, sightOwn } from '/static/draft-titans.js?v=223';
-import { CREEPS } from '/static/draft-creeps.js?v=202';
+import { CREEPS } from '/static/draft-creeps.js?v=203';
 import { ITEMS, SPELLS, BACK } from '/static/draft-items.js?v=203';
-import { STAT } from '/static/draft-shop.js?v=205';
-import { RULES, SHADE, kitKey, ownKit, critOwn, mdefOwn } from '/static/draft-kits.js?v=201';
+import { STAT } from '/static/draft-shop.js?v=206';
+import { RULES, SHADE, kitKey, ownKit, critOwn, mdefOwn } from '/static/draft-kits.js?v=202';
 import { MANA, MORE, HOME } from '/static/draft-mana.js?v=201';
 import { SHADOWS, LEAST, shadowFarOwn, shadowHits, shadowFar, shadowMost, shadowWas, pushOwn } from '/static/draft-stats.js?v=232';
 

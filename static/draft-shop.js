@@ -3,7 +3,7 @@
 // that only this player's own game can: moving, attack speed, shorter waits, mana, more health, titans' blows, and the passives that are a matter of time. Open anywhere, as Mobile Legends' shop is.
 import { ITEMS, SLOTS, BACK, BEST } from '/static/draft-items.js?v=203';
 import { tune, onTune } from '/static/draft-tune.js?v=201';
-import { kitOf, stronger, chanceOf, critHit, grown } from '/static/draft-kits.js?v=201';
+import { kitOf, stronger, chanceOf, critHit, grown } from '/static/draft-kits.js?v=202';
 const V = 1, NONE = { atk: 0, mag: 0, spd: 0, def: 0, mdef: 0, hp: 0, move: 0, mana: 0, regen: 0, cd: 0, steal: 0, crit: 0 };
 export const pic = (id) => `/static/draft-shop/${id}.webp?v=${V}`;
 export const STAT = { atk: ['Physical Damage', '%'], mag: ['Magic Damage', '%'], spd: ['Attack Speed', '%'], crit: ['Critical Chance', '%'], def: ['Defense', ''], mdef: ['Magic Defense', ''], hp: ['Health', ''], move: ['Movement Speed', '%'], mana: ['Mana', ''], regen: ['Mana Back In 5 Seconds', ''], cd: ['Shorter Waits', '%'], steal: ['Health Back From Basic Hits', '%'] };
