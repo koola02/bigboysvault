@@ -894,7 +894,7 @@
   }
   function flash(far, drag) { const to = flashTo(far, drag); if (!to) return false; [P.x, P.y, P.face] = to; P.warp = P.pounce = P.push = P.haul = P.leap = P.iai = P.lunge = P.step = null; P.jumped = false; land(); return true; }
   const loose = () => { P.stun = P.slow = P.caught = P.drag = P.chill = 0; P.haul = P.push = null; if (view3d && view3d.titans()) view3d.titans().free(); };
-  Promise.all([import('/static/draft-spells.js?v=203'), import('/static/draft-shop.js?v=203')]).then(([s, m]) => {
+  Promise.all([import('/static/draft-spells.js?v=203'), import('/static/draft-shop.js?v=204')]).then(([s, m]) => {
     spells = s.createSpells({ btn: $('dgSpell'), P, hear, can: () => !inLobby() && !P.down && P.hp > 0 && !worldLoading && !(war && war.ended()) && (P.seized ? /^(purify|aegis)$/.test(s.chosen()) : !(P.stun > 0) || s.chosen() === 'purify'), flash, cross: (b, x, y) => crossAt(b, x, y), point: (e) => onDg(e.clientX, e.clientY), mark: (far, way) => { if (view3d) view3d.flickTo(far > 0 && way ? flashTo(far, way) : null); }, free: loose, cover: (n, secs) => { if (shop) shop.cover(n, secs); }, others: (k) => { const o = net && net.others().find((q) => q.k === k); return o ? o.bf || 0 : 0; }, level: () => (levels && levels.level(net && net.me())) || 1 });
     shop = m.createShop({ root: dgEl, P, hear, spells, who: () => P.c.id, on: () => !inLobby() && !worldLoading && !(war && war.ended()), act: (a) => { if (net) net.act(a); }, mend: (d) => mendBy(d), foes: () => (net ? net.others().filter((o) => !o.e.dead && sideOf(o.k) === 'foe').map((o) => [o.k, Math.hypot(o.e.x - P.x, o.e.y - P.y) * 1.36]) : []) });
   }).catch((err) => console.error(err));

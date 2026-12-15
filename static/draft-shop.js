@@ -1,7 +1,7 @@
 // The shop, as this player sees and feels it (the owner, 14 Dec 2026: "Items shop would be right below the menu button / Gold coins display right below the personal scores"). The server keeps the gold and everybody's
 // bag, and works out every blow between players and on creeps with them (src/draft_shop.rs); what there is to buy: static/draft-items.js. Here: the gold and what has just given some, the window, and what the bag does
 // that only this player's own game can: moving, attack speed, shorter waits, mana, more health, titans' blows, and the passives that are a matter of time. Open anywhere, as Mobile Legends' shop is.
-import { ITEMS, SLOTS, BACK, BEST } from '/static/draft-items.js?v=201';
+import { ITEMS, SLOTS, BACK, BEST } from '/static/draft-items.js?v=202';
 import { tune, onTune } from '/static/draft-tune.js?v=201';
 const V = 1, NONE = { atk: 0, mag: 0, spd: 0, def: 0, mdef: 0, hp: 0, move: 0, mana: 0, regen: 0, cd: 0, steal: 0 };
 export const pic = (id) => `/static/draft-shop/${id}.webp?v=${V}`;
