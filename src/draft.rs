@@ -519,6 +519,7 @@ pub async fn admin_page(State(app): State<App>, h: HeaderMap) -> Res {
 #[template(path = "arcade.html")]
 struct ArcadePage {
     nav: crate::Chrome,
+    preview: Option<String>,
 }
 
 /// Where the game is (release 174: its name is Vault War, and it is open to everybody; the owner, 11 Dec 2026: "Unlock the game arcade in bigboys
@@ -526,10 +527,13 @@ struct ArcadePage {
 pub const PAGE: &str = "/arcade/vault-war";
 
 /// `GET /arcade`: the games, for everybody.
-pub async fn arcade(State(app): State<App>) -> Res {
+pub async fn arcade(State(app): State<App>, h: HeaderMap) -> Res {
+    let preview = crate::vault_v2::label(&app, &h).await;
     let mut nav = with_db(&app, |c| crate::chrome(c)).await?;
     nav.seo = crate::Seo { title: format!("Vault Arcade · {}", nav.brand), desc: "Play Vault War: anime fighters, up to 5 against 5, free in your browser.".into(), path: "/arcade".into(), image: "/static/vault-war/share.jpg".into(), ..Default::default() };
-    Ok(html(render(ArcadePage { nav })?))
+    let mut page = html(render(ArcadePage { nav, preview })?);
+    crate::vault_v2::no_store(&mut page);
+    Ok(page)
 }
 
 #[derive(askama::Template)]

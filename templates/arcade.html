@@ -10,6 +10,30 @@
       <span class="va-pic"><img src="/static/vault-war/cover.webp?v=1" width="1280" height="800" alt="Vault War: Kurohime And Kaede, Back To Back"></span>
       <span class="va-t"><b>Vault War</b><small>Anime Arena Battles</small></span>
     </a>
+    {% if let Some(label) = preview %}
+    <a class="va-tile" style="grid-column:1" href="/arcade/preview/" id="vaPreview">
+      <span class="va-pic"><img src="/arcade/preview/cover.jpg" width="1280" height="800" alt=""></span>
+      <span class="va-t"><b>{{ label }}</b><small>Private Preview</small></span>
+    </a>
+    <script>
+      (() => {
+        const tile = document.getElementById('vaPreview');
+        const check = async () => {
+          tile.style.display = 'none';
+          try {
+            const r = await fetch(tile.href, {method:'HEAD', cache:'no-store'});
+            if (r.ok && !document.hidden) tile.style.display = '';
+          } catch {}
+        };
+        window.addEventListener('pagehide', () => tile.style.display = 'none');
+        window.addEventListener('pageshow', e => { if (e.persisted) check() });
+        document.addEventListener('visibilitychange', () => {
+          if (document.hidden) tile.style.display = 'none';
+          else check();
+        });
+      })();
+    </script>
+    {% endif %}
   </div>
 </section>
 {% endblock %}

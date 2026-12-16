@@ -2066,6 +2066,7 @@ async fn remove_member(app: &App, id: i64) -> Result<(), (StatusCode, String)> {
     for f in with_db(app, move |c| members::delete(c, id)).await? {
         admin::remove_upload(&app.uploads, &f);
     }
+    crate::vault_v2::forget(app, id).await;
     app.forget();
     Ok(())
 }
