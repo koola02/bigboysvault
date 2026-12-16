@@ -2027,7 +2027,7 @@ mod tests {
 
     /// A battle of AI players alone, three a side (one person stands in the blue base and does nothing), for so many seconds: of the time they are on their feet, how much they stand about with nothing to do, are on
     /// the titans' ground, and are at home or on the way there; what they did to towers; who won.
-    fn ai_battle(secs: u32, seed: u32) -> ([f64; 3], [f64; 2], Option<f64>, [f64; 7]) {
+    fn ai_battle(secs: u32, seed: u32) -> ([f64; 3], [f64; 2], Option<f64>, [f64; 8]) {
         let (mut s, t) = (Stage::new(), Instant::now());
         s.join("aaa".into(), Some(1), "Ana".into(), String::new(), t);
         let l: Vec<&str> = draft_bot::cast().collect();
@@ -2043,14 +2043,16 @@ mod tests {
         let (mut up, mut waits, mut wild, mut home) = (0.0, 0.0, 0.0, 0.0);
         let mut were: HashMap<u32, (f64, f64, u32)> = HashMap::new();
         // jumps, spells, falls; and at the end the level and the items of each, on the average
-        let (mut did, mut last): ([f64; 5], HashMap<u32, (bool, u8, bool)>) = ([0.0; 5], HashMap::new());
+        let (mut did, mut last): ([f64; 6], HashMap<u32, (bool, u8, bool)>) = ([0.0; 6], HashMap::new());
+        // (rooted to one spot, whoever is near, and doing nothing at all)
+        let mut rooted: HashMap<u32, (f64, f64, u32, u32)> = HashMap::new();
         // (running about with nobody and nothing near for more than 25 seconds; and how often one goes over from one half of the land's width to the other)
         let mut lone: HashMap<u32, (u32, bool)> = HashMap::new();
-        let end = |s: &Stage, d: [f64; 5], up: f64| {
+        let end = |s: &Stage, d: [f64; 6], up: f64| {
             let w = &s.wars["m7"];
             let ks = (0..6u32).map(|i| draft_bot::AI + 1 + i);
             let (a, b) = ks.fold((0.0, 0.0), |v, k| (v.0 + f64::from(w.levels.level(k)) / 6.0, v.1 + w.shop.worth_of(k) / 6.0));
-            [d[0], d[1], d[2], a, b, d[3] / up, d[4] / (up / 6000.0)]
+            [d[0], d[1], d[2], a, b, d[3] / up, d[4] / (up / 6000.0), d[5] / up]
         };
         for j in 0..secs * 10 {
             let now = t + Duration::from_millis(100 * u64::from(j));
@@ -2084,6 +2086,20 @@ mod tests {
                 let base = crate::draft_war::seen(usize::from(*side), *x, *y).0;
                 home += f64::from(u8::from(base < 13.0));
                 wild += f64::from(u8::from(draft_bot::den(draft_bot::cell(*x, *y))));
+                let g = s.players.values().find(|p| p.k == *k).map_or(0, |p| p.s.g);
+                let r = rooted.entry(*k).or_insert((*x, *y, g, 0));
+                if (r.0 - x).hypot(r.1 - y) > 1.0 || r.2 != g || base < 13.0 {
+                    *r = (*x, *y, g, 0);
+                }
+                r.3 += 1;
+                if r.3 > 55 {
+                    did[5] += 1.0;
+                }
+                if r.3 == 70 && std::env::var("AI_ROOT").is_ok() {
+                    let p = s.players.values().find(|p| p.k == *k).unwrap();
+                    let near: Vec<String> = all.iter().filter(|q| q.0 != *k && (q.2 - x).hypot(q.3 - y) < 24.0).map(|q| format!("{}{:.0},{:.0}h{:.0}", if q.1 == *side { "mate" } else { "foe" }, q.2, q.3, q.4)).collect();
+                    println!("  {}s {} {} at {x:.1},{y:.1} h{h:.0} | {} | {} creeps {:?}", j / 10, p.s.c, side, p.mind().unwrap().state(), near.join(" "), creeps.iter().filter(|c| (c.1 - x).hypot(c.2 - y) < 16.0).map(|c| (c.0 == *side, (c.1 - x).hypot(c.2 - y).round())).collect::<Vec<_>>());
+                }
                 let quiet = all.iter().all(|q| q.1 == *side || q.4 <= 0.0 || (q.2 - x).hypot(q.3 - y) > 15.0) && creeps.iter().all(|c| c.0 == *side || (c.1 - x).hypot(c.2 - y) > 12.0);
                 let right = if (x - 28.0).abs() < 8.0 { lone.get(k).is_some_and(|l| l.1) } else { *x > 28.0 };
                 let l = lone.entry(*k).or_insert((0, right));
@@ -2110,7 +2126,7 @@ mod tests {
     fn how_the_ai_plays() {
         for seed in std::env::var("AI_SEED").ok().and_then(|s| s.parse().ok()).map_or(0..6, |s: u32| s..s + 1) {
             let (p, towers, won, d) = ai_battle(std::env::var("AI_SECS").ok().and_then(|s| s.parse().ok()).unwrap_or(900), seed);
-            println!("AI {seed}: standing about {:.0}%, titans' ground {:.0}%, at home {:.0}%, towers left {towers:.0?}, won after {won:.0?}; jumps {:.0}, spells {:.0}, falls {:.0}, level {:.1}, items {:.0} gold; alone for long {:.0}%, from side to side {:.1} in ten minutes", p[0] * 100.0, p[1] * 100.0, p[2] * 100.0, d[0], d[1], d[2], d[3], d[4], d[5] * 100.0, d[6]);
+            println!("AI {seed}: standing about {:.0}%, titans' ground {:.0}%, at home {:.0}%, towers left {towers:.0?}, won after {won:.0?}; jumps {:.0}, spells {:.0}, falls {:.0}, level {:.1}, items {:.0} gold; alone for long {:.0}%, from side to side {:.1} in ten minutes, rooted {:.1}%", p[0] * 100.0, p[1] * 100.0, p[2] * 100.0, d[0], d[1], d[2], d[3], d[4], d[5] * 100.0, d[6], d[7] * 100.0);
         }
     }
 

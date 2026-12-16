@@ -823,6 +823,11 @@ impl Brain {
         }
     }
     /// Is it held fast, for the others to see?
+    /// What it is at, in a few words, for the checks.
+    #[cfg(test)]
+    pub fn state(&self) -> String {
+        format!("weak {} recall {:?} heal {:.0} doing {:?} hold {:.1} path {} goal {} idle {:?} on {:?} said {:?} after {:?}", self.weak, self.recall.map(|r| (self.t - r).round()), self.healing.0 - self.t, self.doing.as_ref().map(|d| (matches!(d.what, What::Sign(_)), matches!(d.what, What::Orbs), matches!(d.what, What::Storm), (d.t * 10.0).round() / 10.0)), self.still - self.t, self.path.len(), self.goal, self.idle.map(|i| (self.t - i).round()), self.on, self.said, self.after)
+    }
     pub fn held(&self) -> bool {
         self.t < self.held || self.haul.is_some()
     }
@@ -854,6 +859,18 @@ impl Brain {
         let here = cell(me.x, me.y);
         if here != to && (self.path.is_empty() || self.goal != to) && self.t >= self.search {
             self.path = way(here, to, free);
+            if self.path.is_empty() {
+                // (whoever it is after stands where no way goes: as near to them as there is one)
+                let (x, y) = middle(to);
+                let spots = [2.0, 4.0, 6.0, 9.0].iter().flat_map(|r| (0..4).map(move |i| { let a = toward((x, y), middle(here)) + [0.0, 0.8, -0.8, 3.1][i]; cell(x + a.cos() * r, y + a.sin() * r) }));
+                self.path = spots.filter(|c| *c != here && open(*c) != 0 && free(*c)).map(|c| way(here, c, free)).find(|l| !l.is_empty()).unwrap_or_default();
+            }
+            if self.path.is_empty() {
+                // (thrown, pulled or leapt on to a square by a wall that no way leads out of: first to the nearest open ground)
+                let (x, y) = middle(here);
+                let off = (1..=6).flat_map(|r| (0..16).map(move |i| { let a = f64::from(i) * std::f64::consts::FRAC_PI_8; cell(x + a.cos() * f64::from(r), y + a.sin() * f64::from(r)) })).find(|c| *c != here && open(*c) == 255 && free(*c) && !way(*c, to, free).is_empty());
+                self.path = off.into_iter().collect();
+            }
             self.goal = to;
             self.search = self.t + 0.7;
         }
@@ -1885,10 +1902,11 @@ impl Brain {
         // a tower is after it, or nobody of its side is there before it any more: out of its reach
         if let Some(i) = n.under(at).filter(|i| !n.covered(*i) && target.is_none_or(|f| !f.person() || f.m.left >= 18.0)) {
             let (x, y) = TOWERS[foe][i];
-            let (hx, hy, _) = AT[side];
             let a = toward((x, y), at);
             let to = (x + a.cos() * (n.tower + 3.0), y + a.sin() * (n.tower + 3.0));
-            let to = if open(cell(to.0, to.1)) == 255 { to } else { (hx, hy) };
+            // (no room there: the nearest place on a lane that it doesn't reach)
+            let out = || LANES[side].iter().flat_map(|l| l.iter()).filter(|q| open(cell(q.0, q.1)) == 255 && n.under(**q).is_none()).min_by(|p, q| gap(**p, at).total_cmp(&gap(**q, at))).copied();
+            let to = if open(cell(to.0, to.1)) == 255 && !den(cell(to.0, to.1)) { to } else { out().unwrap_or(to) };
             self.walk(me, cell(to.0, to.1), n.go, n.free);
             return;
         }
@@ -2086,7 +2104,9 @@ impl Brain {
             return now;
         }
         let home = seen(side, n.at.0, n.at.1).0 < 22.0;
-        if done || (self.t >= till && (home || by(now) > 0) && n.round(n.at, 15.0) == 0) {
+        // (two on one lane never leave it together, each counting on the other: the one who was put in first stays)
+        let kept = n.mates.iter().any(|m| (!is(m.k) || m.k < n.k) && m.hp > 30.0 && LANES[side][now].iter().any(|q| gap(*q, (m.x, m.y)) < 10.0));
+        if done || (self.t >= till && (home || kept) && n.round(n.at, 15.0) == 0) {
             self.on = Some((want, self.t + 40.0));
             return want;
         }
@@ -2097,7 +2117,7 @@ impl Brain {
         let (own, side, foe) = (n.lane, usize::from(n.side), usize::from(1 - n.side));
         let pressed = |l: usize| next(&n.towers[side], l).is_some_and(|i| n.theirs.iter().filter(|c| to_tower(side, i, c.0, c.1) < n.tower).count() >= 3 && !n.mates.iter().any(|m| to_tower(side, i, m.x, m.y) < n.tower + 8.0));
         // (one goes to keep it, not everybody: the first of them who is well enough; and nobody when somebody is already nearer to it)
-        let mine = |l: usize| next(&n.towers[side], l).is_some_and(|i| { let p = TOWERS[side][i]; !n.mates.iter().any(|m| m.hp > 45.0 && ((is(m.k) && m.k < n.k) || gap((m.x, m.y), p) < 40.0)) });
+        let mine = |l: usize| next(&n.towers[side], l).is_some_and(|i| { let p = TOWERS[side][i]; !n.mates.iter().any(|m| m.hp > 45.0 && gap((m.x, m.y), p) < 40.0) });
         if pressed(own) {
             own
         } else if let Some((l, _)) = self.over_to.filter(|o| self.t < o.1) {
