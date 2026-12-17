@@ -1268,10 +1268,8 @@ async fn main() {
         .route("/admin/look", get(look::guide))
         // Release 65: the Vault Arcade and its game (open to everybody since release 174: Vault War); Game Access keeps the game's library.
         .route("/arcade", get(draft::arcade))
-        .route("/arcade/preview/", get(vault_v2::index))
-        .route("/arcade/preview/profile", get(vault_v2::read).post(vault_v2::save).layer(axum::extract::DefaultBodyLimit::max(256 * 1024)))
-        .route("/arcade/preview/live", get(vault_v2::connect))
-        .route("/arcade/preview/{*file}", get(vault_v2::asset))
+        // Vault War v2, for whoever its manifest lets in (src/vault_v2.rs)
+        .merge(vault_v2::routes())
         .route("/arcade/vault-war", get(draft::game))
         .route("/arcade/draft-game", get(draft::game))
         .route("/arcade/draft-game/person", post(draft::person))

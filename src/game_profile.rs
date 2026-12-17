@@ -41,11 +41,16 @@ pub fn valid(raw: &str) -> Result<String, &'static str> {
     Ok(name)
 }
 
+/// Is this name (as `members::name_key` gives it) somebody else's, in the game or on the site?
+pub fn taken(c: &Connection, who: i64, key: &str) -> rusqlite::Result<bool> {
+    let taken: i64 = c.query_row("SELECT (SELECT COUNT(*) FROM game_profiles WHERE name_key=?1 AND who<>?2) + (SELECT COUNT(*) FROM members WHERE name_key=?1 AND id<>?2)", params![key, who], |r| r.get(0))?;
+    Ok(taken > 0)
+}
+
 /// Gives somebody their name in the game. False when it is somebody else's, in the game or on the site.
 pub fn rename(c: &Connection, who: Option<i64>, name: &str) -> rusqlite::Result<bool> {
     let (who, key) = (who.unwrap_or(0), members::name_key(name));
-    let taken: i64 = c.query_row("SELECT (SELECT COUNT(*) FROM game_profiles WHERE name_key=?1 AND who<>?2) + (SELECT COUNT(*) FROM members WHERE name_key=?1 AND id<>?2)", params![key, who], |r| r.get(0))?;
-    if taken > 0 {
+    if taken(c, who, &key)? {
         return Ok(false);
     }
     c.execute("INSERT INTO game_profiles(who,name,name_key) VALUES(?1,?2,?3) ON CONFLICT(who) DO UPDATE SET name=?2, name_key=?3", params![who, name, key])?;

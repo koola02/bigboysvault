@@ -2,7 +2,8 @@
 //! changes the name or the picture (src/game_profile.rs in the library keeps them).
 use crate::admin::{power, remove_upload, Power};
 use crate::community::{current, fail, gated, ok, over_limit, same_site, store_avatar, TOO_BIG};
-use crate::{with_db, App, Res};
+use crate::draft_live::Game;
+use crate::{vault_v2, with_db, App, Res};
 use axum::{
     extract::{Multipart, State},
     http::{HeaderMap, StatusCode},
@@ -19,25 +20,30 @@ async fn who(app: &App, h: &HeaderMap) -> Result<Option<(Option<i64>, bool)>, (S
     })
 }
 
-fn told(p: &Profile) -> Value {
+pub(crate) fn told(p: &Profile) -> Value {
     json!({ "ok": true, "name": p.name, "pic": p.pic, "own": p.own_pic, "id": format!("{:06}", p.who) })
 }
 
 pub async fn read(State(app): State<App>, h: HeaderMap) -> Res {
     let Some((who, _)) = who(&app, &h).await? else { return Ok(fail(StatusCode::NOT_FOUND, "Not found.")) };
-    let p = with_db(&app, move |c| game_profile::of(c, who)).await?;
-    Ok(ok(told(&p)))
+    Ok(ok(told(&Game::Today.profile(&app, who).await?)))
 }
 
-pub async fn save(State(app): State<App>, h: HeaderMap, mut mp: Multipart) -> Res {
+pub async fn save(State(app): State<App>, h: HeaderMap, mp: Multipart) -> Res {
     if !same_site(&h) {
         return Ok(fail(StatusCode::FORBIDDEN, "That request didn't come from this site."));
     }
     let Some((who, locked)) = who(&app, &h).await? else { return Ok(fail(StatusCode::UNAUTHORIZED, "Please Sign In Again")) };
+    change(Game::Today, &app, who, locked, mp).await
+}
+
+/// The change itself, in today's game or in v2 (src/vault_v2.rs): the same questions, words and answers; only where it is kept is different.
+pub(crate) async fn change(game: Game, app: &App, who: Option<i64>, locked: bool, mut mp: Multipart) -> Res {
     if locked {
         return Ok(fail(StatusCode::FORBIDDEN, "Your Trainer Is Locked Right Now"));
     }
-    if over_limit(&app, format!("gameprofile|{}", who.unwrap_or(0)), 30) {
+    let counted = if game == Game::V2 { "gameprofile2" } else { "gameprofile" };
+    if over_limit(app, format!("{counted}|{}", who.unwrap_or(0)), 30) {
         return Ok(fail(StatusCode::TOO_MANY_REQUESTS, "Too Many Changes. Please Wait A Few Minutes"));
     }
     let (mut name, mut photo, mut drop) = (None::<String>, None::<Vec<u8>>, false);
@@ -54,28 +60,45 @@ pub async fn save(State(app): State<App>, h: HeaderMap, mut mp: Multipart) -> Re
             Ok(n) => n,
             Err(e) => return Ok(fail(StatusCode::BAD_REQUEST, e)),
         };
-        if !with_db(&app, move |c| game_profile::rename(c, who, &n)).await? {
+        let theirs = match game {
+            Game::Today => with_db(app, move |c| game_profile::rename(c, who, &n)).await?,
+            Game::V2 => vault_v2::rename(app, who.unwrap_or(0), n).await?,
+        };
+        if !theirs {
             return Ok(fail(StatusCode::CONFLICT, "That Name Is Taken"));
         }
     }
     if photo.is_some() || drop {
-        let pic = match photo {
-            Some(bytes) => {
-                let (dir, stem) = (PathBuf::from(&*app.uploads), format!("g{}-{}", who.unwrap_or(0), marcuru_rs::members::temp_password()));
-                match gated(move || store_avatar(bytes, dir, stem)).await? {
-                    Ok(p) => p,
-                    Err(e) if e == TOO_BIG => return Ok(fail(StatusCode::BAD_REQUEST, "That Photo Is Too Big")),
-                    Err(_) => return Ok(fail(StatusCode::BAD_REQUEST, "That Photo Couldn't Be Read. Try Another One")),
-                }
-            }
-            None => String::new(),
+        let done = match game {
+            Game::Today => set_photo(app, who, photo).await?,
+            Game::V2 => vault_v2::set_photo(app, who.unwrap_or(0), photo).await?,
         };
-        let old = with_db(&app, move |c| game_profile::set_pic(c, who, &pic)).await?;
-        if !old.is_empty() {
-            remove_upload(&app.uploads, &old);
+        match done {
+            Ok(()) => {}
+            Err(e) if e == TOO_BIG => return Ok(fail(StatusCode::BAD_REQUEST, "That Photo Is Too Big")),
+            Err(_) => return Ok(fail(StatusCode::BAD_REQUEST, "That Photo Couldn't Be Read. Try Another One")),
         }
     }
-    let p = with_db(&app, move |c| game_profile::of(c, who)).await?;
-    crate::draft_live::renamed(who, &p.name, &p.pic);
+    let p = game.profile(app, who).await?;
+    game.renamed(who, &p.name, &p.pic);
     Ok(ok(told(&p)))
+}
+
+/// Another picture in today's game, or none of its own; what is wrong with it, if it couldn't be used.
+async fn set_photo(app: &App, who: Option<i64>, photo: Option<Vec<u8>>) -> Result<Result<(), String>, (StatusCode, String)> {
+    let pic = match photo {
+        Some(bytes) => {
+            let (dir, stem) = (PathBuf::from(&*app.uploads), format!("g{}-{}", who.unwrap_or(0), marcuru_rs::members::temp_password()));
+            match gated(move || store_avatar(bytes, dir, stem)).await? {
+                Ok(p) => p,
+                Err(e) => return Ok(Err(e)),
+            }
+        }
+        None => String::new(),
+    };
+    let old = with_db(app, move |c| game_profile::set_pic(c, who, &pic)).await?;
+    if !old.is_empty() {
+        remove_upload(&app.uploads, &old);
+    }
+    Ok(Ok(()))
 }

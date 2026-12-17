@@ -10,10 +10,10 @@
       <span class="va-pic"><img src="/static/vault-war/cover.webp?v=1" width="1280" height="800" alt="Vault War: Kurohime And Kaede, Back To Back"></span>
       <span class="va-t"><b>Vault War</b><small>Anime Arena Battles</small></span>
     </a>
-    {% if let Some(label) = preview %}
+    {% if let Some(v2) = preview %}
     <a class="va-tile" style="grid-column:1" href="/arcade/preview/" id="vaPreview">
-      <span class="va-pic"><img src="/arcade/preview/cover.jpg" width="1280" height="800" alt=""></span>
-      <span class="va-t"><b>{{ label }}</b><small>Private Preview</small></span>
+      <span class="va-pic"><img src="/arcade/preview/{{ v2.cover }}" width="1280" height="800" alt=""></span>
+      <span class="va-t"><b>{{ v2.label }}</b><small>{% if v2.public %}Anime Arena Battles{% else %}Private Preview{% endif %}</small></span>
     </a>
     <script>
       (() => {

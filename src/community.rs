@@ -1107,7 +1107,7 @@ pub(crate) fn check_size(bytes: &[u8]) -> Result<(), String> {
 
 /// A profile picture: square, sharp enough to enlarge, and re-made from the pixels, so nothing hidden in the upload survives.
 /// It is made small first, then cut square, so no second full-size copy is ever held in memory.
-pub(crate) fn store_avatar(bytes: Vec<u8>, dir: PathBuf, stem: String) -> Result<String, String> {
+pub(crate) fn avatar(bytes: Vec<u8>) -> Result<Vec<u8>, String> {
     use image::{codecs::jpeg::JpegEncoder, imageops::FilterType};
     check_size(&bytes)?;
     let img = admin::open_image(bytes)?;
@@ -1122,11 +1122,17 @@ pub(crate) fn store_avatar(bytes: Vec<u8>, dir: PathBuf, stem: String) -> Result
     let side = img.width().min(img.height());
     let target = target as u32;
     let square = img.crop_imm((img.width() - side) / 2, (img.height() - side) / 2, side, side).resize_exact(target, target, FilterType::Triangle);
+    let mut jpeg = Vec::new();
+    JpegEncoder::new_with_quality(&mut jpeg, 86).encode_image(&square.to_rgb8()).map_err(|e| e.to_string())?;
+    Ok(jpeg)
+}
+
+/// The same, kept among the uploads; where it is.
+pub(crate) fn store_avatar(bytes: Vec<u8>, dir: PathBuf, stem: String) -> Result<String, String> {
+    let jpeg = avatar(bytes)?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let name = format!("{stem}.jpg");
-    let file = std::fs::File::create(dir.join(&name)).map_err(|e| e.to_string())?;
-    let mut w = std::io::BufWriter::new(file);
-    JpegEncoder::new_with_quality(&mut w, 86).encode_image(&square.to_rgb8()).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join(&name), jpeg).map_err(|e| e.to_string())?;
     Ok(format!("/uploads/{name}"))
 }
 

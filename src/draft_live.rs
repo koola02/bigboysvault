@@ -19,6 +19,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
     Json,
 };
+use marcuru_rs::game_profile::Profile;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -1403,46 +1404,79 @@ impl Stage {
     }
 }
 
-static STAGE: LazyLock<Mutex<Stage>> = LazyLock::new(|| Mutex::new(Stage::new()));
-fn stage() -> std::sync::MutexGuard<'static, Stage> {
-    STAGE.lock().unwrap_or_else(|e| e.into_inner())
+/// Today's game, or v2 behind its private door (src/vault_v2.rs). The two share this code and the admins' numbers, and nothing else: each has its own
+/// players, chat, invitations and matches, and its own names and pictures.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Game {
+    Today,
+    V2,
 }
 
-/// Somebody has another name or picture now (src/draft_profile.rs): on every screen they have the game open on.
-pub fn renamed(who: Option<i64>, name: &str, pic: &str) {
-    for p in stage().players.values_mut().filter(|p| p.who == who) {
-        (p.name, p.pic) = (name.into(), pic.into());
+static STAGE: LazyLock<Mutex<Stage>> = LazyLock::new(|| Mutex::new(Stage::new()));
+static STAGE_V2: LazyLock<Mutex<Stage>> = LazyLock::new(|| Mutex::new(Stage::new()));
+
+impl Game {
+    fn stage(self) -> std::sync::MutexGuard<'static, Stage> {
+        let of: &'static Mutex<Stage> = match self {
+            Game::Today => &STAGE,
+            Game::V2 => &STAGE_V2,
+        };
+        of.lock().unwrap_or_else(|e| e.into_inner())
+    }
+    /// Who is asking, if they may play: in today's game anybody signed in, and the vault's owner (nothing); in v2 whoever its door lets in.
+    async fn who(self, app: &App, h: &HeaderMap) -> Result<Option<Option<i64>>, (StatusCode, String)> {
+        Ok(match self {
+            Game::Today => match power(app, h) {
+                Power::Admin(who) => Some(who),
+                _ => crate::community::current(app, h).await?.map(|m| Some(m.id)),
+            },
+            Game::V2 => crate::vault_v2::who(app, h).await.map(Some),
+        })
+    }
+    /// The name and the picture somebody goes by in it.
+    pub async fn profile(self, app: &App, who: Option<i64>) -> Result<Profile, (StatusCode, String)> {
+        match self {
+            Game::Today => with_db(app, move |c| marcuru_rs::game_profile::of(c, who)).await,
+            Game::V2 => crate::vault_v2::profile(app, who.unwrap_or(0)).await,
+        }
+    }
+    /// Somebody has another name or picture now (src/draft_profile.rs): on every screen they have this game open on.
+    pub fn renamed(self, who: Option<i64>, name: &str, pic: &str) {
+        for p in self.stage().players.values_mut().filter(|p| p.who == who) {
+            (p.name, p.pic) = (name.into(), pic.into());
+        }
     }
 }
 
 /// `POST /arcade/draft-game/live`: my character's place in, everybody else's out.
 pub async fn live(State(app): State<App>, h: HeaderMap, Json(body): Json<Live>) -> Res {
-    if !crate::community::same_site(&h) {
+    talk(Game::Today, &app, &h, body).await
+}
+
+/// One question and its answer, in either game.
+pub async fn talk(game: Game, app: &App, h: &HeaderMap, body: Live) -> Res {
+    if !crate::community::same_site(h) {
         return Ok(fail(StatusCode::FORBIDDEN, "That request didn't come from this site."));
     }
     let mut id = body.id.clone();
     if body.bye {
-        stage().bye(&id, body.hid);
+        game.stage().bye(&id, body.hid);
         return Ok(ok(json!({ "ok": true })));
     }
-    if !stage().known(&id, Instant::now()) {
-        let who = match power(&app, &h) {
-            Power::Admin(who) => Some(who),
-            _ => crate::community::current(&app, &h).await?.map(|m| Some(m.id)),
-        };
-        let Some(who) = who else {
-            stage().players.remove(&id);
+    if !game.stage().known(&id, Instant::now()) {
+        let Some(who) = game.who(app, h).await? else {
+            game.stage().players.remove(&id);
             return Ok(fail(StatusCode::NOT_FOUND, "Not found."));
         };
-        if !stage().recheck(&id, who, Instant::now()) {
-            let p = with_db(&app, move |c| marcuru_rs::game_profile::of(c, who)).await?;
+        if !game.stage().recheck(&id, who, Instant::now()) {
+            let p = game.profile(app, who).await?;
             id = format!("{}{}", marcuru_rs::members::temp_password(), marcuru_rs::members::temp_password());
-            if !stage().back(&body.was, who, &id, Instant::now()) && !stage().join(id.clone(), who, p.name, p.pic, Instant::now()) {
+            if !game.stage().back(&body.was, who, &id, Instant::now()) && !game.stage().join(id.clone(), who, p.name, p.pic, Instant::now()) {
                 return Ok(fail(StatusCode::SERVICE_UNAVAILABLE, "The game is full just now."));
             }
         }
     }
-    let news = stage().tick(&id, body.clean(), Instant::now());
+    let news = game.stage().tick(&id, body.clean(), Instant::now());
     Ok(match news {
         Some(v) => ok(v),
         None => fail(StatusCode::CONFLICT, "Ask again."),

@@ -519,7 +519,7 @@ pub async fn admin_page(State(app): State<App>, h: HeaderMap) -> Res {
 #[template(path = "arcade.html")]
 struct ArcadePage {
     nav: crate::Chrome,
-    preview: Option<String>,
+    preview: Option<crate::vault_v2::Tile>,
 }
 
 /// Where the game is (release 174: its name is Vault War, and it is open to everybody; the owner, 11 Dec 2026: "Unlock the game arcade in bigboys
@@ -528,7 +528,7 @@ pub const PAGE: &str = "/arcade/vault-war";
 
 /// `GET /arcade`: the games, for everybody.
 pub async fn arcade(State(app): State<App>, h: HeaderMap) -> Res {
-    let preview = crate::vault_v2::label(&app, &h).await;
+    let preview = crate::vault_v2::tile(&app, &h).await;
     let mut nav = with_db(&app, |c| crate::chrome(c)).await?;
     nav.seo = crate::Seo { title: format!("Vault Arcade · {}", nav.brand), desc: "Play Vault War: anime fighters, up to 5 against 5, free in your browser.".into(), path: "/arcade".into(), image: "/static/vault-war/share.jpg".into(), ..Default::default() };
     let mut page = html(render(ArcadePage { nav, preview })?);
@@ -573,14 +573,27 @@ pub async fn tidy() -> axum::response::Response {
     (StatusCode::NO_CONTENT, [("clear-site-data", "\"cache\""), ("cache-control", "no-store")]).into_response()
 }
 
+/// What the game starts with, each as JSON: its people and things, its files and how big they are, what the admins have set. Today's page holds them
+/// in its attributes; v2 (src/vault_v2.rs) asks for the very same.
+pub struct Start {
+    pub lib: String,
+    pub files: String,
+    pub tune: String,
+}
+
+pub async fn start(app: &App) -> Result<Start, (StatusCode, String)> {
+    let lib = with_db(app, |c| Ok(data_attr(&roster(c)?))).await?;
+    Ok(Start { lib, files: file_sizes(), tune: crate::draft_tune::all().to_string() })
+}
+
 /// `GET /arcade/vault-war`: the game, for whoever is signed in; anyone else signs in or up first.
 pub async fn game(State(app): State<App>, h: HeaderMap) -> Res {
     let admin = crate::admin::authed(&app, &h);
     if !admin && crate::community::current(&app, &h).await?.is_none() {
         return gate(&app, "signin", String::new(), "").await;
     }
-    let data = with_db(&app, |c| Ok(data_attr(&roster(c)?))).await?;
-    let mut res = html(render(DraftPage { data, files: file_sizes(), admin, tune: crate::draft_tune::all().to_string() })?);
+    let Start { lib, files, tune } = start(&app).await?;
+    let mut res = html(render(DraftPage { data: lib, files, admin, tune })?);
     res.headers_mut().insert(axum::http::header::HeaderName::from_static("x-robots-tag"), axum::http::HeaderValue::from_static("noindex, nofollow"));
     Ok(res)
 }
