@@ -57,6 +57,14 @@ window.bbvWho = window.bbvWho || (() => (window.bbvWhoAnswer ||= fetch('/me/who'
     const me = j.member || null, admin = !!j.full;
     paint(me, admin || (!!j.admin && !me));
     root.toggleAttribute('data-full', admin);
+    // A page of somebody's own (src/desk.rs): the server names it to that trainer alone, and it goes under Bookmarks in both menus.
+    if (j.desk) document.querySelectorAll('.mn a[href="/me/bookmarks"], #meMenu a[href="/me/bookmarks"]').forEach((b) => {
+      const a = document.createElement('a'), i = b.querySelector('svg').cloneNode(true), t = document.createElement('span'), side = b.classList.contains('mn-i');
+      a.href = j.desk.href; a.className = side ? 'mn-i' : 'row'; i.querySelector('use').setAttribute('href', '/static/img/pk.svg?v=3#trainers');
+      if (side) t.textContent = j.desk.name; else { const n = document.createElement('b'); n.textContent = j.desk.name; t.className = 'row-t'; t.append(n); }
+      if (side && here === j.desk.href) a.setAttribute('aria-current', 'page');
+      a.append(i, t); b.after(a);
+    });
     // Things only their owner should see (an Edit button on your own listing, say).
     document.querySelectorAll('[data-owner-only]').forEach((n) => { n.hidden = !(me && String(me.id) === n.dataset.ownerOnly); });
     if (admin) pencils();

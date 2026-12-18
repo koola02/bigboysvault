@@ -1352,6 +1352,8 @@ pub async fn who(State(app): State<App>, h: HeaderMap) -> Res {
         // The key a browser turns alerts on with (static/alerts.js).
         "push_key": crate::push::public_key(),
         "bookmarks": bookmarks,
+        // A line of their own in the menu (src/desk.rs); nothing, for everybody else.
+        "desk": crate::desk::line(mid),
     })))
 }
 

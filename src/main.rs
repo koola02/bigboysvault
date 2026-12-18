@@ -1,6 +1,7 @@
 mod admin;
 mod api;
 mod community;
+mod desk;
 mod draft;
 mod draft_bot;
 mod draft_bot_shades;
@@ -1236,6 +1237,7 @@ async fn main() {
         .route("/store/{slug}/ask", post(store::ask_seller))
         .route("/me/profile", post(community::save_profile).layer(axum::extract::DefaultBodyLimit::max(8 * 1024 * 1024)))
         .route("/me/who", get(community::who))
+        .merge(desk::routes())
         .route("/chat", get(community::chat_page))
         .route("/chat/messages", get(community::chat_messages).post(community::chat_post))
         .route("/chat/photo", post(community::chat_photo).layer(axum::extract::DefaultBodyLimit::max(12 * 1024 * 1024)))

@@ -1,0 +1,195 @@
+//! The Shift Desk (the owner, 18 Dec 2026: "Build a space first where i can insert all the list and info. To access, add it in the menu but only Hayme can
+//! see"): one trainer's own lists for planning a team's shifts: the people with their days and hours, the queues, the counts for the report, and notes.
+//! The site only keeps them, for that trainer alone (src/desk.rs); nothing of them is in this project, which is public.
+//!
+//! All of it is one text, kept whole: a save says which one it started from (`rev`), so that a page left open on another device never writes over newer
+//! lists, and the ones before are kept a while, to go back.
+
+use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+
+/// How many of them are kept.
+const KEPT: i64 = 30;
+const PEOPLE: usize = 600;
+const LINES: usize = 60;
+const NOTES: usize = 40_000;
+
+pub fn migrate(c: &Connection) -> rusqlite::Result<()> {
+    c.execute_batch("CREATE TABLE IF NOT EXISTS shift_desk(who INTEGER NOT NULL, rev INTEGER NOT NULL, data TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(who, rev))")
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+#[serde(default)]
+pub struct Person {
+    pub id: u32,
+    pub name: String,
+    /// What they are called in the other system, if anything else.
+    pub alias: String,
+    /// A shift lead, not an agent.
+    pub lead: bool,
+    /// Their working days: 1 Sunday, 2 Monday, 4 Tuesday ... 64 Saturday, added up.
+    pub days: u8,
+    /// "AM", "PM", or "" when it isn't known.
+    pub shift: String,
+    /// Their team leader.
+    pub team: String,
+    /// Not working for now: kept, and left out of every count.
+    pub off: bool,
+}
+
+/// When a shift begins and ends, in minutes after midnight.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
+pub struct Hours {
+    pub lead: bool,
+    pub pm: bool,
+    pub from: u16,
+    pub to: u16,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(default)]
+pub struct Desk {
+    pub people: Vec<Person>,
+    pub queues: Vec<String>,
+    /// What is counted at the end of a shift.
+    pub counts: Vec<String>,
+    pub hours: Vec<Hours>,
+    pub notes: String,
+}
+impl Default for Desk {
+    fn default() -> Desk {
+        let h = |lead, pm, from: u16, to: u16| Hours { lead, pm, from: from * 60, to: to * 60 };
+        Desk { people: vec![], queues: vec![], counts: vec![], hours: vec![h(false, false, 8, 20), h(false, true, 20, 8), h(true, false, 7, 19), h(true, true, 19, 7)], notes: String::new() }
+    }
+}
+
+fn line(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ").chars().filter(|c| !c.is_control()).take(80).collect::<String>().trim().to_string()
+}
+fn lines(l: &[String]) -> Vec<String> {
+    let mut seen = HashSet::new();
+    l.iter().map(|s| line(s)).filter(|s| !s.is_empty() && seen.insert(s.to_lowercase())).take(LINES).collect()
+}
+
+impl Desk {
+    /// Tidied, and everybody with a number of their own; or what is wrong with it, in plain words.
+    pub fn clean(mut self) -> Result<Desk, String> {
+        if self.people.len() > PEOPLE {
+            return Err(format!("That's more than {PEOPLE} people. Remove some first."));
+        }
+        const MOST: u32 = 1_000_000;
+        let (mut names, mut ids) = (HashSet::new(), HashSet::new());
+        let mut last = self.people.iter().map(|p| p.id).filter(|id| *id < MOST).max().unwrap_or(0);
+        for p in &mut self.people {
+            (p.name, p.alias, p.team) = (line(&p.name), line(&p.alias), line(&p.team));
+            if p.name.is_empty() {
+                return Err("Somebody on the list has no name.".into());
+            }
+            if !names.insert(p.name.to_lowercase()) {
+                return Err(format!("{} is on the list twice.", p.name));
+            }
+            p.days &= 127;
+            if !["AM", "PM"].contains(&p.shift.as_str()) {
+                p.shift.clear();
+            }
+            if p.id == 0 || p.id >= MOST || !ids.insert(p.id) {
+                last += 1;
+                p.id = last;
+                ids.insert(last);
+            }
+        }
+        self.people.sort_by_key(|p| p.name.to_lowercase());
+        (self.queues, self.counts) = (lines(&self.queues), lines(&self.counts));
+        let given = std::mem::take(&mut self.hours);
+        self.hours = Desk::default().hours.iter().map(|h| given.iter().find(|x| x.lead == h.lead && x.pm == h.pm && x.from < 1440 && x.to < 1440).copied().unwrap_or(*h)).collect();
+        self.notes = self.notes.replace("\r\n", "\n").chars().filter(|c| !c.is_control() || *c == '\n' || *c == '\t').take(NOTES).collect();
+        Ok(self)
+    }
+}
+
+/// The lists as they are now, which ones those are, and whether there are any before.
+pub fn read(c: &Connection, who: i64) -> rusqlite::Result<(i64, Desk, bool)> {
+    let now: Option<(i64, String)> = c.query_row("SELECT rev, data FROM shift_desk WHERE who=?1 ORDER BY rev DESC LIMIT 1", [who], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+    let Some((rev, data)) = now else { return Ok((0, Desk::default(), false)) };
+    let before: i64 = c.query_row("SELECT COUNT(*) FROM shift_desk WHERE who=?1 AND rev<?2", [who, rev], |r| r.get(0))?;
+    let desk = serde_json::from_str(&data).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
+    Ok((rev, desk, before > 0))
+}
+
+/// Keeps `desk`, if nothing newer than `rev` is there. False: there is.
+pub fn save(c: &Connection, who: i64, rev: i64, desk: &Desk, at: i64) -> rusqlite::Result<bool> {
+    let data = serde_json::to_string(desk).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
+    let tx = Transaction::new_unchecked(c, TransactionBehavior::Immediate)?;
+    let (now, old, _) = read(&tx, who)?;
+    if now != rev {
+        return Ok(false);
+    }
+    if old != *desk {
+        tx.execute("INSERT INTO shift_desk(who, rev, data, at) VALUES(?1, ?2, ?3, ?4)", params![who, rev + 1, data, at])?;
+        tx.execute("DELETE FROM shift_desk WHERE who=?1 AND rev<=?2", [who, rev + 1 - KEPT])?;
+    }
+    tx.commit()?;
+    Ok(true)
+}
+
+/// Back to the lists before `rev`. They get a number of their own, so that a page still showing `rev` can't write over them. False: something newer is there, or nothing is before it.
+pub fn undo(c: &Connection, who: i64, rev: i64, at: i64) -> rusqlite::Result<bool> {
+    let tx = Transaction::new_unchecked(c, TransactionBehavior::Immediate)?;
+    let (now, _, before) = read(&tx, who)?;
+    if now != rev || !before {
+        return Ok(false);
+    }
+    tx.execute("DELETE FROM shift_desk WHERE who=?1 AND rev=?2", [who, rev])?;
+    tx.execute("UPDATE shift_desk SET rev=?2, at=?3 WHERE who=?1 AND rev=(SELECT MAX(rev) FROM shift_desk WHERE who=?1)", [who, rev + 1, at])?;
+    tx.commit()?;
+    Ok(true)
+}
+
+/// The trainer's account is deleted: their lists too.
+pub fn forget(c: &Connection, who: i64) -> rusqlite::Result<()> {
+    c.execute("DELETE FROM shift_desk WHERE who=?1", [who]).map(|_| ())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn with(names: &[&str]) -> Desk {
+        Desk { people: names.iter().map(|n| Person { name: n.to_string(), days: 255, shift: "pm?".into(), ..Default::default() }).collect(), ..Default::default() }
+    }
+
+    #[test]
+    fn lists_are_tidied_and_a_name_is_there_once() {
+        let d = with(&["  Misty   Lake ", "Ash Oak"]).clean().unwrap();
+        assert_eq!(d.people.iter().map(|p| (p.name.as_str(), p.days, p.shift.as_str())).collect::<Vec<_>>(), [("Ash Oak", 127, ""), ("Misty Lake", 127, "")]);
+        assert!(d.people[0].id > 0 && d.people[0].id != d.people[1].id);
+        assert_eq!(d.clone().clean().unwrap(), d, "their numbers stay");
+        assert!(with(&["Ash Oak", "ash  oak"]).clean().unwrap_err().contains("twice"));
+        assert!(with(&[" "]).clean().is_err());
+        let q = Desk { queues: vec![" One ".into(), "one".into(), "".into(), "Two".into()], hours: vec![], ..Default::default() }.clean().unwrap();
+        assert_eq!((q.queues, q.hours.len()), (vec!["One".to_string(), "Two".into()], 4));
+    }
+
+    #[test]
+    fn an_older_page_never_writes_over_newer_lists_and_there_is_a_way_back() {
+        let c = Connection::open_in_memory().unwrap();
+        migrate(&c).unwrap();
+        assert_eq!(read(&c, 4).unwrap(), (0, Desk::default(), false));
+        let (a, b) = (with(&["Ash"]).clean().unwrap(), with(&["Ash", "Misty"]).clean().unwrap());
+        assert!(save(&c, 4, 0, &a, 1).unwrap());
+        assert!(!save(&c, 4, 0, &b, 2).unwrap(), "it began from nothing, and something is there");
+        assert!(save(&c, 4, 1, &b, 2).unwrap() && save(&c, 4, 2, &b, 3).unwrap());
+        assert_eq!(read(&c, 4).unwrap(), (2, b.clone(), true), "the same again is no new one");
+        assert_eq!(read(&c, 5).unwrap().0, 0, "somebody else has none of it");
+        assert!(undo(&c, 4, 2, 4).unwrap());
+        assert_eq!(read(&c, 4).unwrap(), (3, a.clone(), false));
+        assert!(!save(&c, 4, 2, &b, 5).unwrap() && !undo(&c, 4, 3, 5).unwrap());
+        for rev in 3..50 {
+            assert!(save(&c, 4, rev, &Desk { notes: rev.to_string(), ..a.clone() }, 6).unwrap());
+        }
+        assert_eq!(c.query_row("SELECT COUNT(*) FROM shift_desk", [], |r| r.get::<_, i64>(0)).unwrap(), KEPT);
+        forget(&c, 4).unwrap();
+        assert_eq!(read(&c, 4).unwrap().0, 0);
+    }
+}
