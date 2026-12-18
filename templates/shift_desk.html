@@ -1,18 +1,19 @@
 {% extends "base.html" %}
 {% block title %}Shift Desk · {{ nav.brand }}{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/shift-desk.css?v=1">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/shift-desk.css?v=2">{% endblock %}
 {% block content %}
 {#- One trainer's own page (the owner, 18 Dec 2026; src/desk.rs): the lists for planning their team's shifts. The lists come by themselves after the page
     (static/shift-desk.js), so nothing of them is ever in it. -#}
 <section class="wrap sd" id="shiftDesk">
   <div class="sd-top"><h1 class="h1">Shift Desk</h1><span class="sd-state" id="sdState" role="status"></span><button type="button" class="btn ghost sm" id="sdUndo" hidden>Undo</button></div>
   <div class="chips sd-tabs" role="tablist" aria-label="Shift Desk">
-    <button type="button" class="chip" role="tab" data-tab="people">People</button>
+    <button type="button" class="chip" role="tab" data-tab="board">Dashboard</button>
+    <button type="button" class="chip" role="tab" data-tab="people">Repository</button>
     <button type="button" class="chip" role="tab" data-tab="queues">Queues</button>
     <button type="button" class="chip" role="tab" data-tab="hours">Hours</button>
     <button type="button" class="chip" role="tab" data-tab="notes">Notes</button>
   </div>
   <div id="sdBody"><p class="me-empty">Opening your lists…</p></div>
 </section>
-<script src="/static/shift-desk.js?v=1" defer></script>
+<script src="/static/shift-desk.js?v=2" defer></script>
 {% endblock %}

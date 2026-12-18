@@ -36,6 +36,9 @@ pub struct Person {
     pub team: String,
     /// Not working for now: kept, and left out of every count.
     pub off: bool,
+    /// Their own hours, when they aren't their shift's: minutes after midnight.
+    pub from: Option<u16>,
+    pub to: Option<u16>,
 }
 
 /// When a shift begins and ends, in minutes after midnight.
@@ -90,6 +93,9 @@ impl Desk {
                 return Err(format!("{} is on the list twice.", p.name));
             }
             p.days &= 127;
+            if !matches!((p.from, p.to), (Some(a), Some(b)) if a < 1440 && b < 1440) {
+                (p.from, p.to) = (None, None);
+            }
             if !["AM", "PM"].contains(&p.shift.as_str()) {
                 p.shift.clear();
             }
@@ -165,6 +171,10 @@ mod tests {
         assert_eq!(d.people.iter().map(|p| (p.name.as_str(), p.days, p.shift.as_str())).collect::<Vec<_>>(), [("Ash Oak", 127, ""), ("Misty Lake", 127, "")]);
         assert!(d.people[0].id > 0 && d.people[0].id != d.people[1].id);
         assert_eq!(d.clone().clean().unwrap(), d, "their numbers stay");
+        let own = |from, to| Desk { people: vec![Person { name: "Ash".into(), from, to, ..Default::default() }], ..Default::default() }.clean().unwrap().people[0].from;
+        assert_eq!((own(Some(420), Some(1140)), own(Some(420), None), own(Some(420), Some(1440))), (Some(420), None, None));
+        // (a list kept before there were own hours)
+        assert_eq!(serde_json::from_str::<Desk>(r#"{"people":[{"id":1,"name":"Ash"}]}"#).unwrap().people[0].to, None);
         assert!(with(&["Ash Oak", "ash  oak"]).clean().unwrap_err().contains("twice"));
         assert!(with(&[" "]).clean().is_err());
         let q = Desk { queues: vec![" One ".into(), "one".into(), "".into(), "Two".into()], hours: vec![], ..Default::default() }.clean().unwrap();
