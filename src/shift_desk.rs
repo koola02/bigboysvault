@@ -72,6 +72,7 @@ pub struct Alloc {
     /// Nothing: as it begins each time (`Starts`).
     pub huddle: Option<String>,
     pub backlog: Option<String>,
+    pub notable: Option<String>,
 }
 
 /// What is in those boxes before anything is typed.
@@ -80,6 +81,7 @@ pub struct Alloc {
 pub struct Starts {
     pub huddle: String,
     pub backlog: String,
+    pub notable: String,
 }
 
 /// A message that is sent with a shift's report under it: to whom, what is on top (with blanks that are filled in, static/shift-desk.js `fill`), and whether the
@@ -186,12 +188,14 @@ impl Desk {
                 *t = whole(t, 6000);
             }
             a.fyi = whole(&a.fyi, LONG);
-            for t in [&mut a.huddle, &mut a.backlog].into_iter().flatten() {
+            for t in [&mut a.huddle, &mut a.backlog, &mut a.notable].into_iter().flatten() {
                 *t = whole(t, LONG);
             }
         }
-        (self.starts.huddle, self.starts.backlog) = (whole(&self.starts.huddle, 6000), whole(&self.starts.backlog, 6000));
-        self.alloc.retain(|k, a| k.len() == 13 && k.is_ascii() && (a.huddle.is_some() || a.backlog.is_some() || ![&a.leaves, &a.vr, &a.rdot, &a.lates, &a.ob, &a.fyi].iter().all(|t| t.trim().is_empty())));
+        for t in [&mut self.starts.huddle, &mut self.starts.backlog, &mut self.starts.notable] {
+            *t = whole(t, 6000);
+        }
+        self.alloc.retain(|k, a| k.len() == 13 && k.is_ascii() && (a.huddle.is_some() || a.backlog.is_some() || a.notable.is_some() || ![&a.leaves, &a.vr, &a.rdot, &a.lates, &a.ob, &a.fyi].iter().all(|t| t.trim().is_empty())));
         while self.alloc.len() > SHIFTS {
             self.alloc.pop_first();
         }
@@ -255,7 +259,12 @@ impl Inbox {
             desk.messages = m.clone();
         }
         if let Some(s) = &self.starts {
-            desk.starts = s.clone();
+            let d = &mut desk.starts;
+            for (to, from) in [(&mut d.huddle, &s.huddle), (&mut d.backlog, &s.backlog), (&mut d.notable, &s.notable)] {
+                if !from.is_empty() {
+                    *to = from.clone();
+                }
+            }
         }
     }
 }

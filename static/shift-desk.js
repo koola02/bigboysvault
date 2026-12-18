@@ -178,7 +178,7 @@
     const some = (n, more) => (n ? `${n}${more ? ` (${more})` : ''}` : 'None'), huddle = under(typed.huddle, /^updates (?:and|&) activities:?$/i, /^huddle:?$/i), fyi = under(typed.fyi, /^\W*fyis?( on sls?( end)?)?:?\W*$/i), backlog = tidy(typed.backlog), part = (n, t) => (t.trim() ? [RULE, n, '', t] : []);
     const tasks = [`Multi Queue: ${x.multi.length}`, x.vr.length && `VR POC: ${x.vr.length}`, `Live Chat: ${x.chat.length}`, x.rdot.length && `RDOT: ${x.rdot.length}`].filter(Boolean).join(' | ');
     return { text: ['ENDORSEMENT REPORT', x.title, '', `SLs on shift: ${x.leads.join(', ') || 'NA'}`, `FPOC: ${x.fpoc.join(', ') || 'NA'}`, RULE, 'SHIFT SUMMARY', '', `• Total headcount: ${x.total}`, `• ${tasks}`, `• Leaves: ${some(x.leaves.length, [...kinds].map(([k, n]) => `${n} ${k}`).join(', '))}`, `• Late logins: ${some(lates.length)}`, `• Overbreaks: ${some(ob.length, `${lost} mins lost in total`)}`,
-      RULE, 'ATTENDANCE', '', ...list('Planned/Unplanned Leaves', x.leaves.map((y) => y.line)), '', ...list('Late Logins', lates.map(team)), '', ...list('Overbreaks', ob.map(team)), ...part('HUDDLE UPDATES & ACTIVITIES', huddle), ...part('FYIs ON SLs END', fyi), ...part('TASK ALLOCATION', x.text.slice(x.text.indexOf('MULTI QUEUE TASK:'))), ...part('QUEUES BACKLOG SUMMARY', backlog)].join('\n'),
+      RULE, 'ATTENDANCE', '', ...list('Planned/Unplanned Leaves', x.leaves.map((y) => y.line)), '', ...list('Late Logins', lates.map(team)), '', ...list('Overbreaks', ob.map(team)), ...part('HUDDLE UPDATES & ACTIVITIES', huddle), ...part('FYIs ON SLs END', fyi), ...part('OTHER ISSUES/NOTABLES', under(typed.notable, /^other issues\W*notables?:?$/i)), ...part('TASK ALLOCATION', x.text.slice(x.text.indexOf('MULTI QUEUE TASK:'))), ...part('QUEUES BACKLOG SUMMARY', backlog)].join('\n'),
     count: { lates: lates.length, ob: ob.length }, lost, odd: { lates: lates.filter((y) => !y.p).map((y) => y.name), ob: ob.filter((y) => !y.p).map((y) => y.name) } };
   }
   /* Which shift somebody's report is for, at a moment: their own (AM or PM), and for the PM shift until noon the one that began yesterday. */
@@ -338,7 +338,7 @@
     const tabs = el('div', 'sd-sides'), id = `${v.date} ${v.shift}`; if (!typed || typed.id !== id) typed = { id, ...BLANK, ...(desk.alloc[id] || {}) }; body.append(tabs);
     [['alloc', 'Task Allocation'], ['send', 'Messages'], ['shift', 'During The Shift']].forEach(([k, name]) => { const b = el('button', 'sd-side', name); b.type = 'button'; b.setAttribute('aria-pressed', String(k === part)); b.onclick = async () => { if (!await flush()) return; part = k; draw(); }; tabs.append(b); });
     // what is made follows every letter that is typed
-    const tell = [], now = () => ({ ...typed, huddle: typed.huddle ?? desk.starts.huddle, backlog: typed.backlog != null && typed.backlog !== desk.starts.backlog ? typed.backlog : '' }), show = () => { const x = report(desk, v, typed), e = part === 'shift' ? endorse(desk, v, now(), x) : null; tell.forEach((f) => f(x, e)); };
+    const tell = [], now = () => ({ ...typed, huddle: typed.huddle ?? desk.starts.huddle, notable: typed.notable ?? desk.starts.notable, backlog: typed.backlog != null && typed.backlog !== desk.starts.backlog ? typed.backlog : '' }), show = () => { const x = report(desk, v, typed), e = part === 'shift' ? endorse(desk, v, now(), x) : null; tell.forEach((f) => f(x, e)); };
     const made = (name, text, ...more) => { const b = el('div', 'sd-box sd-report'), h = el('div', 'sd-h'), o = el('pre', 'sd-out'); h.append(el('h2', 'h2', name), ...more, btn('Copy', 'sm', async () => { try { await navigator.clipboard.writeText(o.textContent); toast('Copied. Paste it in Slack.'); } catch (_) { toast('Select the text and copy it.', true); } })); b.append(h, o); tell.push((x, e) => { o.textContent = text(x, e); }); return b; };
     /* A box to type or paste in. `head`: what is beside its name; `odd`: what to look at again. One that begins with something each time has that in `desk.starts`. */
     const box = (k, name, hint, cls, head = () => '', odd = () => []) => {
@@ -352,7 +352,7 @@
     else {
       const c = el('div', 'sd-line2'), l = el('div', 'sd-col wide'), two = el('div', 'sd-line2');
       two.append(log('lates', 'Lates', 'One name on each line:\nFull Name - 8:15 PM', (_, e) => n(e.count.lates)), log('ob', 'OB', 'One name on each line:\nFull Name - 9 mins', (_, e) => (e.count.ob ? ` (${e.count.ob}, ${e.lost} mins)` : '')));
-      l.append(two, box('huddle', 'Huddle Updates & Activities', 'Type Or Paste Here', 'tall'), box('fyi', 'FYIs On SLs End', 'Type Or Paste Here', 'tall'), box('backlog', 'Queues Backlog Summary', 'Type Or Paste Here', 'tall')); c.append(l, made('Endorsement Report', (_, e) => e.text)); body.append(c);
+      l.append(two, box('huddle', 'Huddle Updates & Activities', 'Type Or Paste Here', 'tall'), box('fyi', 'FYIs On SLs End', 'Type Or Paste Here', 'tall'), box('notable', 'Other Issues/Notables', 'Type Or Paste Here', ''), box('backlog', 'Queues Backlog Summary', 'Type Or Paste Here', 'tall')); c.append(l, made('Endorsement Report', (_, e) => e.text)); body.append(c);
     }
     show();
   }
@@ -418,7 +418,7 @@
     q.type = 'search'; q.placeholder = side === true ? 'Find A Shift Lead' : 'Find A Name Or Team Leader'; q.setAttribute('aria-label', q.placeholder); q.value = v.find; q.oninput = () => { v.find = q.value; list(); }; { const bar = el('div', 'sd-h'); bar.append(head, all); fold.append(press, picked); const find1 = el('div', 'sd-find'); find1.append(q, fold); box.append(bar, find1, chosen, t); } list(); body.append(sides, box);
   }
   // What is typed in for a shift's report saves itself, a moment after the last letter.
-  let late = 0; const BLANK = { leaves: '', vr: '', rdot: '', lates: '', ob: '', fyi: '', huddle: null, backlog: null };
+  let late = 0; const BLANK = { leaves: '', vr: '', rdot: '', lates: '', ob: '', fyi: '', huddle: null, backlog: null, notable: null };
   const pack = (t) => Object.fromEntries(Object.keys(BLANK).map((k) => [k, k in desk.starts ? (t[k] == null || t[k] === desk.starts[k] ? null : t[k]) : (t[k] || '').trim() ? t[k] : '']));
   const unkept = () => !!typed && JSON.stringify(pack(typed)) !== JSON.stringify(pack(desk.alloc[typed.id] || BLANK));
   async function flush() { clearTimeout(late); while (busy) await new Promise((done) => setTimeout(done, 40)); if (!unkept()) return true; return keep({ alloc: { ...desk.alloc, [typed.id]: pack(typed) } }); }
