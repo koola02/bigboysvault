@@ -10,6 +10,8 @@ import { STAT } from '/static/draft-shop.js?v=207';
 import { RULES, SHADE, kitKey, ownKit, critOwn, mdefOwn } from '/static/draft-kits.js?v=202';
 import { MANA, MORE, HOME } from '/static/draft-mana.js?v=201';
 import { SHADOWS, LEAST, shadowFarOwn, shadowHits, shadowFar, shadowMost, shadowWas, pushOwn } from '/static/draft-stats.js?v=232';
+// its own pictures, opened before the lobby is (static/draft-game.js, allHere)
+export const PICTURES = [...TITANS.map((K) => `/static/draft-titans/${K.id}-face.webp?v=1`), ...CREEPS.map((K) => `/static/draft-creeps/${K.id}-face.webp?v=1`)];
 
 // a box: [what the server calls it, what it says, the game's own number, the least, the most]
 const FAST = [25, 400];

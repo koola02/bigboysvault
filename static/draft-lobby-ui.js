@@ -147,7 +147,7 @@ export function createLobbyUI({ root, CHARS, me, pickChar, go, place, stats, sho
   function open(name) { const g = game(), w = name || (g && !g.began ? (g.pick != null ? 'pick' : 'match') : 'games'); if (w !== screen) look = null; screen = w; if (w === 'mine') { naming = false; typed = null; wrong = ''; know(); } win.hidden = false; root.classList.add('dl-on'); setChat(false); draw(); win.focus({ preventScroll: true }); hideMe(true); }
   function shut() { if (!screen) return; screen = ''; making = ''; look = null; win.hidden = true; win.textContent = ''; root.classList.remove('dl-on'); if (turning) { turning = null; show(null); } hideMe(false); }
   function leave() { const g = news.game; if (g) done.add(g.n); making = ''; act({ do: 'leave' }); }
-  function make(mode) { making = mode; act({ do: 'make', mode }); open('match'); }
+  function make(mode) { if (act({ do: 'make', mode }) === false) return; making = mode; open('match'); }
   win.addEventListener('click', (e) => {
     const b = e.target.closest('[data-make],[data-locked],[data-close],[data-leave],[data-tab],[data-look],[data-confirm],[data-set],[data-team],[data-invite],[data-start],[data-settings],[data-photo],[data-name],[data-unname],[data-own],[data-take],[data-ai],[data-unai],[data-spell],[data-build]'); if (!b) { return; } const d = b.dataset; if (d.spell) { if (sp) sp.choose(d.spell); draw(); return; }
     if ('photo' in d) { if (!busy) win.querySelector('.dl-pic input').click(); return; } if ('name' in d) { naming = true; typed = null; wrong = ''; draw(); const q = win.querySelector('.dl-nm input'); q.focus({ preventScroll: true }); q.select(); return; } if ('unname' in d) { naming = false; wrong = ''; draw(); return; }
@@ -172,7 +172,7 @@ export function createLobbyUI({ root, CHARS, me, pickChar, go, place, stats, sho
   asked.addEventListener('click', async (e) => {
     const b = e.target.closest('button'); if (!b) return; const n = +asked.dataset.n; asked.hidden = true;
     if (b.dataset.yes == null) { act({ do: 'no', n }); done.add(n); return; }
-    const a = news.asks.find((x) => x.n === n); if (news.game) done.add(news.game.n); making = a ? a.mode : 'casual'; act({ do: 'join', n }); if (place() !== 'lobby') await go('lobby'); making = making || (a ? a.mode : 'casual'); open('match');
+    const a = news.asks.find((x) => x.n === n); if (news.game) done.add(news.game.n); if (act({ do: 'join', n }) === false) return; making = a ? a.mode : 'casual'; if (place() !== 'lobby') await go('lobby'); making = making || (a ? a.mode : 'casual'); open('match');
   });
   know();      // (their photo and name, for the upper left corner)
   let quiet = 0, lost = 0;

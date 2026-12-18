@@ -17,7 +17,7 @@ try {
     const p = await (await b.createBrowserContext()).newPage(); p.on('pageerror', (e) => errs.push((e.stack || e.message).slice(0, 300))); p.on('response', (r) => { if (r.status() >= 400 && /draft-shop/.test(r.url())) errs.push(`${r.status()} ${r.url()}`); }); await p.setCookie({ name: 'marcuru_admin', value: process.env.DRAFT_ADMIN || '', domain: host, path: '/' });
     await p.setViewport({ width: 844, height: 390, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }); await p.goto(`${BASE}/arcade/draft-game?field`);
     await p.waitForFunction(() => window.__dg && __dg.view3d && __dg.shop && __dg.spells && __dg.mana && __dg.place === 'field' && __dg.levels && __dg.net && __dg.net.me() && !document.getElementById('dgShop').hidden && __dg.view3d.person() && __dg.view3d.person().acts, { timeout: 120000 });
-    await p.evaluate((id) => __dg.pickChar(__dg.CHARS.find((c) => c.id === id)), id); await p.waitForFunction((id) => { const q = __dg.view3d.person(); return q && q.c.id === id && q.acts; }, { timeout: 60000 }, id); await sleep(2500); return p;
+    await p.evaluate((id) => __dg.pickChar(__dg.CHARS.find((c) => c.id === id)), id); await p.waitForFunction((id) => { const q = __dg.view3d.person(); return q && q.c.id === id && q.acts; }, { timeout: 60000 }, id); await sleep(2500); /* (somebody is at this page: else an AI takes the character over) */ await p.evaluate(() => { setInterval(() => dispatchEvent(new PointerEvent('pointermove', { bubbles: true })), 2000); }); return p;
   };
   const shot = async (p, n) => { if (OUT) await p.screenshot({ path: `${OUT}/shop_${n}.png` }); };
   const A = await open('kaede'); await A.bringToFront(); const g = (f, ...a) => A.evaluate(f, ...a), info = () => g(() => __dg.shop.info());

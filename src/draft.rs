@@ -468,7 +468,7 @@ fn sizes_in(root: &str) -> std::collections::BTreeMap<String, (u64, String)> {
         }
         for f in std::fs::read_dir(d.path()).into_iter().flatten().flatten() {
             let len = f.metadata().map(|m| m.len()).unwrap_or(0);
-            if len >= 20_000 {
+            if len > 0 {
                 if let Ok(print) = fingerprint(&f.path()) {
                     out.insert(format!("/static/{dir}/{}", f.file_name().to_string_lossy()), (len, print));
                 }
@@ -564,13 +564,6 @@ pub async fn gate(app: &App, mode: &'static str, name: String, error: &str) -> R
     let mut res = html(render(GatePage { mode, error: error.to_string(), name, brand })?);
     res.headers_mut().insert(axum::http::header::CACHE_CONTROL, axum::http::HeaderValue::from_static("no-store"));
     Ok(res)
-}
-
-/// `GET /arcade/draft-game/tidy`: the browser throws away every file it has kept of this site (pictures and programs only: nobody is signed out, and
-/// nothing they have saved is touched). The game asks for it once on each device, some time after it has started (the owner, 13 Dec 2026: "delete
-/// every single old files from the old games").
-pub async fn tidy() -> axum::response::Response {
-    (StatusCode::NO_CONTENT, [("clear-site-data", "\"cache\""), ("cache-control", "no-store")]).into_response()
 }
 
 /// What the game starts with, each as JSON: its people and things, its files and how big they are, what the admins have set. Today's page holds them

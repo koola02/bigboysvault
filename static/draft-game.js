@@ -841,9 +841,9 @@
     const seen = new Set(), bad = [], look = async (u) => { if (seen.has(u)) return; seen.add(u); let t = ''; try { const r = await fetch(u, { cache: how, signal: AbortSignal.timeout(12000) }); if (!r.ok) throw new Error(String(r.status)); t = await r.text(); } catch (e) { bad.push(`${u.split('/').pop().split('?')[0]} (${String(e.message).slice(0, 40)})`); return; } await Promise.all([...t.matchAll(/^import [^\n]*?from '(\/static\/[^']+)'/gm)].map((m) => look(m[1]))); };
     await Promise.all([root, '/static/vendor/three/three.module.min.js', '/static/vendor/three/three.core.min.js'].map(look)); return bad;
   }
-  // once on each device, well after the start: whatever it has kept from the games that are gone is thrown away (the game's own big files are in a store of their own, static/draft-fetch.js, and stay)
+  // well after the start: stores of the games that are gone are thrown away (the game's own files are in static/draft-fetch.js's). Until 19 Dec 2026 the browser's whole memory went with them, once on every new device: the pictures just downloaded came again in the first battle
   const TIDY = '1'; async function tidy() {
-    try { if (localStorage.getItem('dgTidy') === TIDY) return; if (window.caches) for (const k of await caches.keys()) if (/wild|arcade|draft|game/i.test(k) && k !== 'vault-war') await caches.delete(k); const r = await fetch('/arcade/draft-game/tidy', { cache: 'no-store' }); if (r.ok) localStorage.setItem('dgTidy', TIDY); } catch (_) { /* another time */ }
+    try { if (localStorage.getItem('dgTidy') === TIDY) return; if (window.caches) for (const k of await caches.keys()) if (/wild|arcade|draft|game/i.test(k) && k !== 'vault-war') await caches.delete(k); localStorage.setItem('dgTidy', TIDY); } catch (_) { /* another time */ }
   }
   function cantStart(hint, err) {
     let n = 0; try { n = +sessionStorage.getItem('dgTries') || 0; } catch (_) { n = 9; } const c = document.createElement('canvas'), can3d = !!(c.getContext('webgl2'));
@@ -858,7 +858,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? (inLobby() ? 'Drag The Camera Button To Look Around · Pinch To Zoom' : 'Drag To Turn The Camera · Pinch To Zoom') : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const [mod, f] = await Promise.all([import(ROOT3), import('/static/draft-fetch.js?v=224').catch((err) => { console.error(err); return null; })]); fetcher = f;
+      const [mod, f] = await Promise.all([import(ROOT3), import('/static/draft-fetch.js?v=225').catch((err) => { console.error(err); return null; })]); fetcher = f;
       view3d = mod.start({ haste, grown: grownUp, bits: () => (spells ? spells.bits() | (shop ? shop.bits() | (shop.covered() ? 4 : 0) : 0) : 0), npc: NPC, bases: [], war: () => war, mySide: ownSide, host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onSteal: (n) => { if (!P.down) P.hp = Math.min(FULL, P.hp + (shop ? shop.heals(n) : n)); }, onMine, onSeize: (on) => { if (on) { stopHeal(); P.push = P.leap = null; askFor = 0; jumpQueued = false; } else land(); }, toll: (d) => d * (shop ? shop.armour() : 1) * takes(P.c.id, P) * guard(P), onDrain: (h, d = 0) => { const safe = shop && d > 0 ? d - shop.absorb(d) : 0; P.hp = Math.max(0, Math.min(P.hp, h + safe)); P.hurtT = 0; return safe; }, onShove: (x, y) => { if (!P.down) P.push = [x, y]; }, onCat, onMend, onDrag, onHaul: (way, go, t) => { P.haul = { way, go, t }; P.push = P.leap = null; }, stepCycle, side: (k) => sideOf(k), sides: () => (window.__dg.sided ? true : place === 'field' ? !!war && war.side() != null : !!(ui && ui.sides && ui.sides())), onWarp, onCaught: (left) => { P.caught = 0.2; P.left = left; }, onStun: (k, secs = 1) => { if (k === 'me') { P.stun = secs; stopHeal(); } else if (k === 'enemy' && enemy) enemy.st.stun = secs; }, me: () => (net ? net.me() : 0), enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS }, place, version: (/[?&]v=(\w+)/.exec((CHARS.find((c) => c.id === 'emissary') || {}).model || '') || [])[1] || 1 });
       view3d.resize(VW, VH);
     } catch (err) { console.error(err); cantStart(hint, err); return; }
@@ -869,13 +869,20 @@
     await view3d.worldReady;
     hint.textContent = tip; arms(); if (inLobby()) { [P.x, P.y] = LOBBY_AT; land(); view3d.cam.dist = LOBBY_FAR; } else { const h = view3d.spot(0, Math.floor(Math.random() * 5)); [P.x, P.y, P.face] = h; land(); view3d.cam.yaw = -Math.PI / 2 - P.face; } startTogether(); if (!inLobby()) startEnemy(); if (ui) ui.place(place);
     // (the owner, 14 Dec 2026: "a loading screen before the lobby to ensure that everything has been loaded in the game first") every file of it on this device, then the lobby, running smoothly: only then does it open
-    const m = await getMore(); if (boot) { if (sound) sound.prepare(); if (inLobby()) { await boot.files(m); await view3d.early(); } await view3d.settled((f) => boot.step(f, 'Getting The Lobby Ready'), { most: 12000 }).catch((err) => console.error(err)); host.style.visibility = ''; boot.close(); if (more) more.where(); } host.style.visibility = ''; worldLoading = false; setTimeout(tidy, 25000);
+    const m = await getMore(); if (boot) { if (sound) sound.prepare(); if (inLobby()) { await boot.files(m); await Promise.race([allHere(m), new Promise((ok) => setTimeout(ok, 20000))]); await view3d.early(); } await view3d.settled((f) => boot.step(f, 'Getting The Lobby Ready'), { most: 12000 }).catch((err) => console.error(err)); host.style.visibility = ''; boot.close(); if (more) more.where(); } host.style.visibility = ''; worldLoading = false; setTimeout(tidy, 25000);
     /* (asks the phone to keep the game's files; Firefox would put a question to the player) */ try { if (navigator.storage && navigator.storage.persist && !/Firefox/.test(navigator.userAgent)) navigator.storage.persist(); } catch (_) { /* as it is */ }
     setTimeout(() => { hint.hidden = true; }, 5000);
   }
 
   // (12 Dec 2026) everything else the game may need, fetched quietly while they are in the lobby, with a bar that says how far it is: static/draft-fetch.js
   let more = null, fetcher = null;
+  // (the owner, 19 Dec 2026: "all resources must be downloaded in the lobby before starting the match for each player, i dont want lagging due to resource downloading within the match") the pictures from this device's own store, those of the
+  // buttons, the items and the menus open already; and nobody makes, joins or starts a match before all of it is here
+  async function allHere(m) {
+    if (!fetcher) return; if (m) m.whole.then(() => fetcher.inHand()); await fetcher.inHand(); const [{ ITEMS, SPELLS }, { pic }, { SHADES }, adj] = await Promise.all([import('/static/draft-items.js?v=204'), import('/static/draft-shop.js?v=207'), import('/static/draft-shades.js?v=216'), dgEl.hasAttribute('data-admin') ? adjusting().catch(() => null) : null]);
+    await fetcher.hold([...fetcher.styled(), ...ITEMS.map((i) => pic(i.id)), ...SPELLS.map((s) => `/static/draft-shop/spell_${s.id}.webp?v=1`), pic('coin'), ...SHADES.map((s) => `/static/draft-shades/${s.id}.webp?v=1`), ...CHARS.flatMap((c) => [c.face, c.model && c.model.replace('.glb', '-feelings.webp')]).filter(Boolean), ...(adj ? adj.PICTURES : [])]);
+  }
+  const allowed = (a) => { if (!/^(make|join|start)$/.test(a.do) || !more || more.state().over) return true; say1(`Downloading The Game First: ${more.state().pct}%`); return false; };
   async function getMore() { try { more = fetcher ? await fetcher.createFetch({ root: dgEl, CHARS, me: () => me, place: () => place, covered: () => !!boot && boot.on }) : null; if (more) more.where(); } catch (err) { console.error(err); } return more; }
 
   // ------------------------------------------------------------------ the loop
@@ -895,7 +902,7 @@
   });
   document.querySelector('.dg-pill').addEventListener('click', (e) => { if (!inLobby()) e.preventDefault(); });      // (in a battle it isn't there)
   import('/static/draft-lobby-ui.js?v=218').then((m) => {
-    ui = m.createLobbyUI({ root: dgEl, CHARS, me: () => me, pickChar, go, place: () => place, stats: () => STATS, show: (t) => { if (view3d) view3d.show(t); }, say: (t) => { if (net) net.say(t); }, act: (a) => { if (net) net.act(a); }, settings: openOld, hideMe: (v) => { if (view3d) view3d.hideMe(v); }, whoIs: (p) => { const f = $('dgPf'), i = f.querySelector('img'); if (!p.pic) { if (i) i.remove(); } else if (!i || i.getAttribute('src') !== p.pic) { const n = i || el('img'); n.alt = ''; n.draggable = false; n.src = p.pic; f.append(n); } if (p.name) { myName = p.name; showWho(); } } }); ui.resize(VW, VH, phone.matches); ui.place(place);
+    ui = m.createLobbyUI({ root: dgEl, CHARS, me: () => me, pickChar, go, place: () => place, stats: () => STATS, show: (t) => { if (view3d) view3d.show(t); }, say: (t) => { if (net) net.say(t); }, act: (a) => { if (!allowed(a)) return false; if (net) net.act(a); }, settings: openOld, hideMe: (v) => { if (view3d) view3d.hideMe(v); }, whoIs: (p) => { const f = $('dgPf'), i = f.querySelector('img'); if (!p.pic) { if (i) i.remove(); } else if (!i || i.getAttribute('src') !== p.pic) { const n = i || el('img'); n.alt = ''; n.draggable = false; n.src = p.pic; f.append(n); } if (p.name) { myName = p.name; showWho(); } } }); ui.resize(VW, VH, phone.matches); ui.place(place);
   }).catch((err) => console.error(err));
   // (the owner, 14 Dec 2026) the battle spells and the shop
   // Flicker: as far as that on their way (the stick's, or where they look), or the furthest there is to stand on before it
