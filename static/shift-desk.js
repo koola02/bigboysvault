@@ -136,24 +136,45 @@
     if (m >= am.from && m < pm.from) return { day: t.getUTCDay(), shift: 'AM', date: t }; if (m >= pm.from) return { day: t.getUTCDay(), shift: 'PM', date: t };
     return { day: (t.getUTCDay() + 6) % 7, shift: 'PM', date: new Date(t.getTime() - 864e5) };
   }
+  /* Who is meant by a name, of those in the list: their full name, with or without its accents; what they are also called; or a part of the full name,
+     if it can be one person only ("Alex Oak Jr." is Alexander Oak Jr.). */
+  function find(list, name) {
+    const plain = (t) => key(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim(), n = plain(name), w = n.split(' '); if (!n) return null;
+    const one = (f) => { const l = list.filter(f); return l.length === 1 ? l[0] : null; }, has = (p, f) => { const left = plain(p.name).split(' '); return w.length > 1 && w.every((x) => { const i = left.findIndex((y) => f(y, x)); return i >= 0 && left.splice(i, 1); }); };
+    return one((p) => plain(p.name) === n) || one((p) => plain(p.alias) === n) || one((p) => has(p, (y, x) => y === x)) || one((p) => has(p, (y, x) => y === x || (x.length > 2 && y.startsWith(x))));
+  }
+  /* Names typed or pasted, one on each line, with whatever is beside them ("- VL", "(17:00)"): who each is, and the line for the report, by their full name. */
+  function names(list, text) {
+    const out = [], seen = new Set();
+    for (const t of String(text || '').split(/[\n\t]+/).map((x) => squash(x).replace(/^(?:[-–—•*★>]|\d{1,3}[.)])\s*/, ''))) {
+      if (!t || /^(?:planned|unplanned|leaves?|vr (?:poc|queue)|rdot)\b[^a-z]*(?:(?:un)?planned leaves?)?[\s:()\d]*$/i.test(t)) continue;
+      const m = /^(.*?)(\s+[-–—]\s*.*|\s*\(.*\)\s*)?$/.exec(t), p = find(list, m[1]), name = p ? p.name : m[1]; if (seen.has(key(name))) continue; seen.add(key(name)); out.push({ p, name, line: name + (m[2] || '') });
+    }
+    return out;
+  }
   /* Which shift somebody's report is for, at a moment: their own (AM or PM), and for the PM shift until noon the one that began yesterday. */
   function shiftFor(half, when = new Date()) {
     const t = new Date(when.getTime() + 8 * 3600e3); if (half === 'PM' && t.getUTCHours() < 12) t.setUTCDate(t.getUTCDate() - 1);
     return { date: t.toISOString().slice(0, 10), shift: half };
   }
-  /* The report: who has a shift that day, agents by what they do. The PM shift is the GY shift in it. */
-  function report(d, { date, shift: half }) {
-    const day = new Date(`${date}T00:00:00Z`), on = d.people.filter((p) => !p.off && p.shift === half && p.days & (1 << day.getUTCDay())), agents = on.filter((p) => !p.lead).sort((a, b) => a.name.localeCompare(b.name)), by = (t) => agents.filter((p) => (p.task || '') === t).map((p) => p.name);
-    const leads = on.filter((p) => p.lead).sort((a, b) => (b.id === d.me) - (a.id === d.me) || a.name.localeCompare(b.name)).map((p) => p.name.split(' ')[0]), fpoc = by('fpoc'), multi = by(''), chat = by('chat');
-    const text = [`${day.toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })} | ${half === 'PM' ? 'GY' : 'AM'} Shift`, '', `SLs on shift: ${leads.join(' ') || 'NA'}`, '', `FPOC: ${fpoc.join(', ') || 'NA'}`, '', `Total HC: ${agents.length}`, '', `MULTI QUEUE TASK: ${multi.length}`, ...multi, '', `LIVE CHAT RV: ${chat.length}`, ...chat].join('\n');
-    return { text, total: agents.length, leads, fpoc, multi, chat };
+  /* The report: who has a shift that day, agents by what they do, and what was typed in by hand. Those on leave are out of the rest; the VR POCs are out of the
+     queues; those on rest day overtime are added. What is left blank isn't in it. The PM shift is the GY shift in it. `odd`: what to look at again. */
+  function report(d, { date, shift: half }, typed = {}) {
+    const day = new Date(`${date}T00:00:00Z`), team = d.people.filter((p) => !p.off), due = team.filter((p) => p.shift === half && p.days & (1 << day.getUTCDay())), [leaves, vr, rdot] = ['leaves', 'vr', 'rdot'].map((k) => names(team, typed[k]));
+    const away = new Set(leaves.map((x) => x.p)), on = due.filter((p) => !away.has(p)), agents = on.filter((p) => !p.lead).sort((a, b) => a.name.localeCompare(b.name)), poc = new Set(vr.map((x) => x.p)), by = (t) => agents.filter((p) => (p.task || '') === t).map((p) => p.name);
+    const leads = on.filter((p) => p.lead).sort((a, b) => (b.id === d.me) - (a.id === d.me) || a.name.localeCompare(b.name)).map((p) => p.name.split(' ')[0]), fpoc = by('fpoc'), multi = agents.filter((p) => !p.task && !poc.has(p)).map((p) => p.name), chat = by('chat'), more = rdot.filter((x) => !x.p || !on.includes(x.p));
+    const part = (name, l) => (l.length ? ['', `${name}: ${l.length}`, ...l.map((x) => x.line || x)] : []), total = agents.length + more.filter((x) => !x.p || !x.p.lead).length;
+    const text = [`${day.toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })} | ${half === 'PM' ? 'GY' : 'AM'} Shift`, '', `SLs on shift: ${leads.join(' ') || 'NA'}`, '', `FPOC: ${fpoc.join(', ') || 'NA'}`, ...part('Planned/Unplanned Leaves', leaves), '', `Total HC: ${total}`, '', `MULTI QUEUE TASK: ${multi.length}`, ...multi, ...part('VR POC', vr), '', `LIVE CHAT RV: ${chat.length}`, ...chat, ...part('RDOT', rdot)].join('\n');
+    const tell = (l, f, why) => { const x = l.filter(f).map((y) => y.name); return x.length ? [`${why}: ${x.join(', ')}`] : []; }, strange = (l) => tell(l, (x) => !x.p, 'Not on your team list'), extra = new Set(more.map((x) => x.p));
+    const odd = { leaves: [...strange(leaves), ...tell(leaves, (x) => x.p && !due.includes(x.p), 'No shift that day anyway')], vr: [...strange(vr), ...tell(vr, (x) => x.p && away.has(x.p), 'On leave'), ...tell(vr, (x) => x.p && !away.has(x.p) && !on.includes(x.p) && !extra.has(x.p), 'No shift that day, so not in the total')], rdot: [...strange(rdot), ...tell(rdot, (x) => x.p && on.includes(x.p), 'Has a shift already, so not counted twice')] };
+    return { text, total, count: { leaves: leaves.length, vr: vr.length, rdot: rdot.length }, odd };
   }
-  window.shiftDesk = { report, shiftFor, read, merge, mend, unpack, days, hours, shift, spell, nowIs };      // (for the checks: tests/browser/shift-desk.mjs)
+  window.shiftDesk = { report, shiftFor, names, find, read, merge, mend, unpack, days, hours, shift, spell, nowIs };      // (for the checks: tests/browser/shift-desk.mjs)
 
   // ---------------------------------------------------------------- the page
   const root = $('shiftDesk'); if (!root) return;
   const body = $('sdBody'), state = $('sdState'), undo = $('sdUndo'), DATA = '/me/shift-desk/data';
-  let rev = 0, desk = null, tab = 'task', job = null, busy = false, look = null, panel = null, side = false;
+  let rev = 0, desk = null, tab = 'task', job = null, typed = null, busy = false, look = null, panel = null, side = false;
   // the agents' table (false), of them those on Live Chat, and the shift leads' (true): each with its own search, filters and order
   const SIDES = [[false, 'Agents', (p) => !p.lead], ['chat', 'Live Chat', (p) => !p.lead && p.task === 'chat'], [true, 'Shift Leads', (p) => p.lead]], TASKS = [['', 'Multi Queue'], ['chat', 'Live Chat'], ['fpoc', 'FPOC']];
   const VIEW = new Map(SIDES.map((x) => x[0]).map((k) => [k, { find: '', only: {}, sort: { by: 'name', way: 1 } }]));
@@ -172,7 +193,7 @@
     try { const j = await ask(url, what); ({ rev, desk } = j); undo.hidden = !j.undo; say(done); return true; } catch (e) { say(not, true); toast(e.message, true); return false; } finally { busy = false; }
   }
   const keep = (change) => send(DATA, { rev, desk: { ...desk, ...change } }, 'Saving…', 'Saved', 'Not Saved');
-  undo.onclick = async () => { if (await send('/me/shift-desk/undo', { rev }, 'Going back…', 'Last Change Undone', 'Not Undone')) draw(); };
+  undo.onclick = async () => { if (await send('/me/shift-desk/undo', { rev }, 'Going back…', 'Last Change Undone', 'Not Undone')) { typed = null; draw(); } };
 
   const text = (v, ph = '') => { const i = el('input'); i.type = 'text'; i.value = v || ''; i.placeholder = ph; i.maxLength = 80; i.autocomplete = 'off'; return i; };
   const field = (name, node) => { const l = el('label', 'sd-f'); l.append(el('span', '', name), node); return l; };
@@ -271,12 +292,20 @@
   function drawTask() {
     if (!desk.people.length) { drawFound(); return; }
     const leads = desk.people.filter((p) => p.lead && !p.off), me = leads.find((p) => p.id === desk.me), fresh = () => shiftFor(me && me.shift ? me.shift : nowIs(desk.hours).shift); const v = job || { ...fresh(), on: false };
-    const top = el('div', 'sd-box sd-start'), start = btn('Start', 'sd-go', () => { job = { ...fresh(), on: true }; draw(); }), set = (x) => { job = { ...v, ...x }; draw(); }, who = el('select'), date = el('input');
+    const top = el('div', 'sd-box sd-start'), start = btn('Start', 'sd-go', async () => { if (!await flush()) return; job = { ...fresh(), on: true }; draw(); }), set = async (x) => { if (!await flush()) return; job = { ...v, ...x }; draw(); }, who = el('select'), date = el('input');
     who.append(...[[0, 'Choose Your Name'], ...leads.map((p) => [p.id, p.name])].map(([id, name]) => { const o = el('option', '', name); o.value = id; o.selected = id === (me ? me.id : 0); return o; })); who.onchange = async () => { if (await keep({ me: +who.value })) { job = job && { ...shiftFor((desk.people.find((p) => p.id === desk.me) || {}).shift || v.shift), on: job.on }; draw(); } };
     date.type = 'date'; date.value = v.date; date.onchange = () => { if (date.value) set({ date: date.value }); };
     top.append(start, field('Shift Lead', who), field('Date', date), group('Shift', picks([['AM', 'AM'], ['PM', 'PM']], (x) => x === v.shift, (x) => set({ shift: x })))); body.append(top); if (!v.on) return;
-    const { text: t } = report(desk, v), box = el('div', 'sd-box sd-report'), h = el('div', 'sd-h');
-    h.append(el('h2', 'h2', 'Task Allocation'), btn('Copy', 'sm', async () => { try { await navigator.clipboard.writeText(t); toast('Copied. Paste it in Slack.'); } catch (_) { toast('Select the text and copy it.', true); } })); box.append(h, el('pre', 'sd-out', t)); body.append(box);
+    // the report, and beside it what is typed in by hand: the report follows every letter, and it is kept for that shift
+    const id = `${v.date} ${v.shift}`; if (!typed || typed.id !== id) typed = { id, ...BLANK, ...(desk.alloc[id] || {}) };
+    const two = el('div', 'sd-alloc'), box = el('div', 'sd-box sd-report'), h = el('div', 'sd-h'), out = el('pre', 'sd-out'), side1 = el('div', 'sd-typed'), tell = [];
+    const show = () => { const x = report(desk, v, typed); out.textContent = x.text; tell.forEach((f) => f(x)); };
+    h.append(el('h2', 'h2', 'Task Allocation'), btn('Copy', 'sm', async () => { try { await navigator.clipboard.writeText(out.textContent); toast('Copied. Paste it in Slack.'); } catch (_) { toast('Select the text and copy it.', true); } })); box.append(h, out);
+    for (const [k, name, hint] of [['leaves', 'Planned/Unplanned Leaves', 'One name on each line, like: Full Name - VL'], ['vr', 'VR POC', 'One name on each line'], ['rdot', 'RDOT', 'One name on each line. Added to the Total HC.']]) {
+      const b = el('div', 'sd-box'), t = el('h2', 'h2'), a = el('textarea', 'sd-names'), w = el('div', 'sd-odd'); a.value = typed[k]; a.maxLength = 6000; a.placeholder = hint; a.spellcheck = false; a.setAttribute('aria-label', name);
+      a.oninput = () => { typed[k] = a.value; show(); say('Typing…'); clearTimeout(late); late = setTimeout(flush, 900); }; a.onblur = flush; tell.push((x) => { t.textContent = `${name}${x.count[k] ? ` (${x.count[k]})` : ''}`; w.replaceChildren(...x.odd[k].map((m) => el('p', '', m))); }); b.append(t, a, w); side1.append(b);
+    }
+    show(); two.append(box, side1); body.append(two);
   }
   function drawBoard() {
     if (!desk.people.length) { drawFound(); return; }
@@ -365,9 +394,10 @@
     });
     body.append(box);
   }
-  // The notes save themselves, a moment after the last letter.
-  let late = 0, notes = null; const unsaved = () => !!notes && notes.value.replace(/\r\n/g, '\n') !== desk.notes;
-  async function flush() { clearTimeout(late); if (!unsaved()) return true; if (busy) { late = setTimeout(flush, 300); return false; } return keep({ notes: notes.value }); }
+  // The notes, and what is typed in for a shift's report, save themselves, a moment after the last letter.
+  let late = 0, notes = null; const BLANK = { leaves: '', vr: '', rdot: '' }, unkept = () => { if (!typed) return false; const was = desk.alloc[typed.id] || BLANK; return Object.keys(BLANK).some((k) => typed[k] !== was[k] && (typed[k].trim() || was[k].trim())); };
+  const unsaved = () => (!!notes && notes.value.replace(/\r\n/g, '\n') !== desk.notes) || unkept();
+  async function flush() { clearTimeout(late); while (busy) await new Promise((done) => setTimeout(done, 40)); if (!unsaved()) return true; const { id, ...now } = typed || {}; return keep({ ...(notes ? { notes: notes.value } : {}), ...(unkept() ? { alloc: { ...desk.alloc, [id]: now } } : {}) }); }
   function drawNotes() {
     const top = el('div', 'sd-box'), acts = el('div', 'sd-acts'); acts.append(btn('Paste Box', '', () => paste())); top.append(acts); body.append(top);
     if (desk.boxes.length) {

@@ -7,7 +7,7 @@
 
 use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 /// How many of them are kept.
 const KEPT: i64 = 30;
@@ -54,6 +54,15 @@ pub struct Pasted {
     pub text: String,
 }
 
+/// What is typed in by hand for one shift's report: names, one on each line.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+#[serde(default)]
+pub struct Alloc {
+    pub leaves: String,
+    pub vr: String,
+    pub rdot: String,
+}
+
 /// When a shift begins and ends, in minutes after midnight.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
 pub struct Hours {
@@ -75,11 +84,13 @@ pub struct Desk {
     pub boxes: Vec<Pasted>,
     /// Which of the shift leads it belongs to (0: not said): their shift is the one the report is for.
     pub me: u32,
+    /// For each shift ("2026-12-21 PM"), what was typed in for its report; the last ones.
+    pub alloc: BTreeMap<String, Alloc>,
 }
 impl Default for Desk {
     fn default() -> Desk {
         let h = |lead, pm, from: u16, to: u16| Hours { lead, pm, from: from * 60, to: to * 60 };
-        Desk { people: vec![], queues: vec![], counts: vec![], hours: vec![h(false, false, 8, 20), h(false, true, 20, 8), h(true, false, 7, 19), h(true, true, 19, 7)], notes: String::new(), boxes: vec![], me: 0 }
+        Desk { people: vec![], queues: vec![], counts: vec![], hours: vec![h(false, false, 8, 20), h(false, true, 20, 8), h(true, false, 7, 19), h(true, true, 19, 7)], notes: String::new(), boxes: vec![], me: 0, alloc: BTreeMap::new() }
     }
 }
 
@@ -134,6 +145,13 @@ impl Desk {
         }
         self.people.sort_by_key(|p| p.name.to_lowercase());
         (self.queues, self.counts) = (lines(&self.queues), lines(&self.counts));
+        for a in self.alloc.values_mut() {
+            (a.leaves, a.vr, a.rdot) = (whole(&a.leaves, 6000), whole(&a.vr, 6000), whole(&a.rdot, 6000));
+        }
+        self.alloc.retain(|k, a| k.len() == 13 && k.is_ascii() && ![&a.leaves, &a.vr, &a.rdot].iter().all(|t| t.trim().is_empty()));
+        while self.alloc.len() > LINES {
+            self.alloc.pop_first();
+        }
         let given = std::mem::take(&mut self.hours);
         self.hours = Desk::default().hours.iter().map(|h| given.iter().find(|x| x.lead == h.lead && x.pm == h.pm && x.from < 1440 && x.to < 1440).copied().unwrap_or(*h)).collect();
         self.notes = whole(&self.notes, NOTES);
@@ -261,6 +279,9 @@ mod tests {
         assert_eq!((d.people.iter().map(|p| (p.name.as_str(), p.task.as_str())).collect::<Vec<_>>(), d.me), (vec![("Ash", ""), ("Extra", ""), ("Misty", "chat")], 1), "only whoever has that number and that name");
         let b = Desk { boxes: vec![Pasted { name: " A  List ".into(), text: "One\tTwo\r\n\n  Three".into(), ..Default::default() }, Pasted::default()], ..Default::default() }.clean().unwrap().boxes;
         assert_eq!(b, [Pasted { id: 1, name: "A List".into(), about: String::new(), text: "One\tTwo\n\n  Three".into() }], "kept as it was pasted");
+        let day = |n: u32| (format!("2026-{:02}-{:02} PM", n / 28 + 1, n % 28 + 1), Alloc { vr: "Ash\r\nMisty".into(), ..Default::default() });
+        let a = Desk { alloc: (0..70).map(day).chain([("nonsense".into(), day(1).1), ("2026-12-01 AM".into(), Alloc::default())]).collect(), ..Default::default() }.clean().unwrap().alloc;
+        assert_eq!((a.len(), a.last_key_value().unwrap().0.as_str(), a.values().next().unwrap().vr.as_str()), (LINES, "2026-03-14 PM", "Ash\nMisty"), "the last ones stay");
         let q = Desk { queues: vec![" One ".into(), "one".into(), "".into(), "Two".into()], hours: vec![], ..Default::default() }.clean().unwrap();
         assert_eq!((q.queues, q.hours.len()), (vec!["One".to_string(), "Two".into()], 4));
     }
