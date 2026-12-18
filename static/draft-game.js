@@ -595,7 +595,7 @@
     return cvs;
   }
   // (the owner, 14 Dec 2026: "maybe instead of per character make it per stat ... So it would be easier to compare") everything the admins can set, a list for each stat with everybody in it: static/draft-adjust.js
-  let ADJ = null; const adjusting = () => (ADJ ? Promise.resolve(ADJ) : import('/static/draft-adjust.js?v=213').then((m) => (ADJ = m)));
+  let ADJ = null; const adjusting = () => (ADJ ? Promise.resolve(ADJ) : import('/static/draft-adjust.js?v=214').then((m) => (ADJ = m)));
   function showAdjust() {
     const ch = $('dgChars'); if (ADJ && ADJ.unsaved(ch)) return;      // (typed and not saved yet: it is still there when the menu is opened again)
     ch.textContent = ''; adjusting().then((m) => { if (!STATS || !adjusts() || ch.firstChild) return; m.compare(el, ch, { CHARS, STATS, portrait, cmOf, CM, MIN_CM, MAX_CM, kept: (c, j) => {
@@ -928,7 +928,7 @@
   const onWar = (w, k) => { if (!war) return; war.take(w, k); if (w && place === 'field' && w.side !== camp && view3d) { camp = w.side; if (!homed) homeward(); } homed = false; };
   let war = null; const homeward = (whole) => { if (!view3d) return; const sp = inMatch() && ui ? ui.spot() : null, a = placeAt(WORLD, ownSide(), sp ? sp.i : net ? Math.abs(net.me() || 0) % 5 : 0); if (whole) Object.assign(P, WHOLE()); Object.assign(P, { x: a.x, y: a.y, face: a.f, z: 0, vz: 0, push: null, leap: null, jumped: false }); P.ox = P.oy = 0; land(); view3d.cam.yaw = -Math.PI / 2 - a.f; };
   import('/static/draft-mana.js?v=201').then((m) => { mana = m.createMana({ P, bag: () => (inLobby() ? null : shop), lv: () => (levels && !inLobby() && levels.level(net && net.me())) || 1, home: () => !!war && war.home(), after: myBar, root: dgEl, btns: [[skillEl, 'skill'], [powerEl, 'power']], hear }); }).catch((err) => console.error(err));
-  import('/static/draft-level.js?v=205').then((m) => { levels = m.createLevel({ root: dgEl, hear, btns: [atkEl, skillEl, powerEl], act: (a) => { if (net) net.act(a); }, off: () => inLobby() || !!(war && war.ended()), onUp: () => { if (view3d && !P.down) view3d.heal(1.1); } }); }).catch((err) => console.error(err));
+  import('/static/draft-level.js?v=206').then((m) => { levels = m.createLevel({ root: dgEl, hear, btns: [atkEl, skillEl, powerEl], act: (a) => { if (net) net.act(a); }, off: () => inLobby() || !!(war && war.ended()), onUp: () => { if (view3d && !P.down) view3d.heal(1.1); } }); }).catch((err) => console.error(err));
   import('/static/draft-war.js?v=221').then((m) => {
     war = m.createWar({ shop: () => shop,  root: dgEl, P, W: WORLD, CHARS, place: () => place, view3d: () => (view3d && !worldLoading ? view3d : null), hear, sendHit: (i, d) => { if (net) net.fort(i, d); }, sendKill: (n) => { if (net) net.beat(n); }, emote: (g) => { if (net) net.emote(g); }, where: (k) => { const o = net && net.others().find((q) => q.k === k); if (o) return o.e; const T = k - 2700000000; if (T >= 0 && T < 4) { const q = view3d && view3d.titans() && view3d.titans().all()[T]; return q ? q.e : null; } const c = view3d && view3d.creeps(), q = c && c.of(k); return q ? q.e : null; }, leave: goHome, again: homeward });
   }).catch((err) => console.error(err));

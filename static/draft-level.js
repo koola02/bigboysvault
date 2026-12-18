@@ -3,7 +3,7 @@
 // minutes. Level 4 is the character as they are; `plus` is how much every stat is above or below that, for draft-stats.js.
 // (the owner, 15 Dec 2026: "Attacks upgrade do not unlock based on the match clock, they unlock strictly through your Hero Level ... caps at Level 15 ... an indicator will show up above the attack button/s. The player will
 // manual click that to upgrade or unlock") So now: XP alone, fifteen levels, each of them a point for the basic attack, the second or the super, which is locked until level 3. What an upgrade does: static/draft-kits.js.
-// (the owner, 19 Dec 2026: "during level ups there should be no need to level up basic attack obviously, it grows automatically ... only skills are supposed to have manual levelling") the basic attack grows a little with every level by itself; a
+// (the owner, 19 Dec 2026: "during level ups there should be no need to level up basic attack obviously, it grows automatically ... only skills are supposed to have manual levelling") the basic attack grows by itself with every level from the fourth on; a
 // point, at level 2 and at every odd one, is for the second attack or the super.
 // Here: the badge and the bar of XP under the health, what has just given XP, Level Up, and over each attack's button the arrow that spends a point, the dots that count them, the lock on the super.
 import { tune } from '/static/draft-tune.js?v=201';
@@ -23,7 +23,7 @@ export function createLevel({ root, hear, onUp = () => {}, btns = [], act = () =
   // (fallen: not over the countdown, but as soon as they are back)
   let more = 0; function rise(l) {
     clearTimeout(upT); const d = document.getElementById('dgDown'); if (d && !d.hidden) { upT = setTimeout(() => { if (was) rise(was); }, 250); return; }
-    up.querySelector('b').textContent = l; up.querySelector('small').textContent = `All Stats +${more} · Stronger Basic Attack`; more = 0; up.hidden = true; void up.offsetWidth; up.hidden = false; upT = setTimeout(() => { up.hidden = true; }, 2200); hear('power_ready', { vol: 0.8, rate: 1.15 }); onUp(l);
+    up.querySelector('b').textContent = l; up.querySelector('small').textContent = `All Stats +${more}${l > 3 ? ' · Stronger Basic Attack' : ''}`; more = 0; up.hidden = true; void up.offsetWidth; up.hidden = false; upT = setTimeout(() => { up.hidden = true; }, 2200); hear('power_ready', { vol: 0.8, rate: 1.15 }); onUp(l);
   }
   // ---------------------------------------------------------------- the attack points
   // what has been asked for and the server hasn't said yet: [to what, when]; so the arrow goes at once, and is there again if nothing came of it

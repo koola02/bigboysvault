@@ -8,8 +8,8 @@
 //! skill. Level 3 - player can choose to upgrade 2nd or unlock super. Level 4 - choose attack to upgrade". So the five minutes give no level any more (the admins can have them back).
 //!
 //! (the owner, 19 Dec 2026) "during level ups there should be no need to level up basic attack obviously, it grows automatically (do this perfectly and balanced) while leveling up because only skills are supposed to have manual
-//! levelling": the basic attack's six upgrades are spread evenly over the fifteen levels, a little with each one; the points are the two skills' alone, nine of them: one at the start (the second attack), at level 2 and at every odd
-//! level after it. Both together are as many at every level as there were before, to within half a one, and the same at the fifteenth.
+//! levelling": the basic attack's six upgrades come half by half, one half with every level from the fourth on; the points are the two skills' alone, nine of them: one at the start (the second attack), at level 2 and at every odd
+//! level after it. Both together are exactly as many as before at every odd level, and half a one fewer at the even ones after the second.
 //!
 //! The server keeps them, one for everybody in a battle, for as long as that battle's war (src/draft_war.rs) lasts. What a level
 //! does to the stats is the page's: static/draft-level.js.
@@ -55,10 +55,12 @@ pub fn most() -> u32 {
     within("rule.levelmost", f64::from(MOST), 1.0, 100.0) as u32
 }
 
-/// How far the basic attack has grown by itself at this level, in its upgrades: 0 at the first, all six at the fifteenth.
+/// How far the basic attack has grown by itself at this level, in its upgrades: half of one with every level from the fourth on (when it could first be upgraded by hand), all six at the fifteenth.
 pub fn basic_at(level: u32) -> f64 {
-    f64::from(RANKS[0]) * f64::from(level.clamp(1, MOST) - 1) / f64::from(MOST - 1)
+    f64::from(RANKS[0]) * f64::from(level.clamp(BASIC_FROM, MOST) - BASIC_FROM) / f64::from(MOST - BASIC_FROM)
 }
+/// Up to this level the points are the skills' alone, as they were.
+const BASIC_FROM: u32 = 3;
 /// How many points there have been for the two skills by this level: the one that is the second attack itself, one at level 2, one at every odd level.
 pub fn points(level: u32) -> u32 {
     1 + u32::from(level >= 2) + level.saturating_sub(1) / 2
@@ -239,7 +241,7 @@ mod tests {
         l.creep(1, 79.0);
         assert_eq!(l.level(1), 1);
         l.creep(1, 11.0);
-        assert_eq!(l.told([1].into_iter(), 1, t)["all"][0], json!([1, 2, 10.0, 130.0, 0.429, 1, 0]), "what is over counts for the next one");
+        assert_eq!(l.told([1].into_iter(), 1, t)["all"][0], json!([1, 2, 10.0, 130.0, 0.0, 1, 0]), "what is over counts for the next one");
         // all of it: 5670 to the fifteenth, and no further
         assert_eq!((1..MOST).map(need).sum::<f64>(), 5670.0);
         l.creep(1, 5579.0);
@@ -287,11 +289,11 @@ mod tests {
         to(&mut l, 15);
         l.choose(1);
         assert_eq!((l.ranks()[&1], can(&l)), (RANKS.map(f64::from), [false; 3]));
-        // as much as before at every level (one for each of them), to within half of one, and all of it at the fifteenth
+        // as much as before (one for each level) at the odd levels, half of one less at the even ones from the fourth on, and all of it at the fifteenth
         for level in 1..=MOST {
             let all = basic_at(level) + f64::from(points(level));
-            assert!((all - f64::from(level)).abs() <= 0.58, "{level}: {all}");
-            assert!(level == 1 || basic_at(level) > basic_at(level - 1));
+            assert_eq!(all, f64::from(level) - if level > 2 && level % 2 == 0 { 0.5 } else { 0.0 }, "{level}");
+            assert!(level < 4 || basic_at(level) > basic_at(level - 1));
         }
         assert_eq!((points(MOST), RANKS[1] + RANKS[2], basic_at(MOST), basic_at(40)), (9, 9, 6.0, 6.0));
     }
