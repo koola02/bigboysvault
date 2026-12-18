@@ -143,14 +143,16 @@
     const one = (f) => { const l = list.filter(f); return l.length === 1 ? l[0] : null; }, has = (p, f) => { const left = plain(p.name).split(' '); return w.length > 1 && w.every((x) => { const i = left.findIndex((y) => f(y, x)); return i >= 0 && left.splice(i, 1); }); };
     return one((p) => plain(p.name) === n) || one((p) => plain(p.alias) === n) || one((p) => has(p, (y, x) => y === x)) || one((p) => has(p, (y, x) => y === x || (x.length > 2 && y.startsWith(x))));
   }
+  // The kinds of leave. With 1H or 2H after it, only that half of the shift; without, the whole day.
+  const LEAVE = '(?:vl|sl|el|loa|bl|ml|pl)', LINE = new RegExp(`^(.*?)(\\s+[-–—]\\s*.*|\\s*\\(.*\\)\\s*|\\s+${LEAVE}\\s*(?:[12]\\s*h)?)?$`, 'i'), KINDS = new RegExp(`\\b(${LEAVE})\\s*(?:([12])\\s*h)?\\b`, 'gi'), HALF_DAY = new RegExp(`\\b${LEAVE}[12]h\\b`, 'i');
   /* Names typed or pasted, one on each line, with whatever is beside them ("- VL", "(17:00)"): who each is, and the line for the report, by their full name. */
   function names(list, text) {
     const out = [], seen = new Set();
     for (const t of String(text || '').split(/[\n\t]+/).map((x) => squash(x).replace(/^(?:[-–—•*★>]|\d{1,3}[.)])\s*/, ''))) {
       if (!t || /^(?:planned|unplanned|leaves?|vr (?:poc|queue)|rdot)\b[^a-z]*(?:(?:un)?planned leaves?)?[\s:()\d]*$/i.test(t)) continue;
-      const m = /^(.*?)(\s+[-–—]\s*.*|\s*\(.*\)\s*|\s+(?:vl|sl|el)\s*(?:[12]\s*h)?)?$/i.exec(t), p = find(list, m[1]), name = p ? p.name : m[1]; if (seen.has(key(name))) continue; seen.add(key(name)); 
+      const m = LINE.exec(t), p = find(list, m[1]), name = p ? p.name : m[1]; if (seen.has(key(name))) continue; seen.add(key(name)); 
       // "el2h": emergency leave, the second half of the shift. Half a day: on leave, and at work as well
-      const beside = (m[2] || '').replace(/^\s+(?=[a-z])/i, ' - ').replace(/\b(vl|sl|el)\s*(?:([12])\s*h)?\b/gi, (_, k, n) => k.toUpperCase() + (n ? `${n}H` : '')); out.push({ p, name, line: name + beside, half: /\b(?:VL|SL|EL)[12]H\b/.test(beside) });
+      const beside = (m[2] || '').replace(/^\s+(?=[a-z])/i, ' - ').replace(KINDS, (_, k, n) => k.toUpperCase() + (n ? `${n}H` : '')); out.push({ p, name, line: name + beside, half: HALF_DAY.test(beside) });
     }
     return out;
   }
@@ -303,7 +305,7 @@
     const two = el('div', 'sd-alloc'), box = el('div', 'sd-box sd-report'), h = el('div', 'sd-h'), out = el('pre', 'sd-out'), side1 = el('div', 'sd-typed'), tell = [];
     const show = () => { const x = report(desk, v, typed); out.textContent = x.text; tell.forEach((f) => f(x)); };
     h.append(el('h2', 'h2', 'Task Allocation'), btn('Copy', 'sm', async () => { try { await navigator.clipboard.writeText(out.textContent); toast('Copied. Paste it in Slack.'); } catch (_) { toast('Select the text and copy it.', true); } })); box.append(h, out);
-    for (const [k, name, hint] of [['leaves', 'Planned/Unplanned Leaves', 'One name on each line:\nFull Name - VL\nHalf day: VL1H, VL2H, EL1H, EL2H, SL1H, SL2H'], ['vr', 'VR POC', 'One name on each line'], ['rdot', 'RDOT', 'One name on each line. Added to the Total HC.']]) {
+    for (const [k, name, hint] of [['leaves', 'Planned/Unplanned Leaves', 'One name on each line:\nFull Name - VL\nHalf day: add 1H or 2H, like VL1H'], ['vr', 'VR POC', 'One name on each line'], ['rdot', 'RDOT', 'One name on each line. Added to the Total HC.']]) {
       const b = el('div', 'sd-box'), t = el('h2', 'h2'), a = el('textarea', 'sd-names'), w = el('div', 'sd-odd'); a.value = typed[k]; a.maxLength = 6000; a.placeholder = hint; a.spellcheck = false; a.setAttribute('aria-label', name);
       a.oninput = () => { typed[k] = a.value; show(); say('Typing…'); clearTimeout(late); late = setTimeout(flush, 900); }; a.onblur = flush; tell.push((x) => { t.textContent = `${name}${x.count[k] ? ` (${x.count[k]})` : ''}`; w.replaceChildren(...x.odd[k].map((m) => el('p', '', m))); }); b.append(t, a, w); side1.append(b);
     }
