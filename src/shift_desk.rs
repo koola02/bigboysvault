@@ -28,6 +28,8 @@ pub struct Person {
     pub alias: String,
     /// A shift lead, not an agent.
     pub lead: bool,
+    /// What an agent always does when they have a shift: "chat" (Live Chat), "fpoc", or "" (the queues).
+    pub task: String,
     /// Their working days: 1 Sunday, 2 Monday, 4 Tuesday ... 64 Saturday, added up.
     pub days: u8,
     /// "AM", "PM", or "" when it isn't known.
@@ -71,11 +73,13 @@ pub struct Desk {
     pub hours: Vec<Hours>,
     pub notes: String,
     pub boxes: Vec<Pasted>,
+    /// Which of the shift leads it belongs to (0: not said): their shift is the one the report is for.
+    pub me: u32,
 }
 impl Default for Desk {
     fn default() -> Desk {
         let h = |lead, pm, from: u16, to: u16| Hours { lead, pm, from: from * 60, to: to * 60 };
-        Desk { people: vec![], queues: vec![], counts: vec![], hours: vec![h(false, false, 8, 20), h(false, true, 20, 8), h(true, false, 7, 19), h(true, true, 19, 7)], notes: String::new(), boxes: vec![] }
+        Desk { people: vec![], queues: vec![], counts: vec![], hours: vec![h(false, false, 8, 20), h(false, true, 20, 8), h(true, false, 7, 19), h(true, true, 19, 7)], notes: String::new(), boxes: vec![], me: 0 }
     }
 }
 
@@ -110,6 +114,9 @@ impl Desk {
                 return Err(format!("{} is on the list twice.", p.name));
             }
             p.days &= 127;
+            if p.lead || !["chat", "fpoc"].contains(&p.task.as_str()) {
+                p.task.clear();
+            }
             if !matches!((p.from, p.to), (Some(a), Some(b)) if a < 1440 && b < 1440) {
                 (p.from, p.to) = (None, None);
             }
@@ -121,6 +128,9 @@ impl Desk {
                 p.id = last;
                 ids.insert(last);
             }
+        }
+        if !self.people.iter().any(|p| p.lead && p.id == self.me) {
+            self.me = 0;
         }
         self.people.sort_by_key(|p| p.name.to_lowercase());
         (self.queues, self.counts) = (lines(&self.queues), lines(&self.counts));
@@ -143,6 +153,39 @@ impl Desk {
             }
         }
         Ok(self)
+    }
+}
+
+/// What was asked of whoever looks after the site, to be done to the lists the next time they are opened (src/desk.rs `inbox`): so that nobody's name has to
+/// be in this project for it.
+#[derive(Deserialize, Debug, Default)]
+#[serde(default)]
+pub struct Inbox {
+    pub people: Vec<Patch>,
+    pub me: Option<u32>,
+    /// What to say when it is done.
+    pub note: String,
+}
+/// Changes to somebody: only to the one with this number and this name.
+#[derive(Deserialize, Debug, Default)]
+#[serde(default)]
+pub struct Patch {
+    pub id: u32,
+    pub name: String,
+    pub task: Option<String>,
+    pub remove: bool,
+}
+impl Inbox {
+    pub fn apply(&self, desk: &mut Desk) {
+        for x in &self.people {
+            let is = |p: &Person| p.id == x.id && p.name == x.name;
+            if x.remove {
+                desk.people.retain(|p| !is(p));
+            } else if let (Some(p), Some(t)) = (desk.people.iter_mut().find(|p| is(p)), &x.task) {
+                p.task = t.clone();
+            }
+        }
+        desk.me = self.me.unwrap_or(desk.me);
     }
 }
 
@@ -209,6 +252,13 @@ mod tests {
         assert_eq!(serde_json::from_str::<Desk>(r#"{"people":[{"id":1,"name":"Ash"}]}"#).unwrap().people[0].to, None);
         assert!(with(&["Ash Oak", "ash  oak"]).clean().unwrap_err().contains("twice"));
         assert!(with(&[" "]).clean().is_err());
+        let mut d = with(&["Ash", "Misty", "Extra"]).clean().unwrap();
+        d.people[0].lead = true;
+        let i: Inbox = serde_json::from_str(r#"{"people":[{"id":2,"name":"Misty","task":"chat"},{"id":3,"name":"Somebody Else","remove":true},{"id":1,"name":"Extra","remove":true}],"me":1}"#).unwrap();
+        (d.people[0].id, d.people[1].id, d.people[2].id) = (1, 3, 2);
+        i.apply(&mut d);
+        let d = d.clean().unwrap();
+        assert_eq!((d.people.iter().map(|p| (p.name.as_str(), p.task.as_str())).collect::<Vec<_>>(), d.me), (vec![("Ash", ""), ("Extra", ""), ("Misty", "chat")], 1), "only whoever has that number and that name");
         let b = Desk { boxes: vec![Pasted { name: " A  List ".into(), text: "One\tTwo\r\n\n  Three".into(), ..Default::default() }, Pasted::default()], ..Default::default() }.clean().unwrap().boxes;
         assert_eq!(b, [Pasted { id: 1, name: "A List".into(), about: String::new(), text: "One\tTwo\n\n  Three".into() }], "kept as it was pasted");
         let q = Desk { queues: vec![" One ".into(), "one".into(), "".into(), "Two".into()], hours: vec![], ..Default::default() }.clean().unwrap();
