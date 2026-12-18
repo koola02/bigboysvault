@@ -30,6 +30,8 @@ pub struct Person {
     pub lead: bool,
     /// What an agent always does when they have a shift: "chat" (Live Chat), "fpoc", or "" (the queues).
     pub task: String,
+    /// Their name where the messages are sent, for mentioning them.
+    pub tag: String,
     /// Their working days: 1 Sunday, 2 Monday, 4 Tuesday ... 64 Saturday, added up.
     pub days: u8,
     /// "AM", "PM", or "" when it isn't known.
@@ -63,6 +65,17 @@ pub struct Alloc {
     pub rdot: String,
 }
 
+/// A message that is sent with a shift's report under it: to whom, what is on top (with blanks that are filled in, static/shift-desk.js `fill`), and whether the
+/// report comes from the tasks on, or whole.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+#[serde(default)]
+pub struct Message {
+    pub id: u32,
+    pub name: String,
+    pub top: String,
+    pub tasks: bool,
+}
+
 /// When a shift begins and ends, in minutes after midnight.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
 pub struct Hours {
@@ -86,11 +99,12 @@ pub struct Desk {
     pub me: u32,
     /// For each shift ("2026-12-21 PM"), what was typed in for its report; the last ones.
     pub alloc: BTreeMap<String, Alloc>,
+    pub messages: Vec<Message>,
 }
 impl Default for Desk {
     fn default() -> Desk {
         let h = |lead, pm, from: u16, to: u16| Hours { lead, pm, from: from * 60, to: to * 60 };
-        Desk { people: vec![], queues: vec![], counts: vec![], hours: vec![h(false, false, 8, 20), h(false, true, 20, 8), h(true, false, 7, 19), h(true, true, 19, 7)], notes: String::new(), boxes: vec![], me: 0, alloc: BTreeMap::new() }
+        Desk { people: vec![], queues: vec![], counts: vec![], hours: vec![h(false, false, 8, 20), h(false, true, 20, 8), h(true, false, 7, 19), h(true, true, 19, 7)], notes: String::new(), boxes: vec![], me: 0, alloc: BTreeMap::new(), messages: vec![] }
     }
 }
 
@@ -117,7 +131,7 @@ impl Desk {
         let (mut names, mut ids) = (HashSet::new(), HashSet::new());
         let mut last = self.people.iter().map(|p| p.id).filter(|id| *id < MOST).max().unwrap_or(0);
         for p in &mut self.people {
-            (p.name, p.alias, p.team) = (line(&p.name), line(&p.alias), line(&p.team));
+            (p.name, p.alias, p.team, p.tag) = (line(&p.name), line(&p.alias), line(&p.team), line(p.tag.trim_start_matches('@')));
             if p.name.is_empty() {
                 return Err("Somebody on the list has no name.".into());
             }
@@ -145,6 +159,10 @@ impl Desk {
         }
         self.people.sort_by_key(|p| p.name.to_lowercase());
         (self.queues, self.counts) = (lines(&self.queues), lines(&self.counts));
+        self.messages.truncate(LINES);
+        for (i, m) in self.messages.iter_mut().enumerate() {
+            (m.id, m.name, m.top) = (i as u32 + 1, line(&m.name), whole(&m.top, 4000));
+        }
         for a in self.alloc.values_mut() {
             (a.leaves, a.vr, a.rdot) = (whole(&a.leaves, 6000), whole(&a.vr, 6000), whole(&a.rdot, 6000));
         }
@@ -181,6 +199,7 @@ impl Desk {
 pub struct Inbox {
     pub people: Vec<Patch>,
     pub me: Option<u32>,
+    pub messages: Option<Vec<Message>>,
     /// What to say when it is done.
     pub note: String,
 }
@@ -191,6 +210,7 @@ pub struct Patch {
     pub id: u32,
     pub name: String,
     pub task: Option<String>,
+    pub tag: Option<String>,
     pub remove: bool,
 }
 impl Inbox {
@@ -199,11 +219,15 @@ impl Inbox {
             let is = |p: &Person| p.id == x.id && p.name == x.name;
             if x.remove {
                 desk.people.retain(|p| !is(p));
-            } else if let (Some(p), Some(t)) = (desk.people.iter_mut().find(|p| is(p)), &x.task) {
-                p.task = t.clone();
+            } else if let Some(p) = desk.people.iter_mut().find(|p| is(p)) {
+                p.task = x.task.clone().unwrap_or(std::mem::take(&mut p.task));
+                p.tag = x.tag.clone().unwrap_or(std::mem::take(&mut p.tag));
             }
         }
         desk.me = self.me.unwrap_or(desk.me);
+        if let Some(m) = &self.messages {
+            desk.messages = m.clone();
+        }
     }
 }
 
