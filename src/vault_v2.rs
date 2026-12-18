@@ -28,7 +28,7 @@ use std::{
     collections::HashSet,
     fs,
     path::{Path as FsPath, PathBuf},
-    sync::{Arc, LazyLock},
+    sync::{Arc, LazyLock, Mutex},
     time::Duration,
 };
 use tower_http::services::ServeFile;
@@ -42,6 +42,7 @@ pub(crate) fn routes() -> Router<App> {
         .route("/arcade/preview/phone", post(phone).fallback(nothing).layer(DefaultBodyLimit::max(2048)))
         .route("/arcade/preview/profile", get(read).post(save).fallback(nothing).layer(DefaultBodyLimit::max(8 * 1024 * 1024)))
         .route("/arcade/preview/pic/{name}", get(pic).fallback(nothing))
+        .route("/arcade/preview/leaders", get(leaders).fallback(nothing))
         .route("/arcade/preview/{*file}", get(asset).fallback(nothing))
 }
 
@@ -338,6 +339,54 @@ async fn phone(State(app): State<App>, req: Request) -> Response {
     })
 }
 
+// ---------------------------------------------------------------- who has won how often
+
+/// Whose end of which match is counted already (their number, the match's room), for as long as that match says it is over. Rooms are numbered anew when the
+/// server starts anew, and this is forgotten with them.
+static COUNTED: LazyLock<Mutex<HashSet<(i64, String)>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
+
+/// Each answer of a match passes here (src/draft_live.rs `talk`): once it is over, whoever is told so has one more match, and one more win if it was their
+/// side's. `room`: the match (`m12`); the open field is no match. `war`: what they are told of it.
+pub(crate) async fn result(app: &App, h: &HeaderMap, room: &str, war: &Value) {
+    if !room.strip_prefix('m').is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) || war.is_null() {
+        return;
+    }
+    let won = war["won"].as_u64();
+    if won.is_none() && COUNTED.lock().unwrap_or_else(|e| e.into_inner()).is_empty() {
+        return;
+    }
+    let (Some(side), Some(id)) = (war["side"].as_u64(), who(app, h).await) else { return };
+    let new = {
+        let (mut all, key) = (COUNTED.lock().unwrap_or_else(|e| e.into_inner()), (id, room.to_string()));
+        match won {
+            Some(_) => all.insert(key),
+            // (fought again in the same room)
+            None => {
+                all.remove(&key);
+                false
+            }
+        }
+    };
+    if let (true, Some(won)) = (new, won) {
+        let db = app.db_path.clone();
+        let sql = "INSERT INTO record(id, wins, games) VALUES(?1, ?2, 1) ON CONFLICT(id) DO UPDATE SET wins=wins+?2, games=games+1";
+        let _ = with_db(app, move |_| book(&db)?.execute(sql, params![id, i64::from(won == side)])).await;
+    }
+}
+
+/// `GET /arcade/preview/leaders`: the players' table on the lobby's big screen: the ten with the most wins, their matches beside.
+async fn leaders(State(app): State<App>, h: HeaderMap) -> Response {
+    if door(&app, &h).await.is_none() {
+        return missing();
+    }
+    let db = app.db_path.clone();
+    let sql = "SELECT p.name, r.wins, r.games FROM record r JOIN profiles p ON p.id=r.id WHERE r.wins>0 ORDER BY r.wins DESC, r.games, p.name LIMIT 10";
+    let top = with_db(&app, move |_| {
+        book(&db)?.prepare(sql)?.query_map([], |r| Ok(json!({ "n": r.get::<_, String>(0)?, "w": r.get::<_, i64>(1)?, "g": r.get::<_, i64>(2)? })))?.collect::<Result<Vec<Value>, _>>()
+    });
+    headers(top.await.map(|top| ok(json!({ "top": top }))).into_response())
+}
+
 // ---------------------------------------------------------------- the players' names and pictures
 
 /// `GET /arcade/preview/profile`: who one is in v2, in the words of today's profile window (src/draft_profile.rs).
@@ -387,7 +436,10 @@ async fn pic(State(app): State<App>, h: HeaderMap, name: Result<Path<String>, Pa
 fn book(db: &str) -> rusqlite::Result<Connection> {
     let b = Connection::open(place(db).unwrap_or_default().join("profiles.sqlite"))?;
     b.busy_timeout(Duration::from_secs(2))?;
-    b.execute_batch("CREATE TABLE IF NOT EXISTS profiles (id INTEGER PRIMARY KEY, name TEXT NOT NULL, photo BLOB NOT NULL)")?;
+    b.execute_batch(
+        "CREATE TABLE IF NOT EXISTS profiles (id INTEGER PRIMARY KEY, name TEXT NOT NULL, photo BLOB NOT NULL);
+         CREATE TABLE IF NOT EXISTS record (id INTEGER PRIMARY KEY, wins INTEGER NOT NULL, games INTEGER NOT NULL)",
+    )?;
     Ok(b)
 }
 
@@ -681,6 +733,39 @@ mod tests {
     }
 
     // ---------------------------------------------------------------- the door
+
+    /// A match that is over is counted once for each of its players, however often they are told; fought again in the same room it counts again. The open
+    /// field and the lobby are no matches, and nobody outside the door sees the table.
+    #[test]
+    fn a_won_match_is_counted_once() {
+        run(|s| async move {
+            let ((ana, a), (ben, b)) = (s.member("Ana", "member"), s.member("Ben", "member"));
+            s.opens(ana, true, &[]);
+            for (id, name) in [(ana, "Ana"), (ben, "Ben")] {
+                assert_eq!(profile(&s.app, id).await.unwrap().name, name);
+            }
+            let cookie = |who: &str| HeaderMap::from_iter([(header::COOKIE, HeaderValue::from_str(&format!("bbv_trainer={who}")).unwrap())]);
+            let (a1, b1, top) = (cookie(&a), cookie(&b), "/arcade/preview/leaders");
+            assert_eq!(s.json(&a, top).await, json!({ "top": [] }));
+            let (on, over) = (|side: u8| json!({ "side": side, "won": null }), |side: u8| json!({ "side": side, "won": 1 }));
+            for _ in 0..3 {
+                result(&s.app, &a1, "m7", &over(0)).await;
+                result(&s.app, &b1, "m7", &over(1)).await;
+                for room in ["field", "lobby", "m", "mx"] {
+                    result(&s.app, &b1, room, &over(1)).await;
+                }
+            }
+            result(&s.app, &b1, "m7", &Value::Null).await;
+            assert_eq!(s.json(&a, top).await, json!({ "top": [{ "n": "Ben", "w": 1, "g": 1 }] }));
+            for (who, side) in [(&a1, 1), (&b1, 0)] {
+                result(&s.app, who, "m7", &on(side)).await;
+                result(&s.app, who, "m7", &over(side)).await;
+            }
+            result(&s.app, &a1, "m8", &over(1)).await;
+            assert_eq!(s.json(&b, top).await, json!({ "top": [{ "n": "Ana", "w": 2, "g": 3 }, { "n": "Ben", "w": 1, "g": 2 }] }));
+            assert_eq!(s.get("", top).await.status(), 404);
+        });
+    }
 
     #[test]
     fn it_is_for_one_admin_or_for_everybody_signed_in() {

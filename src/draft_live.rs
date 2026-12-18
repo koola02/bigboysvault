@@ -1476,7 +1476,11 @@ pub async fn talk(game: Game, app: &App, h: &HeaderMap, body: Live) -> Res {
             }
         }
     }
+    let room = body.r.clone();
     let news = game.stage().tick(&id, body.clean(), Instant::now());
+    if let (Game::V2, Some(v)) = (game, &news) {
+        crate::vault_v2::result(app, h, &room, &v["war"]).await;
+    }
     Ok(match news {
         Some(v) => ok(v),
         None => fail(StatusCode::CONFLICT, "Ask again."),
