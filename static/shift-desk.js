@@ -148,7 +148,9 @@
     const out = [], seen = new Set();
     for (const t of String(text || '').split(/[\n\t]+/).map((x) => squash(x).replace(/^(?:[-–—•*★>]|\d{1,3}[.)])\s*/, ''))) {
       if (!t || /^(?:planned|unplanned|leaves?|vr (?:poc|queue)|rdot)\b[^a-z]*(?:(?:un)?planned leaves?)?[\s:()\d]*$/i.test(t)) continue;
-      const m = /^(.*?)(\s+[-–—]\s*.*|\s*\(.*\)\s*)?$/.exec(t), p = find(list, m[1]), name = p ? p.name : m[1]; if (seen.has(key(name))) continue; seen.add(key(name)); out.push({ p, name, line: name + (m[2] || '') });
+      const m = /^(.*?)(\s+[-–—]\s*.*|\s*\(.*\)\s*|\s+(?:vl|sl|el)\s*(?:[12]\s*h)?)?$/i.exec(t), p = find(list, m[1]), name = p ? p.name : m[1]; if (seen.has(key(name))) continue; seen.add(key(name)); 
+      // "el2h": emergency leave, the second half of the shift. Half a day: on leave, and at work as well
+      const beside = (m[2] || '').replace(/^\s+(?=[a-z])/i, ' - ').replace(/\b(vl|sl|el)\s*(?:([12])\s*h)?\b/gi, (_, k, n) => k.toUpperCase() + (n ? `${n}H` : '')); out.push({ p, name, line: name + beside, half: /\b(?:VL|SL|EL)[12]H\b/.test(beside) });
     }
     return out;
   }
@@ -157,11 +159,11 @@
     const t = new Date(when.getTime() + 8 * 3600e3); if (half === 'PM' && t.getUTCHours() < 12) t.setUTCDate(t.getUTCDate() - 1);
     return { date: t.toISOString().slice(0, 10), shift: half };
   }
-  /* The report: who has a shift that day, agents by what they do, and what was typed in by hand. Those on leave are out of the rest; the VR POCs are out of the
+  /* The report: who has a shift that day, agents by what they do, and what was typed in by hand. Those on leave are out of the rest, but for half a day; the VR POCs are out of the
      queues; those on rest day overtime are added. What is left blank isn't in it. The PM shift is the GY shift in it. `odd`: what to look at again. */
   function report(d, { date, shift: half }, typed = {}) {
     const day = new Date(`${date}T00:00:00Z`), team = d.people.filter((p) => !p.off), due = team.filter((p) => p.shift === half && p.days & (1 << day.getUTCDay())), [leaves, vr, rdot] = ['leaves', 'vr', 'rdot'].map((k) => names(team, typed[k]));
-    const away = new Set(leaves.map((x) => x.p)), on = due.filter((p) => !away.has(p)), agents = on.filter((p) => !p.lead).sort((a, b) => a.name.localeCompare(b.name)), poc = new Set(vr.map((x) => x.p)), by = (t) => agents.filter((p) => (p.task || '') === t).map((p) => p.name);
+    const away = new Set(leaves.filter((x) => !x.half).map((x) => x.p)), on = due.filter((p) => !away.has(p)), agents = on.filter((p) => !p.lead).sort((a, b) => a.name.localeCompare(b.name)), poc = new Set(vr.map((x) => x.p)), by = (t) => agents.filter((p) => (p.task || '') === t).map((p) => p.name);
     const leads = on.filter((p) => p.lead).sort((a, b) => (b.id === d.me) - (a.id === d.me) || a.name.localeCompare(b.name)).map((p) => p.name.split(' ')[0]), fpoc = by('fpoc'), multi = agents.filter((p) => !p.task && !poc.has(p)).map((p) => p.name), chat = by('chat'), more = rdot.filter((x) => !x.p || !on.includes(x.p));
     const part = (name, l) => (l.length ? ['', `${name}: ${l.length}`, ...l.map((x) => x.line || x)] : []), total = agents.length + more.filter((x) => !x.p || !x.p.lead).length;
     const text = [`${day.toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })} | ${half === 'PM' ? 'GY' : 'AM'} Shift`, '', `SLs on shift: ${leads.join(' ') || 'NA'}`, '', `FPOC: ${fpoc.join(', ') || 'NA'}`, ...part('Planned/Unplanned Leaves', leaves), '', `Total HC: ${total}`, '', `MULTI QUEUE TASK: ${multi.length}`, ...multi, ...part('VR POC', vr), '', `LIVE CHAT RV: ${chat.length}`, ...chat, ...part('RDOT', rdot)].join('\n');
@@ -240,7 +242,7 @@
     const go = btn('Save', '', async () => {
       if (!box.value.trim() && !about.value.trim()) { box.focus(); toast('Paste or type something first.', true); return; }
       const it = { id: b ? b.id : 0, name: squash(name.value) || 'No Name', about: about.value, text: box.value }; go.disabled = true;
-      if (await keep({ boxes: b ? desk.boxes.map((x) => (x.id === b.id ? it : x)) : [...desk.boxes, it] })) { close(); tab = 'notes'; draw(); scrollTo(0, 0); toast('Saved, as you pasted it.'); } else go.disabled = false;
+      if (await keep({ boxes: b ? desk.boxes.map((x) => (x.id === b.id ? it : x)) : [...desk.boxes, it] })) { close(); draw(); toast('Saved, as you pasted it.'); } else go.disabled = false;
     });
     const list = () => { const got = read(box.value, side === true); return got.people.filter((p) => p.days && p.shift).length >= 3 ? got : null; };
     const up = btn('Update My Team List', 'ghost', async () => {
@@ -256,7 +258,12 @@
       if (gone.length) seen.append(el('p', '', `On your list, but not in this one: ${gone.slice(0, 12).map((p) => p.name).join(', ')}${gone.length > 12 ? ` and ${gone.length - 12} more` : ''}.`), picks([[false, 'Keep Them'], [true, 'Mark As Inactive']], (v) => rest === v, (v) => { rest = v; up.disabled = !(m.added + m.changed || rest); }));
       up.disabled = !(m.added + m.changed || (rest && gone.length));
     };
-    box.oninput = show; acts.append(up, go); n.append(field('Name', name), field('Description Or Instructions', about), field('Paste Here', box), seen, acts); show(); (b ? box : name).focus();
+    box.oninput = show; acts.append(up, go); n.append(field('Name', name), field('Description Or Instructions', about), field('Paste Here', box), seen, acts); show();
+    // those that were saved before
+    if (!b && desk.boxes.length) {
+      const ul = el('ul', 'sd-list'); n.append(el('h2', 'h2', 'Saved Before'), ul);
+      desk.boxes.forEach((x) => { const li = el('li', 'sd-line'); li.append(el('span', '', x.name), btn('Open', 'ghost sm', () => { close(); paste(x); }), btn('Remove', 'ghost sm', async () => { if (await sure(`Remove ${x.name}?`, 'Remove') && await keep({ boxes: desk.boxes.filter((y) => y.id !== x.id) })) li.remove(); })); ul.append(li); });
+    } (b ? box : name).focus();
   }
 
   // Somebody's hours: their own, or their shift's.
@@ -280,13 +287,8 @@
   // ---- the dashboard: what is in the lists, at a glance
   const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
   const open = (f = {}, lead = false) => { side = lead; Object.assign(VIEW.get(lead), { find: '', only: Object.fromEntries(Object.entries({ ...f, ...(desk.people.some((p) => p.off) ? { off: ['Active'] } : {}) }).map(([k, l]) => [k, new Set(l)])) }); tab = 'people'; draw(); scrollTo(0, 0); };
-  /* The people are in the notes, pasted there as they were in the sheet: put in order with one tap. */
   function drawFound() {
-    const got = read(desk.notes), n = got.people.filter((p) => p.lead).length, box = el('div', 'sd-box');
-    if (got.people.filter((p) => p.days || p.shift).length < 3) { box.append(el('h2', 'h2', 'Start With Your Team'), el('p', '', 'Copy your agents from your Google Sheet and paste them in your repository. The dashboard fills itself.'), btn('Open My Repository', '', () => open())); body.append(box); return; }
-    const go = btn('Create My Repository', '', async () => { go.disabled = true; const m = merge([], got, desk.hours); if (await keep({ people: m.people })) { draw(); toast(`${m.added} people are in your repository.`); } else go.disabled = false; });
-    box.append(el('h2', 'h2', `Your Notes Have ${many(got.people.length - n, 'Agent')}${n ? ` And ${many(n, 'Shift Lead')}` : ''}`), el('p', '', 'Put them in your repository: one list, in order, that the dashboard and the reports use. E-mail addresses are left out, and your notes stay as they are.'));
-    if (got.odd.length) { const u = el('ul'), w = el('div', 'sd-seen'); got.odd.forEach((t) => u.append(el('li', '', t))); w.append(el('p', '', 'Please check:'), u); box.append(w); } box.append(go); body.append(box);
+    const box = el('div', 'sd-box'); box.append(el('h2', 'h2', 'Start With Your Team'), el('p', '', 'Copy your agents from your Google Sheet and paste them in your repository. The dashboard fills itself.'), btn('Open My Repository', '', () => open())); body.append(box);
   }
   // ---- the first tab: one button, and the report is there
   function drawTask() {
@@ -301,7 +303,7 @@
     const two = el('div', 'sd-alloc'), box = el('div', 'sd-box sd-report'), h = el('div', 'sd-h'), out = el('pre', 'sd-out'), side1 = el('div', 'sd-typed'), tell = [];
     const show = () => { const x = report(desk, v, typed); out.textContent = x.text; tell.forEach((f) => f(x)); };
     h.append(el('h2', 'h2', 'Task Allocation'), btn('Copy', 'sm', async () => { try { await navigator.clipboard.writeText(out.textContent); toast('Copied. Paste it in Slack.'); } catch (_) { toast('Select the text and copy it.', true); } })); box.append(h, out);
-    for (const [k, name, hint] of [['leaves', 'Planned/Unplanned Leaves', 'One name on each line, like: Full Name - VL'], ['vr', 'VR POC', 'One name on each line'], ['rdot', 'RDOT', 'One name on each line. Added to the Total HC.']]) {
+    for (const [k, name, hint] of [['leaves', 'Planned/Unplanned Leaves', 'One name on each line, like: Full Name - VL. Half day: VL1H, VL2H, EL1H, EL2H, SL1H, SL2H'], ['vr', 'VR POC', 'One name on each line'], ['rdot', 'RDOT', 'One name on each line. Added to the Total HC.']]) {
       const b = el('div', 'sd-box'), t = el('h2', 'h2'), a = el('textarea', 'sd-names'), w = el('div', 'sd-odd'); a.value = typed[k]; a.maxLength = 6000; a.placeholder = hint; a.spellcheck = false; a.setAttribute('aria-label', name);
       a.oninput = () => { typed[k] = a.value; show(); say('Typing…'); clearTimeout(late); late = setTimeout(flush, 900); }; a.onblur = flush; tell.push((x) => { t.textContent = `${name}${x.count[k] ? ` (${x.count[k]})` : ''}`; w.replaceChildren(...x.odd[k].map((m) => el('p', '', m))); }); b.append(t, a, w); side1.append(b);
     }
@@ -330,9 +332,7 @@
     table('Agents By Team Leader', 'Team', teams.map((t) => [t, agents.filter((p) => (p.team || 'No Team Yet') === t), t === 'No Team Yet' ? null : () => open({ team: [t] })]));
     const todo = on.filter((p) => !p.days || !p.shift), last = el('div', 'sd-box'), ul = el('ul', 'sd-todo'), line = (t, name, go) => { const li = el('li'); li.append(el('span', '', t), btn(name, 'soft sm', go)); ul.append(li); };
     if (todo.length) line(`${many(todo.length, 'person', 'people')} without days or shift: ${todo.slice(0, 8).map((p) => p.name).join(', ')}${todo.length > 8 ? '…' : ''}`, 'Complete', () => open({ fix: ['Days Or Shift Missing'] }, todo.every((p) => p.lead)));
-    if (!desk.queues.length) line('No queues yet. They are needed to assign tasks.', 'Add', () => { tab = 'queues'; draw(); scrollTo(0, 0); }); if (!desk.counts.length) line('No end of shift counts yet. They are needed for the report.', 'Add', () => { tab = 'queues'; draw(); scrollTo(0, 0); });
     if (ul.children.length) { last.append(el('h2', 'h2', 'Still Needed'), ul); body.append(last); }
-    if (desk.queues.length || desk.counts.length) { const q = el('div', 'sd-box'); [['Queues', desk.queues], ['End Of Shift Counts', desk.counts]].forEach(([n, x]) => { if (x.length) q.append(el('h2', 'h2', `${n} (${x.length})`), el('p', '', x.join(' · '))); }); body.append(q); }
   }
   function drawPeople() {
     const v = VIEW.get(side), filters = FILTERS.get(side), [, what, of1] = SIDES.find((x) => x[0] === side), mine = desk.people.filter(of1);
@@ -370,57 +370,18 @@
     for (const [by, name] of [['name', 'Name'], ['days', 'Shift'], ['shift', 'AM/PM'], ['hours', 'Schedule'], ['team', side === true ? 'Team' : 'Lead'], ['today', 'Today']]) { const h = el('th'), b = el('button', '', name); h.scope = 'col'; h.dataset.by = by; b.type = 'button'; b.onclick = () => { v.sort = { by, way: v.sort.by === by ? -v.sort.way : 1 }; list(); }; h.append(b); hr.append(h); } { const h = el('th'); h.scope = 'col'; h.append(el('span', 'sr', 'Edit')); hr.append(h); } hd.append(hr); t.append(hd, tb);
     q.type = 'search'; q.placeholder = side === true ? 'Find A Shift Lead' : 'Find A Name Or Team Leader'; q.setAttribute('aria-label', q.placeholder); q.value = v.find; q.oninput = () => { v.find = q.value; list(); }; { const bar = el('div', 'sd-h'); bar.append(head, all); fold.append(press, picked); const find1 = el('div', 'sd-find'); find1.append(q, fold); box.append(bar, find1, chosen, t); } list(); body.append(sides, box);
   }
-  function drawLines(k, title, hint, ph) {
-    const box = el('div', 'sd-box'), ul = el('ul', 'sd-list'), row = el('form', 'sd-add'), i = text('', ph), b = el('button', 'btn', 'Add'), l = desk[k]; i.id = `sd-${k}`; i.setAttribute('aria-label', ph);
-    const add = async (m) => { if (m.length && await keep({ [k]: [...l, ...m] })) { draw(); $(i.id).focus(); } };
-    // several lines at once
-    i.onpaste = (e) => { const m = e.clipboardData.getData('text').split(/[\n\t]+/).map(squash).filter(Boolean); if (m.length > 1) { e.preventDefault(); add(m); } };
-    l.forEach((t, n) => {
-      const li = el('li', 'sd-line'), up = btn('Up', 'ghost sm', async () => { const c = [...l]; [c[n - 1], c[n]] = [c[n], c[n - 1]]; if (await keep({ [k]: c })) draw(); }), x = btn('Remove', 'ghost sm', async () => { if (await keep({ [k]: l.filter((_, j) => j !== n) })) draw(); });
-      up.disabled = !n; up.setAttribute('aria-label', `Move ${t} Up`); x.setAttribute('aria-label', `Remove ${t}`); li.append(el('span', '', t), up, x); ul.append(li);
-    });
-    row.append(i, b); row.onsubmit = (e) => { e.preventDefault(); add([squash(i.value)].filter(Boolean)); };
-    box.append(el('h2', 'h2', title), el('p', '', hint)); if (l.length) box.append(ul); box.append(row); body.append(box);
-  }
-  function drawHours() {
-    const box = el('div', 'sd-box'); box.append(el('h2', 'h2', 'When Each Shift Starts And Ends'), el('p', '', 'Philippine time.'));
-    desk.hours.forEach((h, n) => {
-      const two = el('div', 'sd-two'), g = el('div', 'sd-f'), name = `${h.lead ? 'Shift Leads' : 'Agents'} ${h.pm ? 'PM' : 'AM'}`;
-      for (const k of ['from', 'to']) {
-        const i = el('input'); i.type = 'time'; i.value = stamp(h[k]); i.setAttribute('aria-label', `${name} ${k === 'from' ? 'Start' : 'End'}`); two.append(i);
-        i.onchange = async () => { const m = unstamp(i.value); if (m == null || !await keep({ hours: desk.hours.map((x, j) => (j === n ? { ...x, [k]: m } : x)) })) i.value = stamp(desk.hours[n][k]); };
-      }
-      g.append(el('span', '', name), two); box.append(g);
-    });
-    body.append(box);
-  }
-  // The notes, and what is typed in for a shift's report, save themselves, a moment after the last letter.
-  let late = 0, notes = null; const BLANK = { leaves: '', vr: '', rdot: '' }, unkept = () => { if (!typed) return false; const was = desk.alloc[typed.id] || BLANK; return Object.keys(BLANK).some((k) => typed[k] !== was[k] && (typed[k].trim() || was[k].trim())); };
-  const unsaved = () => (!!notes && notes.value.replace(/\r\n/g, '\n') !== desk.notes) || unkept();
-  async function flush() { clearTimeout(late); while (busy) await new Promise((done) => setTimeout(done, 40)); if (!unsaved()) return true; const { id, ...now } = typed || {}; return keep({ ...(notes ? { notes: notes.value } : {}), ...(unkept() ? { alloc: { ...desk.alloc, [id]: now } } : {}) }); }
-  function drawNotes() {
-    const top = el('div', 'sd-box'), acts = el('div', 'sd-acts'); acts.append(btn('Paste Box', '', () => paste())); top.append(acts); body.append(top);
-    if (desk.boxes.length) {
-      const all = el('div', 'sd-boxes');
-      desk.boxes.forEach((b) => {
-        const c = el('div', 'sd-box sd-kept'), h = el('div', 'sd-h'); h.append(el('h2', 'h2', b.name), btn('Edit', 'ghost sm', () => paste(b)), btn('Remove', 'ghost sm', async () => { if (await sure(`Remove ${b.name}?`, 'Remove') && await keep({ boxes: desk.boxes.filter((x) => x.id !== b.id) })) draw(); }));
-        c.append(h); if (b.about.trim()) c.append(el('p', 'sd-what', b.about.trim())); if (b.text.trim()) c.append(el('pre', 'sd-text', b.text.replace(/\s+$/, ''))); all.append(c);
-      });
-      body.append(all);
-    }
-    const box = el('div', 'sd-box'), a = el('textarea', 'sd-notes'); a.value = desk.notes; a.maxLength = 40000; a.placeholder = 'Type Or Paste Here'; a.setAttribute('aria-label', 'Notes');
-    a.oninput = () => { say('Typing…'); clearTimeout(late); late = setTimeout(flush, 900); }; a.onblur = flush; notes = a; box.append(el('h2', 'h2', 'Notes'), el('p', '', 'Rules, report wording, or anything else. It saves by itself.'), a); body.append(box);
-  }
+  // What is typed in for a shift's report saves itself, a moment after the last letter.
+  let late = 0; const BLANK = { leaves: '', vr: '', rdot: '' }, unkept = () => { if (!typed) return false; const was = desk.alloc[typed.id] || BLANK; return Object.keys(BLANK).some((k) => typed[k] !== was[k] && (typed[k].trim() || was[k].trim())); };
+  async function flush() { clearTimeout(late); while (busy) await new Promise((done) => setTimeout(done, 40)); if (!unkept()) return true; const { id, ...now } = typed; return keep({ alloc: { ...desk.alloc, [id]: now } }); }
   // The open filters close by a tap beside them, or Escape. (The path: a tapped choice is drawn anew, and no longer in the page by now.)
   document.addEventListener('click', (e) => { if (panel && panel.at.isConnected && !e.composedPath().includes(panel.at)) panel.close(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && panel && panel.at.isConnected && !document.querySelector('.sd-sheet')) panel.close(); });
   function draw() {
-    document.querySelectorAll('.sd-tabs [data-tab]').forEach((b) => { const on = b.dataset.tab === tab; b.setAttribute('aria-selected', String(on)); b.classList.toggle('on', on); }); notes = null; body.replaceChildren();
-    if (tab === 'task') drawTask(); else if (tab === 'board') drawBoard(); else if (tab === 'people') drawPeople(); else if (tab === 'hours') drawHours(); else if (tab === 'notes') drawNotes();
-    else { drawLines('queues', 'Queues', 'The tasks you assign people to. You can paste several at once, one on each line.', 'Queue Name'); drawLines('counts', 'End Of Shift Counts', 'What you count for the report, in the order you want it.', 'Count Name'); }
+    document.querySelectorAll('.sd-tabs [data-tab]').forEach((b) => { const on = b.dataset.tab === tab; b.setAttribute('aria-selected', String(on)); b.classList.toggle('on', on); }); body.replaceChildren();
+    if (tab === 'task') drawTask(); else if (tab === 'board') drawBoard(); else drawPeople();
   }
   document.querySelectorAll('.sd-tabs [data-tab]').forEach((b) => { b.onclick = async () => { if (!desk || !await flush()) return; tab = b.dataset.tab; draw(); }; });
-  addEventListener('beforeunload', (e) => { if (desk && unsaved()) { flush(); e.preventDefault(); } });
+  addEventListener('beforeunload', (e) => { if (desk && unkept()) { flush(); e.preventDefault(); } });
   ask(DATA).then(async (j) => {
     ({ rev, desk } = j); undo.hidden = !j.undo; if (j.note) toast(j.note); const m = mend(desk.people); if (m.mended && await keep({ people: m.people })) toast(`${many(m.mended, 'name')} put right: the days and shift are in their own columns now.`); draw();
   }).catch((e) => { body.replaceChildren(el('p', 'me-empty', e.message)); });

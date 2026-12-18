@@ -66,7 +66,6 @@
 .sd input[type="text"], .sd input[type="search"], .sd input[type="time"], .sd textarea { width: 100%; min-height: 44px; font-size: 1rem; }
 .sd input[type="time"], .sd input[type="date"] { padding: 0 12px; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--fill); color: var(--text); color-scheme: dark; font-family: inherit; }
 .sd textarea { min-height: 150px; padding: 12px; resize: vertical; line-height: 1.5; }
-.sd .sd-notes { min-height: 50dvh; }
 .sd .sd-about { min-height: 72px; }
 .sd .sd-paste { min-height: 220px; }
 .sd-start { display: flex; flex-wrap: wrap; align-items: end; gap: 14px; }
@@ -79,10 +78,6 @@
 .sd-odd p { color: #ffd9a8; font-size: .8125rem; }
 @media (max-width: 699px) { .sd-alloc { grid-template-columns: 1fr; } }
 .sd-out { margin: 0; padding: 12px 14px; border-radius: var(--r-sm); background: var(--fill); font: 400 .875rem/1.45 var(--font); white-space: pre-wrap; user-select: text; }
-.sd-boxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr)); align-items: start; gap: 8px; }
-.sd-kept .sd-h h2 { overflow-wrap: anywhere; }
-.sd-what { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .875rem; }
-.sd-text { max-height: 260px; margin: 0; padding: 8px 10px; overflow: auto; border-radius: var(--r-sm); background: var(--fill); font: 400 .8125rem/1.45 var(--font); white-space: pre-wrap; tab-size: 4; }
 .sd-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .sd-pick { display: flex; flex-wrap: wrap; gap: 6px; }
 .sd-pick .chip { min-height: 44px; min-width: 48px; justify-content: center; }
@@ -102,9 +97,6 @@
 .sd-line:first-child { border-top: 0; }
 .sd-line span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .sd-line .btn { min-height: 40px; }
-.sd-add { display: flex; gap: 8px; }
-.sd-add input { flex: 1; min-width: 0; }
-.sd-add .btn { min-height: 44px; }
 .sd-days .now { color: var(--gold-hi); background: var(--gold-tint); }
 .sd-sum th:first-child { width: 46%; }
 .sd-sum thead th:first-child { text-align: left; }
