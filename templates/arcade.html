@@ -7,33 +7,9 @@
   <div class="tr-head"><h1 class="h1">Vault Arcade</h1></div>
   <div class="va-grid">
     <a class="va-tile" href="/arcade/vault-war">
-      <span class="va-pic"><img src="/static/vault-war/cover.webp?v=1" width="1280" height="800" alt="Vault War: Kurohime And Kaede, Back To Back"></span>
+      <span class="va-pic"><img src="/static/vault-war/cover.webp?v=2" width="1280" height="800" alt="Vault War: Kurohime With Her Scythe"></span>
       <span class="va-t"><b>Vault War</b><small>Anime Arena Battles</small></span>
     </a>
-    {% if let Some(v2) = preview %}
-    <a class="va-tile" style="grid-column:1" href="/arcade/preview/" id="vaPreview">
-      <span class="va-pic"><img src="/arcade/preview/{{ v2.cover }}" width="1280" height="800" alt=""></span>
-      <span class="va-t"><b>{{ v2.label }}</b><small>{% if v2.public %}Anime Arena Battles{% else %}Private Preview{% endif %}</small></span>
-    </a>
-    <script>
-      (() => {
-        const tile = document.getElementById('vaPreview');
-        const check = async () => {
-          tile.style.display = 'none';
-          try {
-            const r = await fetch(tile.href, {method:'HEAD', cache:'no-store'});
-            if (r.ok && !document.hidden) tile.style.display = '';
-          } catch {}
-        };
-        window.addEventListener('pagehide', () => tile.style.display = 'none');
-        window.addEventListener('pageshow', e => { if (e.persisted) check() });
-        document.addEventListener('visibilitychange', () => {
-          if (document.hidden) tile.style.display = 'none';
-          else check();
-        });
-      })();
-    </script>
-    {% endif %}
   </div>
 </section>
 {% endblock %}

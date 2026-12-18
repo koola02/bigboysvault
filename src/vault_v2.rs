@@ -1,6 +1,6 @@
-//! Vault War v2, behind its private door: a second version of the game, apart from today's. Its page and its files lie on the data volume beside the
-//! database, in `arcade-preview/` (`manifest.json` and `content/`), never in the repository. It speaks the same match protocol as today's game
-//! (src/draft_live.rs), with players, matches, names and pictures of its own; only the numbers the admins have set are the same for both.
+//! Vault War: the game itself, the one Unity draws (it began as v2, beside the first one, which left on 19 Dec 2026). Its page and its files lie on the data volume beside the
+//! database, in `arcade-preview/` (`manifest.json` and `content/`), never in the repository. Its matches are
+//! src/draft_live.rs's, with players, names and pictures of their own (`Game::V2`).
 //!
 //! The manifest says who may open it: one admin (`trainer_id`) or, with `"public": true`, everybody who is signed in. For anybody else there is nothing:
 //! every address below answers 404, whatever is asked and however, and the door is looked at before anything they send is read.
@@ -175,18 +175,9 @@ pub(crate) async fn who(app: &App, h: &HeaderMap) -> Option<i64> {
     door(app, h).await.map(|g| g.id)
 }
 
-/// The button in the Arcade, for whoever may open v2.
-pub(crate) struct Tile {
-    pub label: String,
-    /// Its picture's name.
-    pub cover: &'static str,
-    pub public: bool,
-}
-
-pub(crate) async fn tile(app: &App, h: &HeaderMap) -> Option<Tile> {
-    let p = look(app, h).await?.preview;
-    let cover = if p.path("cover.webp").is_some() { "cover.webp" } else { "cover.jpg" };
-    Some(Tile { label: p.manifest.label, cover, public: p.manifest.public })
+/// May they open the game (src/draft.rs `game`)?
+pub(crate) async fn may_open(app: &App, h: &HeaderMap) -> bool {
+    look(app, h).await.is_some()
 }
 
 // ---------------------------------------------------------------- how it is answered
@@ -879,11 +870,10 @@ mod tests {
             }
             let data = s.json(&plain, &format!("{V2}/data")).await;
             assert_eq!((&data["public"], &data["admin"]), (&json!(true), &json!(false)));
-            // the button, for those who may open it
-            let tile = r#"href="/arcade/preview/""#;
-            let page = s.page(&plain, "/arcade").await;
-            assert!(page.contains(tile) && !page.contains("Private Preview"));
-            assert!(!s.page("", "/arcade").await.contains(tile));
+            // the Arcade's one tile leads them in, and a stranger to the front door
+            let door = r#"name="next" value="/arcade/vault-war""#;
+            assert!(s.page(&plain, "/arcade").await.contains(r#"href="/arcade/vault-war""#));
+            assert!(!s.page(&plain, "/arcade/vault-war").await.contains(door) && s.page("", "/arcade/vault-war").await.contains(door));
         });
     }
 
@@ -1071,25 +1061,20 @@ mod tests {
     }
 
     #[test]
-    fn its_data_is_what_todays_page_is_given() {
+    fn its_data_is_what_the_game_starts_with() {
         run(|s| async move {
             let (boss, his) = s.member("Example Admin", "admin");
             s.opens(boss, false, &[]);
-            let page = s.page(&his, "/arcade/vault-war").await;
-            let held = |name: &str| {
-                let text = page.split_once(&format!("{name}=\"")).unwrap().1.split_once('"').unwrap().0;
-                let signs = [("&#34;", "\""), ("&#39;", "'"), ("&#60;", "<"), ("&#62;", ">"), ("&#38;", "&")];
-                let text = signs.iter().fold(text.to_string(), |t, (code, sign)| t.replace(code, sign));
-                serde_json::from_str::<Value>(&text).unwrap()
-            };
+            let Ok(draft::Start { lib, files, tune }) = draft::start(&s.app).await else { panic!("nothing to start with") };
+            let held = |text: &str| serde_json::from_str::<Value>(text).unwrap();
             let r = s.get(&his, &format!("{V2}/data")).await;
             assert_eq!((head(&r, "content-type"), head(&r, "cache-control")), ("application/json", "private, no-store"));
             let data: Value = r.json().await.unwrap();
             let names: HashSet<&str> = data.as_object().unwrap().keys().map(String::as_str).collect();
             assert_eq!(names, HashSet::from(["lib", "files", "tune", "admin", "public", "v"]));
-            assert!(data["lib"] == held("data-lib") && data["files"] == held("data-files") && data["tune"] == held("data-tune"));
+            assert!(data["lib"] == held(&lib) && data["files"] == held(&files) && data["tune"] == held(&tune));
             assert!(data["lib"]["assets"].as_array().unwrap().len() >= 8 && data["files"].as_object().unwrap().len() > 20, "the game is really in it");
-            assert!(data["admin"] == true && page.contains("data-admin") && data["public"] == false);
+            assert!(data["admin"] == true && data["public"] == false);
             // which build: the same as long as nothing changes, another one with another page or other files; or the manifest's own number
             let build = || async { s.json(&his, &format!("{V2}/data")).await["v"].as_str().unwrap().to_string() };
             let first = build().await;
@@ -1106,22 +1091,21 @@ mod tests {
     }
 
     #[test]
-    fn its_button_stands_right_under_todays() {
+    fn the_arcade_leads_into_it() {
         run(|s| async move {
             let (boss, his) = s.member("Example Admin", "admin");
-            s.file("cover.jpg", b"one picture");
-            s.file("cover.webp", b"another");
-            s.opens(boss, false, &["cover.jpg"]);
+            s.opens(boss, false, &[]);
             let page = s.page(&his, "/arcade").await;
-            let at = |what: &str| page.find(what).unwrap();
-            let (today, v2) = (at(r#"href="/arcade/vault-war""#), at(r#"href="/arcade/preview/""#));
-            assert!(today < v2 && page[today..].matches(r#"class="va-tile""#).count() == 1, "the next one after it");
-            assert!(page.contains(r#"src="/arcade/preview/cover.jpg""#) && page.contains("<b>Example &#60;Two&#62;</b><small>Private Preview</small>"));
-            s.opens(boss, false, &["cover.jpg", "cover.webp"]);
-            assert!(s.page(&his, "/arcade").await.contains(r#"src="/arcade/preview/cover.webp""#));
-            // named, but not there
-            fs::remove_file(s.dir.join("arcade-preview/content/cover.webp")).unwrap();
-            assert!(s.page(&his, "/arcade").await.contains(r#"src="/arcade/preview/cover.jpg""#));
+            assert!(page.matches(r#"class="va-tile""#).count() == 1 && page.contains(r#"href="/arcade/vault-war""#), "one game, one tile");
+            let stays = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap();
+            for (asked, to) in [("/arcade/vault-war", "/arcade/preview/"), ("/arcade/vault-war?field", "/arcade/preview/?field"), ("/arcade/vault-war?a=%0d%0aX", "/arcade/preview/")] {
+                let r = stays.get(format!("http://{}{asked}", s.at)).header("cookie", format!("bbv_trainer={his}")).send().await.unwrap();
+                assert_eq!((r.status().as_u16(), head(&r, "location"), head(&r, "cache-control")), (303, to, "no-store"), "{asked}");
+            }
+            // anybody else: the front door
+            let r = s.ask("", Method::GET, "/arcade/vault-war").send().await.unwrap();
+            assert_eq!(r.status(), 200);
+            assert!(r.text().await.unwrap().contains(r#"name="next" value="/arcade/vault-war""#));
         });
     }
 

@@ -519,7 +519,6 @@ pub async fn admin_page(State(app): State<App>, h: HeaderMap) -> Res {
 #[template(path = "arcade.html")]
 struct ArcadePage {
     nav: crate::Chrome,
-    preview: Option<crate::vault_v2::Tile>,
 }
 
 /// Where the game is (release 174: its name is Vault War, and it is open to everybody; the owner, 11 Dec 2026: "Unlock the game arcade in bigboys
@@ -527,25 +526,12 @@ struct ArcadePage {
 pub const PAGE: &str = "/arcade/vault-war";
 
 /// `GET /arcade`: the games, for everybody.
-pub async fn arcade(State(app): State<App>, h: HeaderMap) -> Res {
-    let preview = crate::vault_v2::tile(&app, &h).await;
+pub async fn arcade(State(app): State<App>) -> Res {
     let mut nav = with_db(&app, |c| crate::chrome(c)).await?;
     nav.seo = crate::Seo { title: format!("Vault Arcade · {}", nav.brand), desc: "Play Vault War: anime fighters, up to 5 against 5, free in your browser.".into(), path: "/arcade".into(), image: "/static/vault-war/share.jpg".into(), ..Default::default() };
-    let mut page = html(render(ArcadePage { nav, preview })?);
+    let mut page = html(render(ArcadePage { nav })?);
     crate::vault_v2::no_store(&mut page);
     Ok(page)
-}
-
-#[derive(askama::Template)]
-#[template(path = "draft_game.html")]
-struct DraftPage {
-    data: String,
-    /// How many bytes each of the game's bigger files is, for the lobby's download bar (static/draft-fetch.js).
-    files: String,
-    /// May change the characters' names and heights.
-    admin: bool,
-    /// What the admins have set instead of the game's own numbers (src/draft_tune.rs).
-    tune: String,
 }
 
 #[derive(askama::Template)]
@@ -566,8 +552,8 @@ pub async fn gate(app: &App, mode: &'static str, name: String, error: &str) -> R
     Ok(res)
 }
 
-/// What the game starts with, each as JSON: its people and things, its files and how big they are, what the admins have set. Today's page holds them
-/// in its attributes; v2 (src/vault_v2.rs) asks for the very same.
+/// What the game starts with, each as JSON: its people and things, its files and how big they are, what the admins have set. The game's page
+/// asks for them (src/vault_v2.rs `data`).
 pub struct Start {
     pub lib: String,
     pub files: String,
@@ -579,15 +565,15 @@ pub async fn start(app: &App) -> Result<Start, (StatusCode, String)> {
     Ok(Start { lib, files: file_sizes(), tune: crate::draft_tune::all().to_string() })
 }
 
-/// `GET /arcade/vault-war`: the game, for whoever is signed in; anyone else signs in or up first.
-pub async fn game(State(app): State<App>, h: HeaderMap) -> Res {
-    let admin = crate::admin::authed(&app, &h);
-    if !admin && crate::community::current(&app, &h).await?.is_none() {
+/// `GET /arcade/vault-war` (and its old address): the game, for whoever is signed in; anyone else signs in or up first. Since 19 Dec 2026 there is one game, the one Unity draws (the owner: "remove v1 vault war and make v2
+/// the only game"); it lies in src/vault_v2.rs. What stands behind the address (`?field`, as the checks ask) goes along.
+pub async fn game(State(app): State<App>, h: HeaderMap, axum::extract::RawQuery(q): axum::extract::RawQuery) -> Res {
+    if !crate::vault_v2::may_open(&app, &h).await {
         return gate(&app, "signin", String::new(), "").await;
     }
-    let Start { lib, files, tune } = start(&app).await?;
-    let mut res = html(render(DraftPage { data: lib, files, admin, tune })?);
-    res.headers_mut().insert(axum::http::header::HeaderName::from_static("x-robots-tag"), axum::http::HeaderValue::from_static("noindex, nofollow"));
+    let to = format!("/arcade/preview/{}", q.filter(|q| q.bytes().all(|b| b.is_ascii_alphanumeric() || b"=&_-.".contains(&b))).map(|q| format!("?{q}")).unwrap_or_default());
+    let mut res = axum::response::Redirect::to(&to).into_response();
+    res.headers_mut().insert(axum::http::header::CACHE_CONTROL, axum::http::HeaderValue::from_static("no-store"));
     Ok(res)
 }
 
@@ -721,38 +707,6 @@ mod tests {
     }
 
     /// Release 101: the game's own people, and the names and heights given in the game's menu.
-    /// The lobby's download bar fetches files ahead of the game (static/draft-fetch.js): they must be there, and under the very
-    /// version number the game's own module asks for, or they would be downloaded twice. If this fails after you raised a module's
-    /// `V`, raise the same number in static/draft-fetch.js (and its `?v=` in static/draft-game.js).
-    #[test]
-    fn the_download_bar_fetches_what_the_game_asks_for() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-        let read = |f: &str| std::fs::read_to_string(root.join("static").join(f)).unwrap();
-        let sizes = sizes_in(root.join("static").to_str().unwrap());
-        let version = |module: &str| -> u32 {
-            let js = read(&format!("{module}.js"));
-            let line = js.lines().find(|l| l.starts_with("const ") && l.contains(" V = ")).unwrap_or_else(|| panic!("{module} has no V"));
-            line.split(" V = ").nth(1).unwrap().chars().take_while(|c| c.is_ascii_digit()).collect::<String>().parse().unwrap()
-        };
-        let list = read("draft-fetch.js");
-        let mut seen = 0;
-        for line in list.lines().filter(|l| l.contains("'/static/draft-") && l.trim_start().starts_with("['")) {
-            let dir = line.split("'/static/").nth(1).unwrap().split("/'").next().unwrap();
-            let rest = line.split("/', ").nth(1).unwrap();
-            let v: u32 = rest.split(',').next().unwrap().trim().parse().unwrap();
-            assert_eq!(v, version(dir), "{dir}: its V and the one in draft-fetch.js differ");
-            for f in rest.split('[').nth(1).unwrap().split(']').next().unwrap().split(", ") {
-                let path = format!("/static/{dir}/{}", f.trim_matches('\''));
-                assert!(sizes.contains_key(&path), "{path}");
-                seen += 1;
-            }
-        }
-        assert!(seen > 15, "{seen}");
-        let head = list.lines().find(|l| l.starts_with("const HEAD")).unwrap();
-        assert!(head.contains(&format!("v: {},", version("draft-head"))), "the samurai's head: its V and the one in draft-fetch.js differ");
-        assert!(sizes.contains_key("/static/draft-people/russguy-head.bin.gz") && sizes["/static/draft-people/kaede.glb"].0 > 1_000_000);
-    }
-
     #[test]
     fn people_and_their_names_and_heights() {
         let c = rusqlite::Connection::open_in_memory().unwrap();
