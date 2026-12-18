@@ -41,6 +41,17 @@ pub struct Person {
     pub to: Option<u16>,
 }
 
+/// Something pasted and kept as it is: a list, rules, how a thing is done.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+#[serde(default)]
+pub struct Pasted {
+    pub id: u32,
+    pub name: String,
+    /// What it is, or what to do with it.
+    pub about: String,
+    pub text: String,
+}
+
 /// When a shift begins and ends, in minutes after midnight.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
 pub struct Hours {
@@ -59,11 +70,12 @@ pub struct Desk {
     pub counts: Vec<String>,
     pub hours: Vec<Hours>,
     pub notes: String,
+    pub boxes: Vec<Pasted>,
 }
 impl Default for Desk {
     fn default() -> Desk {
         let h = |lead, pm, from: u16, to: u16| Hours { lead, pm, from: from * 60, to: to * 60 };
-        Desk { people: vec![], queues: vec![], counts: vec![], hours: vec![h(false, false, 8, 20), h(false, true, 20, 8), h(true, false, 7, 19), h(true, true, 19, 7)], notes: String::new() }
+        Desk { people: vec![], queues: vec![], counts: vec![], hours: vec![h(false, false, 8, 20), h(false, true, 20, 8), h(true, false, 7, 19), h(true, true, 19, 7)], notes: String::new(), boxes: vec![] }
     }
 }
 
@@ -73,6 +85,11 @@ fn line(s: &str) -> String {
 fn lines(l: &[String]) -> Vec<String> {
     let mut seen = HashSet::new();
     l.iter().map(|s| line(s)).filter(|s| !s.is_empty() && seen.insert(s.to_lowercase())).take(LINES).collect()
+}
+
+/// Several lines, as they were written.
+fn whole(s: &str, most: usize) -> String {
+    s.replace("\r\n", "\n").chars().filter(|c| !c.is_control() || *c == '\n' || *c == '\t').take(most).collect()
 }
 
 impl Desk {
@@ -109,7 +126,22 @@ impl Desk {
         (self.queues, self.counts) = (lines(&self.queues), lines(&self.counts));
         let given = std::mem::take(&mut self.hours);
         self.hours = Desk::default().hours.iter().map(|h| given.iter().find(|x| x.lead == h.lead && x.pm == h.pm && x.from < 1440 && x.to < 1440).copied().unwrap_or(*h)).collect();
-        self.notes = self.notes.replace("\r\n", "\n").chars().filter(|c| !c.is_control() || *c == '\n' || *c == '\t').take(NOTES).collect();
+        self.notes = whole(&self.notes, NOTES);
+        self.boxes.retain(|b| !(b.about.trim().is_empty() && b.text.trim().is_empty()));
+        if self.boxes.len() > LINES {
+            return Err(format!("That's more than {LINES} boxes. Remove some first."));
+        }
+        let mut next = self.boxes.iter().map(|b| b.id).filter(|id| *id < MOST).max().unwrap_or(0);
+        for b in &mut self.boxes {
+            (b.name, b.about, b.text) = (line(&b.name), whole(&b.about, 4000), whole(&b.text, NOTES));
+            if b.name.is_empty() {
+                b.name = "No Name".into();
+            }
+            if b.id == 0 || b.id >= MOST {
+                next += 1;
+                b.id = next;
+            }
+        }
         Ok(self)
     }
 }
@@ -177,6 +209,8 @@ mod tests {
         assert_eq!(serde_json::from_str::<Desk>(r#"{"people":[{"id":1,"name":"Ash"}]}"#).unwrap().people[0].to, None);
         assert!(with(&["Ash Oak", "ash  oak"]).clean().unwrap_err().contains("twice"));
         assert!(with(&[" "]).clean().is_err());
+        let b = Desk { boxes: vec![Pasted { name: " A  List ".into(), text: "One\tTwo\r\n\n  Three".into(), ..Default::default() }, Pasted::default()], ..Default::default() }.clean().unwrap().boxes;
+        assert_eq!(b, [Pasted { id: 1, name: "A List".into(), about: String::new(), text: "One\tTwo\n\n  Three".into() }], "kept as it was pasted");
         let q = Desk { queues: vec![" One ".into(), "one".into(), "".into(), "Two".into()], hours: vec![], ..Default::default() }.clean().unwrap();
         assert_eq!((q.queues, q.hours.len()), (vec!["One".to_string(), "Two".into()], 4));
     }

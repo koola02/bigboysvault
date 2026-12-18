@@ -67,6 +67,12 @@
 .sd input[type="time"] { padding: 0 12px; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--fill); color: var(--text); color-scheme: dark; font-family: inherit; }
 .sd textarea { min-height: 150px; padding: 12px; resize: vertical; line-height: 1.5; }
 .sd .sd-notes { min-height: 50dvh; }
+.sd .sd-about { min-height: 72px; }
+.sd .sd-paste { min-height: 220px; }
+.sd-boxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr)); align-items: start; gap: 8px; }
+.sd-kept .sd-h h2 { overflow-wrap: anywhere; }
+.sd-what { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .875rem; }
+.sd-text { max-height: 260px; margin: 0; padding: 8px 10px; overflow: auto; border-radius: var(--r-sm); background: var(--fill); font: 400 .8125rem/1.45 var(--font); white-space: pre-wrap; tab-size: 4; }
 .sd-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .sd-pick { display: flex; flex-wrap: wrap; gap: 6px; }
 .sd-pick .chip { min-height: 44px; min-width: 48px; justify-content: center; }

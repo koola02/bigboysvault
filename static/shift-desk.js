@@ -198,29 +198,31 @@
     acts.append(go); n.append(acts); if (!p) name.focus();
   }
 
-  function paste() {
-    const { n, close } = sheet('Paste From Sheet'), steps = el('ol', 'sd-steps'), box = el('textarea'), seen = el('div', 'sd-seen'); let lead = tab === 'people' && side, rest = false;
-    ['In your Google Sheet, select the names with their days, hours and team leader.', 'Copy them.', 'Paste them in the box below.'].forEach((t) => steps.append(el('li', '', t)));
-    box.placeholder = 'Paste Here'; box.spellcheck = false; box.setAttribute('aria-label', 'Paste Here'); seen.setAttribute('aria-live', 'polite');
-    const go = btn('Add To My List', '', async () => {
-      const got = read(box.value, lead), m = merge(desk.people, got, desk.hours); const l = new Set(rest ? away(got).map((p) => p.id) : []); go.disabled = true; if (l.size) { m.people.forEach((p) => { if (l.has(p.id)) p.off = true; }); }
-      if (await keep({ people: m.people })) { close(); draw(); toast(`${m.added} added, ${m.changed} changed${l.size ? `, ${l.size} marked as inactive` : ''}.`); } else go.disabled = false;
+  /* A box to paste anything in, with a name and what it is for. It is kept as it was pasted, and changes nothing else; only when it is a whole list of people
+     with their days, a second button offers to bring the team list up to date with it. */
+  function paste(b) {
+    const { n, close } = sheet(b ? 'Change Paste Box' : 'Paste Box'), name = text(b && b.name, 'Example: FPOC List'), about = el('textarea', 'sd-about'), box = el('textarea', 'sd-paste'), seen = el('div', 'sd-seen'), acts = el('div', 'sd-acts'); let rest = false;
+    about.value = b ? b.about : ''; about.maxLength = 4000; about.placeholder = 'What it is, or what to do with it'; box.value = b ? b.text : ''; box.maxLength = 40000; box.placeholder = 'Paste Here'; box.spellcheck = false; seen.setAttribute('aria-live', 'polite');
+    const go = btn('Save', '', async () => {
+      if (!box.value.trim() && !about.value.trim()) { box.focus(); toast('Paste or type something first.', true); return; }
+      const it = { id: b ? b.id : 0, name: squash(name.value) || 'No Name', about: about.value, text: box.value }; go.disabled = true;
+      if (await keep({ boxes: b ? desk.boxes.map((x) => (x.id === b.id ? it : x)) : [...desk.boxes, it] })) { close(); tab = 'notes'; draw(); scrollTo(0, 0); toast('Saved, as you pasted it.'); } else go.disabled = false;
+    });
+    const list = () => { const got = read(box.value, side); return got.people.filter((p) => p.days && p.shift).length >= 3 ? got : null; };
+    const up = btn('Update My Team List', 'ghost', async () => {
+      const got = list(), m = merge(desk.people, got, desk.hours), l = new Set(rest ? away(got).map((p) => p.id) : []); up.disabled = true; m.people.forEach((p) => { if (l.has(p.id)) p.off = true; });
+      if (await keep({ people: m.people })) { close(); draw(); toast(`${m.added} added, ${m.changed} changed${l.size ? `, ${l.size} marked as inactive` : ''}.`); } else up.disabled = false;
     });
     // A whole new list, and some of those here already aren't in it: perhaps they left.
     const away = (got) => { const names = new Set(got.people.map((p) => key(p.name))), roles = new Set(got.people.map((p) => p.lead)), l = desk.people.filter((p) => !p.off && roles.has(p.lead)), gone = l.filter((p) => !names.has(key(p.name))); return gone.length && gone.length < l.length / 2 ? gone : []; };
     const show = () => {
-      seen.replaceChildren(); go.disabled = true; if (!box.value.trim()) return;
-      const got = read(box.value, lead), m = merge(desk.people, got, desk.hours), gone = away(got);
-      if (!got.people.length) { seen.append(el('p', '', 'No names found. Copy the column with the full names too.')); return; }
-      seen.append(el('p', 'good', `${got.people.length} Found: ${m.added} New, ${m.changed} Changed, ${m.same} The Same`));
-      const no = [['days', 'working days'], ['shift', 'hours']].filter(([k]) => !got.has.includes(k)).map((x) => x[1]);
-      if (no.length) seen.append(el('p', '', `No ${no.join(' or ')} in what you pasted. You can add them later.`));
+      const got = list(); seen.replaceChildren(); up.hidden = !got; if (!got) return; const m = merge(desk.people, got, desk.hours), gone = away(got);
+      seen.append(el('p', 'good', `This Is A List Of People. ${got.people.length} Found: ${m.added} New, ${m.changed} Changed, ${m.same} The Same`));
       if (got.odd.length) { const u = el('ul'); got.odd.forEach((t) => u.append(el('li', '', t))); seen.append(el('p', '', 'Please check:'), u); }
-      if (gone.length) seen.append(el('p', '', `On your list, but not in this one: ${gone.slice(0, 12).map((p) => p.name).join(', ')}${gone.length > 12 ? ` and ${gone.length - 12} more` : ''}.`), picks([[false, 'Keep Them'], [true, 'Mark As Inactive']], (v) => rest === v, (v) => { rest = v; go.disabled = !(m.added + m.changed || rest); }));
-      go.disabled = !(m.added + m.changed || (rest && gone.length));
+      if (gone.length) seen.append(el('p', '', `On your list, but not in this one: ${gone.slice(0, 12).map((p) => p.name).join(', ')}${gone.length > 12 ? ` and ${gone.length - 12} more` : ''}.`), picks([[false, 'Keep Them'], [true, 'Mark As Inactive']], (v) => rest === v, (v) => { rest = v; up.disabled = !(m.added + m.changed || rest); }));
+      up.disabled = !(m.added + m.changed || (rest && gone.length));
     };
-    box.oninput = show;
-    n.append(steps, group('These Are', picks([[false, 'Agents'], [true, 'Shift Leads']], (v) => lead === v, (v) => { lead = v; show(); })), box, el('p', '', 'E-mail addresses are left out. Nobody already on your list is removed.'), seen, go); show(); box.focus();
+    box.oninput = show; acts.append(up, go); n.append(field('Name', name), field('Description Or Instructions', about), field('Paste Here', box), seen, acts); show(); (b ? box : name).focus();
   }
 
   // Somebody's hours: their own, or their shift's.
@@ -282,8 +284,8 @@
   function drawPeople() {
     const v = VIEW.get(side), filters = FILTERS.get(side), mine = desk.people.filter((p) => p.lead === side), what = side ? 'Shift Leads' : 'Agents';
     const top = el('div', 'sd-box'), acts = el('div', 'sd-acts'), box = el('div', 'sd-box'), head = el('h2', 'h2'), q = el('input'), picked = el('div', 'sd-filters'), all = btn('Clear Filters', 'ghost sm', () => { v.only = {}; v.find = q.value = ''; list(); }), chosen = el('div', 'sd-chosen'), fold = el('div', 'sd-fold'), press = btn('Filters', 'ghost', () => show(picked.hidden)), t = el('table', 'sd-table'), hd = el('thead'), hr = el('tr'), tb = el('tbody');
-    if (!desk.people.length) top.append(el('h2', 'h2', 'Who Is On Your Team?'), el('p', '', 'Copy your agents from your Google Sheet and paste them here, all at once.'));
-    acts.append(btn('Paste From Sheet', '', paste), btn('Add One Person', 'ghost', () => person())); top.append(acts); body.append(top); if (!desk.people.length) return;
+    if (!desk.people.length) top.append(el('h2', 'h2', 'Who Is On Your Team?'), el('p', '', 'Copy your agents from your Google Sheet, with their days and hours, and paste them in a Paste Box.'));
+    acts.append(btn('Paste Box', '', () => paste()), btn('Add One Person', 'ghost', () => person())); top.append(acts); body.append(top); if (!desk.people.length) return;
     const sides = el('div', 'sd-sides'); [[false, 'Agents'], [true, 'Shift Leads']].forEach(([k, name]) => { const b = el('button', 'sd-side', `${name} (${desk.people.filter((p) => p.lead === k).length})`); b.type = 'button'; b.setAttribute('aria-pressed', String(k === side)); b.onclick = () => { side = k; draw(); }; sides.append(b); });
     // all the filters behind one button; what is picked stays in sight, and a tap on it takes it off
     const show = (yes) => { picked.hidden = !yes; press.setAttribute('aria-expanded', String(yes)); }; panel = { at: fold, close: () => { if (!picked.hidden) { show(false); press.focus(); } } }; show(false);
@@ -343,6 +345,15 @@
   let late = 0, notes = null; const unsaved = () => !!notes && notes.value.replace(/\r\n/g, '\n') !== desk.notes;
   async function flush() { clearTimeout(late); if (!unsaved()) return true; if (busy) { late = setTimeout(flush, 300); return false; } return keep({ notes: notes.value }); }
   function drawNotes() {
+    const top = el('div', 'sd-box'), acts = el('div', 'sd-acts'); acts.append(btn('Paste Box', '', () => paste())); top.append(acts); body.append(top);
+    if (desk.boxes.length) {
+      const all = el('div', 'sd-boxes');
+      desk.boxes.forEach((b) => {
+        const c = el('div', 'sd-box sd-kept'), h = el('div', 'sd-h'); h.append(el('h2', 'h2', b.name), btn('Edit', 'ghost sm', () => paste(b)), btn('Remove', 'ghost sm', async () => { if (await sure(`Remove ${b.name}?`, 'Remove') && await keep({ boxes: desk.boxes.filter((x) => x.id !== b.id) })) draw(); }));
+        c.append(h); if (b.about.trim()) c.append(el('p', 'sd-what', b.about.trim())); if (b.text.trim()) c.append(el('pre', 'sd-text', b.text.replace(/\s+$/, ''))); all.append(c);
+      });
+      body.append(all);
+    }
     const box = el('div', 'sd-box'), a = el('textarea', 'sd-notes'); a.value = desk.notes; a.maxLength = 40000; a.placeholder = 'Type Or Paste Here'; a.setAttribute('aria-label', 'Notes');
     a.oninput = () => { say('Typing…'); clearTimeout(late); late = setTimeout(flush, 900); }; a.onblur = flush; notes = a; box.append(el('h2', 'h2', 'Notes'), el('p', '', 'Rules, report wording, or anything else. It saves by itself.'), a); body.append(box);
   }
