@@ -138,10 +138,14 @@ struct Creep {
     search: f64,
     push: (f64, f64),
     slow: f64,
+    /// So many times stronger while its side has the Ape Titan's blessing (src/draft_ape.rs).
+    blessed: f64,
 }
 
 #[derive(Default)]
 pub struct Creeps {
+    /// The side that has it now.
+    pub blessed: Option<u8>,
     all: Vec<Creep>,
     last: u32,
     /// How many waves have come.
@@ -237,6 +241,7 @@ impl Creeps {
                         search: 0.0,
                         push: (0.0, 0.0),
                         slow: 0.0,
+                        blessed: 1.0,
                     };
                     c.hp = c.whole();
                     self.all.push(c);
@@ -313,6 +318,8 @@ impl Creeps {
             self.wave(due - 1, towers);
         }
         self.all.retain(|c| c.fell.is_none_or(|f| t - f < LIES));
+        let blessed = self.blessed.map(|s| (s, crate::draft_ape::stronger()));
+        self.all.iter_mut().for_each(|c| c.blessed = blessed.filter(|b| b.0 == c.side).map_or(1.0, |b| b.1));
         // what was begun lands
         let mut landed = Vec::new();
         for c in self.all.iter_mut().filter(|c| c.up()) {
@@ -377,7 +384,7 @@ impl Creep {
     }
     fn taken(&self) -> f64 {
         let k = self.kind();
-        (1.2 - 0.04 * (k.own("defense", k.defense, 0.0, 25.0) + self.star)).max(0.2)
+        (1.2 - 0.04 * (k.own("defense", k.defense, 0.0, 25.0) + self.star)).max(0.2) / self.blessed
     }
     fn down(&mut self, t: f64) {
         self.hp = 0.0;
@@ -526,7 +533,7 @@ impl Creep {
         self.ready = t + k.every / fast;
         self.still = t + (k.lands + 0.25) / fast;
         let flight = if k.flies > 0.0 { gap(self.at(), p) / k.flies } else { 0.0 };
-        self.blow = Some((t + k.lands / fast + flight, to, k.own("hit", k.hit, 0.0, 999.0) * (1.0 + 0.05 * self.star)));
+        self.blow = Some((t + k.lands / fast + flight, to, k.own("hit", k.hit, 0.0, 999.0) * (1.0 + 0.05 * self.star) * self.blessed));
     }
     /// So far on the way to a place: straight over open ground, or round what is in the way.
     fn walk(&mut self, to: (f64, f64), d: f64, t: f64) {

@@ -73,7 +73,7 @@ struct Lv {
     into: f64,
     since: Instant,
     marks: u32,
-    /// The last things that gave something: their number, what (0 a kill, 1 help, 2 a titan, 3 the minutes, 4 somebody who isn't a player, 5 a creep, 6 a tower), how much.
+    /// The last things that gave something: their number, what (0 a kill, 1 help, 2 a titan, 3 the minutes, 4 somebody who isn't a player, 5 a creep, 6 a tower, 7 the Ape Titan), how much.
     gains: VecDeque<(u32, u8, u32)>,
 }
 
@@ -161,6 +161,13 @@ impl Levels {
     pub fn titan_part(&mut self, k: u32, part: f64, now: Instant) {
         let late = self.began.is_some_and(|b| now.saturating_duration_since(b) >= Duration::from_secs_f64(within("rule.late", LATE.as_secs_f64() / 60.0, 0.0, 600.0) * 60.0));
         self.gain(k, part * if late { get("rule.titanlate", TITAN_LATE) } else { get("rule.titan", TITAN) }, 2);
+    }
+
+    /// The Ape Titan (src/draft_ape.rs): for everybody on the side that won him; more for a side that is behind.
+    pub fn ape(&mut self, side: impl Iterator<Item = u32>, more: f64) {
+        for k in side {
+            self.gain(k, get("ape.xp", crate::draft_ape::XP) * more, 7);
+        }
     }
 
     /// (for tests: the battle has gone on so much longer already)

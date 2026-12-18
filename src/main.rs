@@ -3,6 +3,7 @@ mod api;
 mod community;
 mod desk;
 mod draft;
+mod draft_ape;
 mod draft_bot;
 mod draft_bot_shades;
 mod draft_creep;

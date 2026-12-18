@@ -6,6 +6,7 @@
 //! more than a moment. Nothing is written down: it is all forgotten when a game closes (or falls silent for 8 seconds).
 //! Anybody signed in may play (release 174), as with the game's page. The page's side is static/draft-net.js.
 
+use crate::draft_ape;
 use crate::draft_bot::{self, Brain};
 use crate::draft_creep;
 use crate::draft_kits::BASIC;
@@ -126,6 +127,8 @@ pub struct Live {
     pub ts: Vec<crate::draft_titan::Seen>,
     pub tc: Vec<u8>,
     pub tg: Vec<(u8, u32)>,
+    /// How often it has just stunned or pulled the Ape Titan (src/draft_ape.rs). Its blows on him are among `hits`, as those on the creeps are.
+    pub ah: u8,
     /// The AI players those titans have just struck, and how hard: an AI has no page of its own to be struck in.
     pub th: Vec<(u32, f64)>,
     /// Where it is (release 169): the lobby, the battle map, or training by itself. Only those in the same place meet.
@@ -166,6 +169,8 @@ struct Struck {
     hits: Vec<(u32, f64, u8)>,
     slow: Vec<u32>,
     push: Vec<(u32, f64, f64)>,
+    /// How often they have stunned or pulled the Ape Titan.
+    held: u8,
 }
 
 /// What somebody does about a match: `what` is make, invite, join, no, leave, team, start or set (my character is chosen).
@@ -393,6 +398,7 @@ impl Live {
             x.1 = num(x.1, 0.0, HARDEST);
         }
         self.nk = self.nk.min(4);
+        self.ah = self.ah.min(4);
         self.tt.truncate(MOST);
         for x in &mut self.tt {
             *x = (x.0, num(x.1, 0.0, 100.0), num(x.2, 0.0, HARDEST), num(x.3, 0.0, 30.0), num(x.4, -THROWN, THROWN), num(x.5, -THROWN, THROWN));
@@ -814,6 +820,12 @@ impl Stage {
         let wild: Vec<draft_bot::Body> = self.wars.get(room).filter(|_| sides).map(|w| w.creeps.bodies().map(|(k, side, x, y, hp, taken)| draft_bot::Body { k, side, x, y, alive: true, hp, taken, held: false, f: 0.0, g: 0, cast: 0 }).collect()).unwrap_or_default();
         let dark: Vec<draft_bot::Dark> = self.players.values().filter(|p| p.s.r == room).flat_map(|p| p.s.sh.iter().map(|q| draft_bot::Dark { by: p.k, kind: q.0, side: side_of(p.k), x: q.1, y: q.2, hp: q.6 })).collect();
         let beasts: Vec<(f64, f64)> = self.wars.get(room).map(|w| w.titans.bodies().map(|b| (b.1, b.2)).collect()).unwrap_or_default();
+        // (the Ape Titan: which sides go for him now, and what each of their AI players sees of him)
+        let hps: HashMap<u32, f64> = people.iter().map(|p| (p.k, p.hp)).collect();
+        if let Some(w) = self.wars.get_mut(room).filter(|w| w.ape.is_some() && sides) {
+            w.plan_ape(&all, &|k| hps.get(&k).copied().unwrap_or(0.0));
+        }
+        let apes = [0u8, 1].map(|s| self.wars.get(room).filter(|_| sides).and_then(|w| w.ape.as_ref()).and_then(|a| a.sight(s)));
         let (mut did, mut dark_beaten) = (Vec::new(), Vec::new());
         // (they shop as they go, and what they carry counts for them as for everybody)
         let mut bags: HashMap<u32, (crate::draft_shop::Stats, draft_bot::Gifts)> = HashMap::new();
@@ -848,7 +860,7 @@ impl Stage {
             let told = draft_bot::Told { hurt: p.hurt, slow: p.slow, push: p.push, shurt: p.shurt, cat: ties.iter().any(|t| *t == (p.k, true)), pin: ties.iter().any(|t| *t == (p.k, false)), mend, chill, cold, cover };
             let there: Vec<draft_bot::Body> = people.iter().chain(&wild).copied().collect();
             let were = p.s.sh.clone();
-            let out = b.step(&mut p.s, &draft_bot::Scene { k: p.k, side: side_of(p.k), all: &there, dark: &dark, towers, aims, sides, fight, beasts: &beasts, plus: plus(p.k), ranks: ranks.get(&p.k).copied(), bag, gifts, late }, &told, now);
+            let out = b.step(&mut p.s, &draft_bot::Scene { k: p.k, side: side_of(p.k), all: &there, dark: &dark, towers, aims, sides, fight, beasts: &beasts, plus: plus(p.k), ranks: ranks.get(&p.k).copied(), bag, gifts, late, ape: apes[usize::from(side_of(p.k).min(1))] }, &told, now);
             dark_beaten.extend(beaten_shades(&were, &p.s.sh, &mut p.dark, now));
             did.push((p.k, out));
         }
@@ -865,7 +877,7 @@ impl Stage {
                 let mine = names.iter().find(|n| n.0 == k).map_or("", |n| n.1.as_str());
                 for (q, d, kind) in &mut out.hits {
                     match q {
-                        draft_bot::Ref::P(q) if !draft_creep::is(*q) && foes(k, *q) => {
+                        draft_bot::Ref::P(q) if !draft_creep::is(*q) && !draft_ape::is(*q) && foes(k, *q) => {
                             let on = state.get(&k).map_or(0, |s| s.1);
                             let (hp, theirs) = state.get(q).copied().unwrap_or((100.0, 0));
                             let his = who.get(q).map_or("", String::as_str);
@@ -917,6 +929,8 @@ impl Stage {
                     if let draft_bot::Ref::P(q) = q {
                         if draft_creep::is(*q) {
                             w.strike_creep(o, *q, *d);
+                        } else if draft_ape::is(*q) {
+                            w.strike_ape(o, *d);
                         } else if foes(k, *q) {
                             w.hurt(k, *q, *d, now);
                         }
@@ -924,6 +938,9 @@ impl Stage {
                 }
                 for q in out.slow.iter().chain(cold.iter().map(|c| &c.0)).chain(out.push.iter().map(|x| &x.0)).filter(|q| !draft_creep::is(**q)) {
                     w.aid(k, *q, 0.0, now);
+                }
+                if let Some(a) = w.ape.as_mut().filter(|_| out.fates.iter().any(|f| draft_ape::is(f.0) && matches!(f.2, draft_bot::Fate::Hold(_) | draft_bot::Fate::Haul(..)))) {
+                    a.held(k);
                 }
                 for (q, after, f) in &out.fates {
                     w.aid(k, *q, after + f.lasts(), now);
@@ -1081,6 +1098,9 @@ impl Stage {
             return;
         }
         let secs = crate::draft_tune::within("rule.signalbot", 10.0, 0.0, 120.0);
+        if let Some(p) = self.wars.get_mut(&room).and_then(|w| w.ape.as_mut()).filter(|_| a.t == 3) {
+            p.ask(side, at, secs);
+        }
         let own: Vec<u32> = self.players.values().filter(|p| p.mind().is_some() && p.s.r == room && self.team(&room, p.k) == side).map(|p| p.k).collect();
         for p in self.players.values_mut().filter(|p| own.contains(&p.k)) {
             if let Some(b) = p.mind_mut() {
@@ -1148,7 +1168,14 @@ impl Stage {
             }
             for (k, d, kind) in &creeps.hits {
                 let d = d * w.shop.harder(me, &mine, *kind) * w.shop.lucky(me, &mine, *kind).unwrap_or(1.0);
-                w.strike_creep(o, *k, d);
+                if draft_ape::is(*k) {
+                    w.strike_ape(o, d);
+                } else {
+                    w.strike_creep(o, *k, d);
+                }
+            }
+            if let Some(a) = w.ape.as_mut().filter(|_| creeps.held > 0) {
+                a.held(me);
             }
             for k in &creeps.slow {
                 w.creeps.slow(o.side, *k);
@@ -1171,6 +1198,9 @@ impl Stage {
         if open && sides {
             blows.extend(w.creeps(&all, now));
         }
+        // (his blows on people are for their own games to judge, as they show him; on those an AI plays, here)
+        let air: HashMap<u32, f64> = self.players.values().filter(|p| p.s.r == room).map(|p| (p.k, p.s.z)).collect();
+        let clawed: Vec<draft_ape::Hit> = if open { w.apes(&all, &|k| air.get(&k).copied().unwrap_or(0.0), now).into_iter().filter(|h| !here.contains(&h.k)).map(|h| draft_ape::Hit { d: h.d * crate::draft_shop::Shop::through(w.shop.stats(h.k).def) * w.shop.less(h.k), ..h }).collect() } else { Vec::new() };
         if let Some(n) = match_room(room).filter(|_| open && sides) {
             let team = |t: u8| self.matches.get(&n).map(|m| m.mem.iter().filter(|x| x.1 == t).map(|x| x.0).collect::<Vec<_>>()).unwrap_or_default();
             let both = [team(0), team(1)];
@@ -1229,6 +1259,17 @@ impl Stage {
         let mine = all.iter().find(|o| o.k == me).map_or(0, |o| o.side);
         told["side"] = json!(mine);
         told["sg"] = w.signals(mine, now);
+        for h in clawed {
+            if let Some(q) = self.players.values_mut().find(|q| q.k == h.k && q.s.bf & crate::draft_shop::GOLDEN == 0) {
+                q.hurt += h.d;
+                if h.slow.0 > 0.0 {
+                    (q.chill, q.cold) = (q.chill.wrapping_add(1), h.slow);
+                }
+                if h.push.0.hypot(h.push.1) > 0.0 {
+                    q.push = (q.push.0.wrapping_add(1), h.push.0, h.push.1);
+                }
+            }
+        }
         for (k, d, dark) in blows {
             if let Some(q) = self.players.values_mut().find(|q| q.k == k) {
                 if let Some(i) = dark {
@@ -1382,10 +1423,10 @@ impl Stage {
         let kinds = std::mem::take(&mut s.hk);
         let (hits, slowed, thrown) = (std::mem::take(&mut s.hits), std::mem::take(&mut s.slow), std::mem::take(&mut s.push));
         // (what is for the creeps goes to them: src/draft_creep.rs)
-        let (wild_hits, hits): (Vec<_>, Vec<_>) = hits.into_iter().enumerate().map(|(i, x)| (x.0, x.1, kinds.get(i).copied().unwrap_or(0))).partition(|x: &(u32, f64, u8)| draft_creep::is(x.0));
+        let (wild_hits, hits): (Vec<_>, Vec<_>) = hits.into_iter().enumerate().map(|(i, x)| (x.0, x.1, kinds.get(i).copied().unwrap_or(0))).partition(|x: &(u32, f64, u8)| draft_creep::is(x.0) || draft_ape::is(x.0));
         let (wild_slow, slowed): (Vec<_>, Vec<_>) = slowed.into_iter().partition(|k: &u32| draft_creep::is(*k));
         let (wild_push, thrown): (Vec<_>, Vec<_>) = thrown.into_iter().partition(|x: &(u32, f64, f64)| draft_creep::is(x.0));
-        let creeps = Struck { hits: wild_hits, slow: wild_slow, push: wild_push };
+        let creeps = Struck { hits: wild_hits, slow: wild_slow, push: wild_push, held: std::mem::take(&mut s.ah) };
         let shits = std::mem::take(&mut s.shits);
         let (struck, beaten) = (std::mem::take(&mut s.bh), std::mem::take(&mut s.nk));
         let wild = crate::draft_titan::Told { blows: std::mem::take(&mut s.tt), seen: std::mem::take(&mut s.ts), claims: std::mem::take(&mut s.tc), gives: std::mem::take(&mut s.tg) };
@@ -1450,8 +1491,9 @@ impl Stage {
         }
         // (a titan's blow is nobody's: it counts for no player and gives no kill)
         for (k, d) in clawed {
+            let less = self.wars.get(&room).map_or(1.0, |w| w.shop.less(k));
             if let Some(q) = self.players.values_mut().find(|q| q.k == k && k != me && q.s.r == room && q.mind().is_some()) {
-                q.hurt += d;
+                q.hurt += d * less;
             }
         }
         let helped: Vec<u32> = slowed.iter().copied().chain(chilled).chain(thrown.iter().map(|x| x.0)).collect();
@@ -2274,6 +2316,195 @@ mod tests {
         }
         let w = &s.wars["m7"];
         ([waits / up, wild / up, home / up], [w.towers[0].iter().sum::<f64>() + w.fountain[0], w.towers[1].iter().sum::<f64>() + w.fountain[1]], None, end(&s, did, up))
+    }
+
+    /// `n` AI players (the last of them is who `seed` says, and so on) go for the Ape Titan at this minute, as grown and as rich as they are by then on the average (docs/APE-TITAN-PLAN.md), five on the other side who stay at home: how many seconds from the first
+    /// blow to the last, and how often one of them fell.
+    fn ape_fight(n: u32, minute: u64, seed: u32) -> (Option<f64>, u32) {
+        let (mut s, t) = (Stage::new(), Instant::now());
+        let l: Vec<&str> = draft_bot::cast().collect();
+        let mut mem = Vec::new();
+        for i in 1..=5u32 {
+            s.join(format!("p{i}"), Some(i64::from(i)), format!("P{i}"), String::new(), t);
+            mem.push((i, 1));
+        }
+        for i in 0..n {
+            let (k, c) = (draft_bot::AI + 1 + i, l[((i * 3 + seed) as usize) % l.len()]);
+            let live = Live { c: c.into(), r: "m7".into(), m: "stand".into(), h: Some(100.0), ..Default::default() };
+            let p = Player { k, who: None, name: draft_bot::name(c).into(), pic: String::new(), at: t, checked: t, hurt: 0.0, shurt: [0.0; SHADES], dark: [None; SHADES], slow: 0, push: (0, 0.0, 0.0), mend: 0.0, chill: 0, cold: (0.0, 0.0), cover: (0, 0.0, 0.0), crits: (0, 0), spoke: None, camp: None, bot: Some(Brain::new(1, k)), away: false, stand: None, last: t, fell: None, s: live };
+            s.players.insert(format!("ai {k}"), p);
+            mem.push((k, 0));
+        }
+        s.matches.insert(7, Match { mode: "custom".into(), host: 1, mem, inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: None, rd: vec![], began: true });
+        let (mut from, mut falls, mut down) = (None, 0, HashMap::new());
+        for j in 0..6000u32 {
+            let now = t + Duration::from_millis(100 * u64::from(j));
+            for i in 1..=5u32 {
+                let me = Live { r: "m7".into(), y: -56.0, h: Some(100.0), ..at(25.0 + f64::from(i)) };
+                s.tick(&format!("p{i}"), me.clean(), now).unwrap();
+            }
+            if j == 0 {
+                let w = s.wars.get_mut("m7").unwrap();
+                w.levels.older(minute * 60);
+                w.shop.luck(u64::from(seed) + 5);
+                let (level, gold) = [(1, 0), (5, 1000), (10, 2100), (15, 3400), (20, 4900)].iter().zip([1u32, 4, 9, 12, 15]).filter(|g| g.0 .0 <= minute).map(|g| (g.1, g.0 .1)).next_back().unwrap_or((1, 0));
+                for k in (0..n).map(|i| draft_bot::AI + 1 + i) {
+                    while w.levels.level(k) < level {
+                        w.levels.creep(k, 10.0);
+                    }
+                    (0..gold / 200).for_each(|_| w.shop.other(k));
+                }
+                let mut a = draft_ape::Ape::new(seed * 77 + n);
+                (a.kept, a.planned) = (true, Some([j > 50, false]));
+                w.ape = Some(a);
+            }
+            if j == 60 {
+                // (they have bought what they can; now they stand by his ring)
+                for (i, p) in s.players.values_mut().filter(|p| p.bot.is_some()).enumerate() {
+                    (p.s.x, p.s.y) = (14.0 + i as f64, 18.0 + i as f64 * 1.5);
+                }
+                s.wars.get_mut("m7").unwrap().ape.as_mut().unwrap().planned = Some([true, false]);
+            }
+            let a = s.wars["m7"].ape.as_ref().unwrap();
+            if from.is_none() && a.left < a.whole {
+                from = Some(j);
+            }
+            for p in s.players.values().filter(|p| p.bot.is_some()) {
+                let is = p.s.h == Some(0.0);
+                falls += u32::from(is && !down.insert(p.k, is).unwrap_or(false));
+                down.insert(p.k, is);
+            }
+            if a.fell > 0 {
+                return (from.map(|f| f64::from(j - f) / 10.0), falls);
+            }
+        }
+        (None, falls)
+    }
+
+    /// How long he takes them: `cargo test --release how_long_the_ape_takes -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn how_long_the_ape_takes() {
+        let some = |key: &str, own: &[u64]| std::env::var(key).map_or(own.to_vec(), |v| v.split(',').filter_map(|x| x.parse().ok()).collect());
+        for minute in some("APE_MINUTES", &[1, 5, 10, 15, 20]) {
+            for n in some("APE_HEROES", &[1, 2, 3, 5]).into_iter().map(|n| n as u32) {
+                let l: Vec<(Option<f64>, u32)> = std::thread::scope(|s| (0..8).map(|seed| s.spawn(move || ape_fight(n, minute, seed))).collect::<Vec<_>>().into_iter().map(|h| h.join().unwrap()).collect());
+                let mut t: Vec<f64> = l.iter().filter_map(|x| x.0).collect();
+                t.sort_by(f64::total_cmp);
+                println!("minute {minute}, {n}: {} of 8 won, {:.0?} s (middle {:.0}), {:.1} falls", t.len(), t, t.get(t.len() / 2).copied().unwrap_or(f64::NAN), f64::from(l.iter().map(|x| x.1).sum::<u32>()) / 8.0);
+            }
+        }
+    }
+
+    /// Whole battles of ten AI players with him in it: who takes him, when, how long they need, and whether the first win decides it: `cargo test --release how_the_ape_decides -- --ignored --nocapture` (by itself: he is switched on for all).
+    #[test]
+    #[ignore]
+    fn how_the_ape_decides() {
+        draft_ape::ALWAYS.store(true, std::sync::atomic::Ordering::Relaxed);
+        let many: u32 = std::env::var("APE_BATTLES").ok().and_then(|s| s.parse().ok()).unwrap_or(40);
+        let l: Vec<&str> = draft_bot::cast().collect();
+        let one = |seed: u32| {
+            let (mut s, t) = (Stage::new(), Instant::now());
+            s.join("aaa".into(), Some(1), "Ana".into(), String::new(), t);
+            let mut mem = vec![(1, 2)];
+            for i in 0..10u32 {
+                let (k, c) = (draft_bot::AI + 1 + i, l[((i * 3 + seed * 5 + (seed / 8) * (i + 1)) as usize) % l.len()]);
+                let live = Live { c: c.into(), r: "m7".into(), m: "stand".into(), h: Some(100.0), ..Default::default() };
+                let p = Player { k, who: None, name: draft_bot::name(c).into(), pic: String::new(), at: t, checked: t, hurt: 0.0, shurt: [0.0; SHADES], dark: [None; SHADES], slow: 0, push: (0, 0.0, 0.0), mend: 0.0, chill: 0, cold: (0.0, 0.0), cover: (0, 0.0, 0.0), crits: (0, 0), spoke: None, camp: None, bot: Some(Brain::new(1, k)), away: false, stand: None, last: t, fell: None, s: live };
+                s.players.insert(format!("ai {k}"), p);
+                mem.push((k, (i % 2) as u8));
+            }
+            // (whoever keeps the battle going isn't in it: on neither side, far off, down)
+            s.matches.insert(7, Match { mode: "custom".into(), host: 1, mem, inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: None, rd: vec![], began: true });
+            let (mut won, mut fell, mut from, mut less) = (Vec::new(), 0, None, [0.0; 2]);
+            for j in 0..24_000u32 {
+                let now = t + Duration::from_millis(100 * u64::from(j));
+                let me = Live { r: "m7".into(), y: 134.0, h: Some(0.0), ..at(73.0) };
+                s.tick("aaa", me.clean(), now).unwrap();
+                if j == 0 {
+                    s.wars.get_mut("m7").unwrap().shop.luck(u64::from(seed) + 5);
+                }
+                let w = &s.wars["m7"];
+                if let Some(x) = w.won {
+                    return (won, Some(x.0), f64::from(j) / 600.0);
+                }
+                let a = w.ape.as_ref().unwrap();
+                if a.left < a.whole && from.is_none() {
+                    from = Some(j);
+                } else if a.st == draft_ape::State::Rest {
+                    from = None;
+                }
+                if a.fell > fell {
+                    fell = a.fell;
+                    let side = usize::from(a.winner.0);
+                    won.push((f64::from(j) / 600.0, a.winner.0, f64::from(j - from.unwrap_or(j)) / 10.0, less[side] > 0.0));
+                    from = None;
+                }
+                less = w.behind();
+            }
+            (won, None, 40.0)
+        };
+        let (mut all, mut first, mut behind, mut n) = (Vec::new(), [0, 0], 0, 0);
+        let one = &one;
+        let played: Vec<_> = (0..many).collect::<Vec<_>>().chunks(8).flat_map(|c| std::thread::scope(|s| c.iter().map(|seed| s.spawn(move || one(*seed))).collect::<Vec<_>>().into_iter().map(|h| h.join().unwrap()).collect::<Vec<_>>())).collect();
+        for (seed, (won, end, long)) in played.into_iter().enumerate() {
+            println!("{seed}: {} {long:.1} min; {}", end.map_or("nobody".into(), |e| format!("side {e}")), won.iter().map(|w| format!("{:.1} min side {} in {:.0} s{}", w.0, w.1, w.2, if w.3 { " (behind)" } else { "" })).collect::<Vec<_>>().join(", "));
+            if let (Some(w), Some(e)) = (won.first(), end) {
+                first[usize::from(w.1 == e)] += 1;
+            }
+            behind += won.iter().filter(|w| w.3).count();
+            n += won.len();
+            all.push(long);
+        }
+        all.sort_by(f64::total_cmp);
+        println!("the side that took him first won {} of {}; taken {:.1} times a battle, {} of {n} by the side that was behind; a battle is {:.1} min (middle)", first[1], first[0] + first[1], n as f64 / f64::from(many), behind, all[all.len() / 2]);
+    }
+
+    /// Through the pages' own messages: a person's blows, holds and blessing, an AI player beside them who is struck, and what everybody is told.
+    #[test]
+    fn the_ape_titan_by_message() {
+        let (mut s, t) = (Stage::new(), Instant::now());
+        for (id, who) in [("aaa", 1), ("bbb", 2)] {
+            s.join(id.into(), Some(who), id.into(), String::new(), t);
+        }
+        let k = draft_bot::AI + 1;
+        let live = Live { c: "taurion".into(), r: "m7".into(), m: "stand".into(), h: Some(100.0), ..Default::default() };
+        s.players.insert("ai".into(), Player { k, who: None, name: "AI".into(), pic: String::new(), at: t, checked: t, hurt: 0.0, shurt: [0.0; SHADES], dark: [None; SHADES], slow: 0, push: (0, 0.0, 0.0), mend: 0.0, chill: 0, cold: (0.0, 0.0), cover: (0, 0.0, 0.0), crits: (0, 0), spoke: None, camp: None, bot: Some(Brain::new(1, k)), away: false, stand: None, last: t, fell: None, s: live });
+        s.matches.insert(7, Match { mode: "custom".into(), host: 1, mem: vec![(1, 0), (k, 0), (2, 1)], inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: None, rd: vec![], began: true });
+        let on = |x: f64, hits: Vec<(u32, f64)>| Live { r: "m7".into(), y: 28.0, hits, ..at(x) }.clean();
+        let told = s.tick("aaa", on(25.0, vec![(draft_ape::K, 50.0)]), t).unwrap();
+        assert!(told["war"].get("ap").is_none(), "switched off: not a word, and a blow on him is nothing");
+        let mut a = draft_ape::Ape::new(1);
+        (a.kept, a.planned) = (true, Some([false; 2]));
+        s.wars.get_mut("m7").unwrap().ape = Some(a);
+        let (mut seen, mut hurt, mut j) = (std::collections::HashSet::new(), 0.0, 0u64);
+        loop {
+            j += 1;
+            let now = t + Duration::from_millis(100 * j);
+            let mut me = on(25.0, if j % 5 == 0 { vec![(draft_ape::K, 12.0), (draft_ape::K, 12.0)] } else { vec![] });
+            me.ah = 1;
+            let a = s.tick("aaa", me, now).unwrap()["war"]["ap"].clone();
+            let b = s.tick("bbb", on(60.0, vec![]), now).unwrap()["war"]["ap"].clone();
+            assert_eq!(a, b, "both see the same");
+            if let Some(n) = a["a"]["k"].as_u64() {
+                seen.insert(n);
+            }
+            // (it stands by him, and does nothing but what anybody does to get out of the way)
+            if let Some(p) = s.players.get_mut("ai") {
+                hurt = p.hurt;
+                if p.s.h != Some(0.0) && j % 30 == 0 {
+                    (p.s.x, p.s.y) = (30.0, 28.0);
+                }
+            }
+            assert_eq!(s.players["aaa"].hurt, 0.0, "a person's own game judges it");
+            if a["st"] == json!("fall") || j > 4000 {
+                break;
+            }
+        }
+        assert!(j < 4000 && seen.len() >= 4 && hurt > 5.0, "{j} {seen:?} {hurt}");
+        let told = s.tick("aaa", on(25.0, vec![]), t + Duration::from_millis(100 * j + 100)).unwrap();
+        assert_eq!((told["war"]["ap"]["won"].clone(), told["war"]["ap"]["bl"][0].as_u64()), (json!([1, 0, 1]), Some(0)));
+        assert!(told["war"]["ap"]["bl"][2].as_array().unwrap().contains(&json!(1)) && told["war"]["kd"][0][4] == json!(0));
     }
 
     /// How they play, in figures: `cargo test how_the_ai_plays -- --ignored --nocapture`.

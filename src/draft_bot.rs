@@ -319,6 +319,8 @@ pub struct Scene<'a> {
     pub gifts: Gifts,
     /// How much longer the fallen lie there by now.
     pub late: f64,
+    /// The Ape Titan, where he is.
+    pub ape: Option<crate::draft_ape::Sight>,
 }
 /// What only its own side of things can do with what it carries: the Giant Heart, the Phoenix Plate, the Endless Spring; and somebody near with a Winter Plate.
 #[derive(Clone, Copy, Default)]
@@ -463,6 +465,8 @@ pub struct Brain {
     hop: f64,
     /// Nothing holds or slows it till then (Purify).
     loose: f64,
+    /// The Ape Titan's last attack it has seen, and when it begins to get out of the way of it (never: it hasn't seen it coming).
+    seen: (u32, f64),
     /// The lane it has gone over to, till when; since when there has been nothing for it to do where it is.
     over_to: Option<(usize, f64)>,
     /// The lane it is on now, and till when it stays there.
@@ -527,6 +531,8 @@ pub(crate) fn den(c: usize) -> bool {
             })
             .collect()
     })[c]
+        // (the Ape Titan's ring in the middle is his alone)
+        && !crate::draft_ape::ring(middle(c).0, middle(c).1)
 }
 
 /// What a step over the titans' ground costs more than one on a lane (which is ten): six times as far round by the lanes is still better.
@@ -577,6 +583,8 @@ struct Foe {
     m: Mark,
     v: (f64, f64),
     held: bool,
+    /// How far its body goes from its middle (the Ape Titan's alone counts).
+    wide: f64,
 }
 impl Foe {
     fn at(&self) -> (f64, f64) {
@@ -584,7 +592,18 @@ impl Foe {
     }
     /// A player. (The other side's creeps, src/draft_creep.rs, are told to it as bodies like theirs: it strikes those that are near, and keeps its skills for people.)
     fn person(&self) -> bool {
-        matches!(self.m.who, Ref::P(k) if !crate::draft_creep::is(k))
+        matches!(self.m.who, Ref::P(k) if !crate::draft_creep::is(k) && !crate::draft_ape::is(k))
+    }
+    fn ape(&self) -> bool {
+        matches!(self.m.who, Ref::P(k) if crate::draft_ape::is(k))
+    }
+    /// Somebody to use a skill on: a player, or the Ape Titan.
+    fn great(&self) -> bool {
+        self.person() || self.ape()
+    }
+    /// How far off it is, from there.
+    fn off(&self, at: (f64, f64)) -> f64 {
+        (gap(at, self.at()) - self.wide).max(0.0)
     }
 }
 pub(crate) fn gap(a: (f64, f64), b: (f64, f64)) -> f64 {
@@ -593,7 +612,7 @@ pub(crate) fn gap(a: (f64, f64), b: (f64, f64)) -> f64 {
 pub(crate) fn toward(a: (f64, f64), b: (f64, f64)) -> f64 {
     (b.1 - a.1).atan2(b.0 - a.0)
 }
-fn turned(a: f64) -> f64 {
+pub(crate) fn turned(a: f64) -> f64 {
     a.sin().atan2(a.cos())
 }
 /// A new move, as the pages hear of it.
@@ -669,6 +688,7 @@ struct Now<'a> {
     free: &'a dyn Fn(usize) -> bool,
     towers: [[f64; 4]; 2],
     aims: [[u32; 4]; 2],
+    ape: Option<crate::draft_ape::Sight>,
     /// Where it is, and its own lane.
     at: (f64, f64),
     /// How far its level has brought it (src/draft_level.rs).
@@ -788,6 +808,7 @@ impl Brain {
             leap: None,
             hop: 0.0,
             loose: 0.0,
+            seen: (0, f64::MAX),
             over_to: None,
             on: None,
             idle: None,
@@ -1101,14 +1122,20 @@ impl Brain {
             .all
             .iter()
             .filter(|o| o.k != k && o.alive && (!sides || o.side != side) && there(o.x, o.y))
-            .map(|o| Foe { m: Mark { who: Ref::P(o.k), x: o.x, y: o.y, left: o.hp / o.taken.max(0.05) }, v: speed(o.k), held: o.held })
+            .map(|o| Foe { m: Mark { who: Ref::P(o.k), x: o.x, y: o.y, left: o.hp / o.taken.max(0.05) }, v: speed(o.k), held: o.held, wide: 0.0 })
             .collect();
         foes.extend(
             s.dark
                 .iter()
                 .filter(|o| o.by != k && o.hp > 0.0 && (!sides || o.side != side) && there(o.x, o.y))
-                .map(|o| Foe { m: Mark { who: Ref::S(o.by, o.kind), x: o.x, y: o.y, left: o.hp }, v: (0.0, 0.0), held: false }),
+                .map(|o| Foe { m: Mark { who: Ref::S(o.by, o.kind), x: o.x, y: o.y, left: o.hp }, v: (0.0, 0.0), held: false, wide: 0.0 }),
         );
+        // the Ape Titan: only when their side goes for him; and with its own base lying open the first of them stays to keep it
+        let keeps = laid_open(&towers[usize::from(side)]) && !s.all.iter().any(|o| o.side == side && o.alive && is(o.k) && o.k < k);
+        let ape = s.ape.map(|a| crate::draft_ape::Sight { go: a.go && !keeps, ..a });
+        if let Some(a) = ape.filter(|a| a.go) {
+            foes.push(Foe { m: Mark { who: Ref::P(crate::draft_ape::K), x: a.at.0, y: a.at.1, left: a.left }, v: (0.0, 0.0), held: false, wide: crate::draft_ape::WIDE });
+        }
         let mates: Vec<Body> = s.all.iter().filter(|o| sides && o.k != k && o.side == side && o.alive && !crate::draft_creep::is(o.k)).copied().collect();
         let creeps = |own: bool| s.all.iter().filter(|o| crate::draft_creep::is(o.k) && (o.side == side) == own).map(|o| (o.x, o.y)).collect::<Vec<_>>();
         let (wave, theirs) = (creeps(true), creeps(false));
@@ -1123,8 +1150,8 @@ impl Brain {
                     out.base.push((p, d * tune::get("ai.base", ON_BASE * 100.0) / 100.0));
                     Vec::new()
                 }
-                Aim::One(r) => foes.iter().filter(|f| f.m.who == r && gap(f.at(), x.spot) <= x.wide).copied().collect(),
-                Aim::Round => foes.iter().filter(|f| gap(f.at(), x.spot) <= x.wide + 0.35).copied().collect(),
+                Aim::One(r) => foes.iter().filter(|f| f.m.who == r && gap(f.at(), x.spot) <= x.wide + f.wide).copied().collect(),
+                Aim::Round => foes.iter().filter(|f| gap(f.at(), x.spot) <= x.wide + 0.35 + f.wide).copied().collect(),
             };
             for f in &hit {
                 out.hits.push((f.m.who, d, x.kind));
@@ -1270,7 +1297,7 @@ impl Brain {
         pace *= if self.doing.as_ref().is_some_and(|d| d.what == What::Storm && d.t > 0.78) { 1.8 } else { 1.0 };
         let anger = if self.cat.is_some() { 1.0 + tune::get("c.felis.fury", 20.0) / 100.0 } else { 1.0 };
         let dark = if self.called == Some(true) { 1.0 + tune::get("c.emissary.fan", 60.0) / 100.0 } else { 1.0 };
-        let n = Now { kit, k, side, sides, foes: &foes, mates: &mates, hits: [basic * anger * dark, second, power], mend: s.ranks.map_or(1.0, |r| crate::draft_kits::grown(2, r)), quick, go: dt * pace, dt, free: &free, towers, aims: s.aims, at: (me.x, me.y), plus: s.plus, lane: lane_of(k, side, s.all), wave: &wave, theirs: &theirs, tower: reach_of_tower(), hp: self.hp };
+        let n = Now { kit, k, side, sides, foes: &foes, mates: &mates, hits: [basic * anger * dark, second, power], mend: s.ranks.map_or(1.0, |r| crate::draft_kits::grown(2, r)), quick, go: dt * pace, dt, free: &free, towers, aims: s.aims, ape, at: (me.x, me.y), plus: s.plus, lane: lane_of(k, side, s.all), wave: &wave, theirs: &theirs, tower: reach_of_tower(), hp: self.hp };
         self.beware(s.all, (me.x, me.y), side);
         if self.go_on(me, &n, &mut out, again, reload) {
             self.leap = None;
@@ -1281,7 +1308,7 @@ impl Brain {
             if let Some(id) = s.gifts.charm {
                 out.charm = self.charm(me, &n, id);
             }
-            if !self.out_of_the_way(me, &n) && !self.away_from(me, &n, s.beasts) {
+            if !self.from_the_ape(me, &n) && !self.out_of_the_way(me, &n) && !self.away_from(me, &n, s.beasts) {
                 self.fight(me, &n, inside, &mut out);
             }
         }
@@ -1340,6 +1367,24 @@ impl Brain {
         }
         true
     }
+    /// The Ape Titan winds up, and it stands where that will come down: out of it, once it has had the moment anybody needs to see it; and over what runs along the ground, if it is still there. One in ten it doesn't see coming.
+    fn from_the_ape(&mut self, me: &mut Live, n: &Now) -> bool {
+        let Some((b, ago)) = n.ape.and_then(|a| a.blow) else { return false };
+        if b.n != self.seen.0 {
+            self.seen = (b.n, if self.chance() < 0.1 { f64::MAX } else { self.t - ago + 0.45 + 0.2 * self.chance() });
+        }
+        let at = (me.x, me.y);
+        if self.t < self.seen.1 || ago > b.wait + 0.4 || self.doing.is_some() || !b.on(at, 0.5) {
+            return false;
+        }
+        if b.jump() && (b.wait - 0.3..b.wait).contains(&ago) && self.leap.is_none() {
+            self.leap = Some(self.t);
+            self.hop = self.t + 2.0;
+        }
+        let way = b.out_of(at);
+        let _ = [0.0, 0.6, -0.6, 1.2, -1.2].iter().any(|a| self.side_step(me, way + a, n.go, n.free));
+        true
+    }
     /// A titan at its heels: off their ground, the shortest way to the lanes, and over its blows when it is close.
     fn away_from(&mut self, me: &mut Live, n: &Now, beasts: &[(f64, f64)]) -> bool {
         let at = (me.x, me.y);
@@ -1388,7 +1433,7 @@ impl Brain {
             return;
         }
         let hit = t - self.struck < 0.7;
-        let target = self.after.and_then(|r| n.foe(r)).copied().filter(Foe::person);
+        let target = self.after.and_then(|r| n.foe(r)).copied().filter(Foe::great);
         let close = n.foes.iter().filter(|f| f.person()).min_by(|a, b| gap(at, a.at()).total_cmp(&gap(at, b.at()))).copied();
         let bit = match id {
             "aegis" if hit && self.hp < 55.0 && n.round(at, 20.0) > 0 => {
@@ -1396,7 +1441,7 @@ impl Brain {
                 SHIELDED
             }
             "vengeance" if hit && self.hp < 65.0 && n.round(at, 5.0) > 0 => VENGEFUL,
-            "inspire" if !self.weak && self.hp > 25.0 && target.is_some_and(|f| f.m.left > 22.0 && gap(at, f.at()) < n.kit.far + 0.5) => INSPIRED,
+            "inspire" if !self.weak && self.hp > 25.0 && target.is_some_and(|f| f.m.left > 22.0 && f.off(at) < n.kit.far + 0.5) => INSPIRED,
             "flicker" => {
                 let far = spell(id, "power") / METRE;
                 // out of somebody's reach, towards home; or after whoever one more blow would finish
@@ -1469,7 +1514,7 @@ impl Brain {
             let on = |f: &&Foe| {
                 let (x, y) = (f.m.x - at.0, f.m.y - at.1);
                 let along = x * c + y * s;
-                along > 0.0 && along < far && (y * c - x * s).abs() < wide && clear(at, f.at())
+                along > 0.0 && along < far && (y * c - x * s).abs() < wide + f.wide && clear(at, f.at())
             };
             n.foes.iter().filter(on).copied().collect()
         };
@@ -1550,7 +1595,7 @@ impl Brain {
                             let (a, b, p) = (d.was, d.to, f.at());
                             let l = gap(a, b).max(0.01);
                             let u = (((p.0 - a.0) * (b.0 - a.0) + (p.1 - a.1) * (b.1 - a.1)) / (l * l)).clamp(0.0, 1.0);
-                            if gap(p, (a.0 + (b.0 - a.0) * u, a.1 + (b.1 - a.1) * u)) < 1.3 {
+                            if gap(p, (a.0 + (b.0 - a.0) * u, a.1 + (b.1 - a.1) * u)) < 1.3 + f.wide {
                                 out.hits.push((f.m.who, SLASH * second, SECOND));
                             }
                         }
@@ -1621,7 +1666,7 @@ impl Brain {
                     d.n += 1;
                     act(me, if d.n % 2 == 1 { "attack_reap1" } else { "attack_reap2" });
                     let far = n.kit.reach("secondFar", 2.1) + 0.35;
-                    for f in n.foes.iter().filter(|f| gap(at, f.at()) < far) {
+                    for f in n.foes.iter().filter(|f| f.off(at) < far) {
                         out.hits.push((f.m.who, 10.0 * second, SECOND));
                         self.hp = (self.hp + tune::get("c.reaper.steal", 2.0)).min(100.0);
                     }
@@ -1636,7 +1681,7 @@ impl Brain {
                     (d.from, d.to) = (at, at);
                     if let Some(f) = n.foe(d.who) {
                         let (l, a) = (gap(at, f.at()), toward(at, f.at()));
-                        let far = (l - 0.9).clamp(0.0, n.kit.reach("secondFar", 27.0));
+                        let far = (l - 0.9 - f.wide).clamp(0.0, n.kit.reach("secondFar", 27.0));
                         let to = (at.0 + a.cos() * far, at.1 + a.sin() * far);
                         me.f = a;
                         if open(cell(to.0, to.1)) != 0 && (n.free)(cell(to.0, to.1)) {
@@ -1662,7 +1707,7 @@ impl Brain {
                 }
                 for x in [0.2, 0.46, 0.76] {
                     if passed(x) {
-                        out.hits.extend(n.foes.iter().filter(|f| gap(at, f.at()) < 1.9).map(|f| (f.m.who, 10.0 * second, SECOND)));
+                        out.hits.extend(n.foes.iter().filter(|f| f.off(at) < 1.9).map(|f| (f.m.who, 10.0 * second, SECOND)));
                     }
                 }
                 done = t >= 0.95;
@@ -1696,6 +1741,12 @@ impl Brain {
     /// Whom it goes for: near, with little health left, already fought by its own side, or at a weak teammate; and it doesn't change its mind every moment.
     fn pick(&mut self, at: (f64, f64), n: &Now) -> Option<Foe> {
         let old = self.after.and_then(|r| n.foe(r)).copied().filter(|f| gap(at, f.at()) < SEE + 3.0);
+        // (the Ape Titan, when their side goes for him: before the creeps, and after whoever of the others is at them)
+        let ape = n.foes.iter().find(|f| f.ape() && gap(at, f.at()) < SEE + 3.0).filter(|_| n.round(at, 6.5) == 0).copied();
+        if ape.is_some() {
+            (self.after, self.look) = (ape.map(|f| f.m.who), self.t + 0.25);
+            return ape;
+        }
         if self.t < self.look && old.is_some() {
             return old;
         }
@@ -1721,7 +1772,7 @@ impl Brain {
         // (over the titans' ground nobody is followed, but for a blow or two that finishes them)
         let here = den(cell(at.0, at.1));
         let led = |f: &&Foe| !n.sides || here || !den(cell(f.m.x, f.m.y)) || gap(at, f.at()) < n.kit.far + 0.4 || (f.person() && f.m.left < 15.0 && gap(at, f.at()) < 7.0);
-        let best = n.foes.iter().filter(|f| gap(at, f.at()) < if f.person() { SEE } else { 13.0 }).filter(safe).filter(led).min_by(|a, b| score(a).total_cmp(&score(b))).copied();
+        let best = n.foes.iter().filter(|f| !f.ape() && gap(at, f.at()) < if f.person() { SEE } else { 13.0 }).filter(safe).filter(led).min_by(|a, b| score(a).total_cmp(&score(b))).copied();
         self.after = best.map(|f| f.m.who);
         self.look = self.t + 0.25 + 0.2 * self.chance();
         best
@@ -1732,7 +1783,7 @@ impl Brain {
     fn worth(at: (f64, f64), n: &Now, b: &Burst, harm: f64) -> Option<(f64, Ref, (f64, f64))> {
         let far = n.kit.reach("powerFar", b.far);
         let mut best: Option<(f64, Ref, (f64, f64))> = None;
-        for f in n.foes.iter().filter(|f| f.person() && gap(at, f.at()) < far && clear(at, f.at())) {
+        for f in n.foes.iter().filter(|f| f.great() && gap(at, f.at()) < far && clear(at, f.at())) {
             let d = gap(at, f.at());
             let (wide, secs, run) = ((b.wide)(d), b.send + (b.fly)(d), f.v.0.hypot(f.v.1));
             // ahead of whoever runs, as far as the burst forgives it
@@ -1743,7 +1794,7 @@ impl Brain {
                 .iter()
                 .filter(|q| gap(q.at(), f.at()) < wide)
                 .map(|q| {
-                    if q.m.left < 10.0 || !q.person() {
+                    if q.m.left < 10.0 || !q.great() {
                         return 0.15;
                     }
                     let sure = if q.held { 1.3 } else { 1.0 - (q.v.0.hypot(q.v.1) * secs / (wide + 5.0)).min(0.6) };
@@ -1824,9 +1875,9 @@ impl Brain {
                 return true;
             }
         }
-        let Some(f) = target.filter(Foe::person) else { return false };
+        let Some(f) = target.filter(Foe::great) else { return false };
         let Ref::P(q) = f.m.who else { return false };
-        let (d, see, left, held) = (gap(at, f.at()), clear(at, f.at()), f.m.left, f.held);
+        let (d, see, left, held) = (f.off(at), clear(at, f.at()), f.m.left, f.held);
         let far = n.kit.reach("secondFar", 24.0);
         match id {
             // the laser: from afar, at somebody worth five seconds of it, with nobody at her throat
@@ -1850,7 +1901,7 @@ impl Brain {
             }
             "felis" => {
                 // the cat for somebody with health enough to be worth it: it holds them, and she gets her own health back
-                if sup && self.cat.is_none() && see && d < n.kit.reach("powerFar", 14.0) && left > 22.0 && (left > 45.0 || low || tired > 0.4) {
+                if sup && self.cat.is_none() && !f.ape() && see && d < n.kit.reach("powerFar", 14.0) && left > 22.0 && (left > 45.0 || low || tired > 0.4) {
                     self.begin(me, What::Sign(1.2), false, f.m.who, f.at());
                     act(me, "attack_power");
                     self.cat = Some((q, t + 1.2, t + 2.2));
@@ -2014,9 +2065,10 @@ impl Brain {
             return;
         }
         if let Some(f) = target {
-            let (d, to) = (gap(at, f.at()), f.at());
+            let (d, to) = (f.off(at), f.at());
             let blade = n.kit.blade();
-            let far = n.kit.far * if t < self.grown { 1.5 } else { 1.0 };
+            // (not from the very end of their reach at the Ape Titan: from inside his ring, where their side stands)
+            let far = if f.ape() && !blade { n.kit.far.min(8.0) } else { n.kit.far * if t < self.grown { 1.5 } else { 1.0 } };
             if d <= far + 0.3 && (blade || clear(at, to)) {
                 if plain {
                     me.f = toward(at, to);
@@ -2043,6 +2095,11 @@ impl Brain {
             if let Some(f) = n.foes.iter().filter(|f| f.person()).min_by(|a, b| gap(at, a.at()).total_cmp(&gap(at, b.at()))) {
                 self.walk(me, cell(f.m.x, f.m.y), n.go, n.free);
             }
+            return;
+        }
+        // their side goes for the Ape Titan: to his ring
+        if let Some(a) = n.ape.filter(|a| a.go) {
+            self.walk(me, cell(a.at.0, a.at.1), n.go, n.free);
             return;
         }
         // somebody of its side has called: there, unless that is inside a base still shut
@@ -2242,7 +2299,7 @@ mod tests {
         Body { k, side, x, y, alive: true, hp, taken: 1.0, held: false, f: 0.0, g: 0, cast: 0 }
     }
     fn scene(k: u32, all: &[Body]) -> Scene<'_> {
-        Scene { k, side: 0, all, dark: &[], towers: SHUT, aims: [[0; 4]; 2], sides: true, fight: true, beasts: &[], plus: 0.0, ranks: None, bag: Stats::default(), gifts: Gifts::default(), late: 1.0 }
+        Scene { k, side: 0, all, dark: &[], towers: SHUT, aims: [[0; 4]; 2], sides: true, fight: true, beasts: &[], plus: 0.0, ranks: None, bag: Stats::default(), gifts: Gifts::default(), late: 1.0, ape: None }
     }
 
     #[test]

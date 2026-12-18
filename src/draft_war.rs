@@ -174,6 +174,8 @@ pub struct War {
     pub levels: crate::draft_level::Levels,
     /// The jungle's titans (src/draft_titan.rs), the same for everybody in it.
     pub titans: crate::draft_titan::Titans,
+    /// The Ape Titan, where he is switched on (src/draft_ape.rs).
+    pub ape: Option<crate::draft_ape::Ape>,
     /// Each side's creeps (src/draft_creep.rs).
     pub creeps: crate::draft_creep::Creeps,
     /// Everybody's gold and what they have bought (src/draft_shop.rs).
@@ -254,6 +256,7 @@ impl War {
             levels: crate::draft_level::Levels::default(),
             last_signal: 0,
             titans: crate::draft_titan::Titans::new(Instant::now()),
+            ape: None,
             creeps: Default::default(),
             shop: Default::default(),
             who: Vec::new(),
@@ -308,6 +311,51 @@ impl War {
             self.shop.creep(&near, Some(by.k), kind, more);
         }
     }
+    /// The Ape Titan goes on a moment; `air`: how high off the ground somebody is. Gives whom his blows have reached: that is never told to `hurt`, so a fall by them alone is nobody's kill.
+    pub fn apes(&mut self, all: &[One], air: &dyn Fn(u32) -> f64, now: Instant) -> Vec<crate::draft_ape::Hit> {
+        use crate::draft_ape::{look, Ape};
+        let on = look();
+        #[cfg(test)]
+        let on = on || self.ape.as_ref().is_some_and(|a| a.kept);
+        if !on || !self.bases || self.won.is_some() {
+            (self.ape, self.creeps.blessed) = (None, None);
+            self.shop.blessed.clear();
+            return Vec::new();
+        }
+        let secs = self.levels.secs(now);
+        let a = self.ape.get_or_insert_with(|| Ape::new(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.subsec_nanos())));
+        let hit = a.step(all, secs, air, now);
+        let (who, side) = a.winners();
+        (self.shop.blessed, self.creeps.blessed) = (who.to_vec(), side);
+        hit
+    }
+    /// Do either side's AI players go for him now? A tower is in danger with an enemy right by it, or four of their creeps. `hp`: how much health somebody has left.
+    pub fn plan_ape(&mut self, all: &[One], hp: &dyn Fn(u32) -> f64) {
+        let Some(a) = &mut self.ape else { return };
+        let danger = [0usize, 1].map(|s| {
+            (0..4).filter(|i| self.towers[s][*i] > 0.0).any(|i| {
+                all.iter().any(|o| usize::from(o.side) == 1 - s && o.alive && to_tower(s, i, o.x, o.y) < 12.0) || self.creeps.bodies().filter(|c| usize::from(c.1) == 1 - s && to_tower(s, i, c.2, c.3) < 12.0).count() >= 4
+            })
+        });
+        let l: Vec<crate::draft_ape::Fighter> = all.iter().map(|o| crate::draft_ape::Fighter { k: o.k, side: o.side, x: o.x, y: o.y, hp: if o.alive { hp(o.k) } else { 0.0 }, level: f64::from(self.levels.level(o.k)) }).collect();
+        a.plan(&l, danger);
+    }
+    /// `by` strikes the Ape Titan. The last blow wins him: gold and XP for that whole side, more XP if it is behind, and his blessing for all of them who stand, and for their creeps.
+    pub fn strike_ape(&mut self, by: &One, d: f64) {
+        if self.won.is_some() || !self.ape.as_mut().is_some_and(|a| a.strike(by, d)) {
+            return;
+        }
+        let side = by.side.min(1);
+        let ours: Vec<u32> = self.who.iter().filter(|w| w.1 == side).map(|w| w.0).collect();
+        let more = 1.0 + self.behind()[usize::from(side)] / 100.0;
+        self.shop.ape(&ours, by.k);
+        self.levels.ape(ours.iter().copied(), more);
+        self.comeback(side);
+        let down = &self.down;
+        if let Some(a) = &mut self.ape {
+            a.bless(side, ours.into_iter().filter(|k| !down.contains(k)).collect());
+        }
+    }
     /// Those of a side who stand near a creep as it falls, and whoever struck it last, from wherever that was.
     fn near(&self, side: u8, at: (f64, f64), last: Option<u32>) -> Vec<u32> {
         let far = crate::draft_shop::near();
@@ -348,7 +396,7 @@ impl War {
         }
         // (what they carry against basic attacks helps against creeps and towers too)
         let hurt: Vec<(u32, f64)> = did.hurt.into_iter().chain(self.guard(all, now)).collect();
-        hurt.into_iter().map(|(k, d)| (k, d * crate::draft_shop::Shop::through(self.shop.stats(k).def))).collect()
+        hurt.into_iter().map(|(k, d)| (k, d * crate::draft_shop::Shop::through(self.shop.stats(k).def) * self.shop.less(k))).collect()
     }
 
     /// The shadows that stand now: whose, which one, on which side, where.
@@ -685,7 +733,7 @@ impl War {
         let (land, fly): (Vec<_>, Vec<_>) = std::mem::take(&mut self.flying).into_iter().partition(|f| now >= f.2);
         self.flying = fly;
         for (b, k, _) in land {
-            self.lands(b, k, harm, &bodies, &mut hit, now);
+            self.lands(b, k, harm * self.shop.less(k), &bodies, &mut hit, now);
         }
         hit
     }
@@ -698,10 +746,15 @@ impl War {
         let aim: Vec<Option<Value>> = self.order.iter().map(|l| l.first().map(|k| who(*k))).collect();
         let sent: Vec<Value> = self.sent.iter().map(|s| json!([s.0, s.1, s.2, who(s.3)])).collect();
         let shots: Vec<Value> = self.shots.iter().map(|s| json!([s.0, s.1, who(s.2)])).collect();
-        json!({
+        let mut told = json!({
             "tw": self.towers.map(|s| s.map(r)), "ta": self.after(), "ts": sent, "tf": far(), "open": self.towers.map(|t| laid_open(&t)), "f": self.fountain.map(r), "full": self.full, "bl": self.blows, "shots": shots, "aim": aim,
             "won": self.won.map(|w| w.0), "why": self.why, "bases": self.bases, "round": self.round, "score": self.score, "more": self.behind()
-        })
+        });
+        // (nothing at all is said of him where he is switched off)
+        if let Some(a) = &self.ape {
+            told["ap"] = a.told();
+        }
+        told
     }
 }
 

@@ -251,6 +251,8 @@ pub struct Shop {
     dice: u64,
     /// How often each player's attacks have been upgraded (src/draft_level.rs), for what their blows come to.
     pub ranks: HashMap<u32, crate::draft_level::Ranks>,
+    /// Those who have the Ape Titan's blessing (src/draft_ape.rs): they hit harder, and take less.
+    pub blessed: Vec<u32>,
     /// Streaks that were ended: their number, by whom, whose, for how much.
     downs: VecDeque<(u32, u32, u32, u32)>,
 }
@@ -338,6 +340,17 @@ impl Shop {
     /// A tower is down: for the last blow on it.
     pub fn tower(&mut self, by: u32) {
         self.gain(by, get("gold.shield", SHIELD), 3);
+    }
+    /// The Ape Titan is won: for everybody of that side; and more for the last blow.
+    pub fn ape(&mut self, side: &[u32], last: u32) {
+        for k in side {
+            self.gain(*k, get("ape.gold", crate::draft_ape::GOLD), 10);
+        }
+        self.gain(last, get("ape.last", crate::draft_ape::LAST), 11);
+    }
+    /// How much of a blow reaches them, beside what they carry.
+    pub fn less(&self, k: u32) -> f64 {
+        if self.blessed.contains(&k) { crate::draft_ape::less() } else { 1.0 }
     }
     /// One of Emisari's shadows, beaten before its time was up.
     pub fn shadow(&mut self, by: u32) {
@@ -567,7 +580,13 @@ impl Shop {
         let s = self.stats(k);
         // (the Archmage Orb: more of all their magic power, so of all the magic harm there is)
         let orb = if self.has(k, "orb") { 1.0 + kits::of(id, kind).magic / 100.0 * fx("orb", "all") / 100.0 } else { 1.0 };
-        kits::stronger(id, kind, s.atk, s.mag) * orb * self.ranks.get(&k).map_or(1.0, |r| kits::grown(kind, *r))
+        let won = if self.blessed.contains(&k) { crate::draft_ape::harder() } else { 1.0 };
+        kits::stronger(id, kind, s.atk, s.mag) * orb * won * self.ranks.get(&k).map_or(1.0, |r| kits::grown(kind, *r))
+    }
+    /// (for the long measurements: with luck, as in the game)
+    #[cfg(test)]
+    pub fn luck(&mut self, seed: u64) {
+        self.dice = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
     }
     /// Is this one critical? Then so many times as hard.
     pub fn lucky(&mut self, k: u32, id: &str, kind: u8) -> Option<f64> {
@@ -601,7 +620,7 @@ impl Shop {
         }
         (self.purse(by).undo, self.purse(who).undo) = (None, None);
         let (mine, his) = (self.stats(by), self.stats(who));
-        let mut d = d * self.harder(by, me, kind);
+        let mut d = d * self.harder(by, me, kind) * self.less(who);
         let mut out = Blow::default();
         if let Some(more) = self.lucky(by, me, kind) {
             d *= more;
