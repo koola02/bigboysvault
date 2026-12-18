@@ -71,6 +71,8 @@ fn part() -> Duration {
 const BEHIND: f64 = 1.0;
 const BEHIND_MORE: f64 = 20.0;
 const BEHIND_MOST: f64 = 60.0;
+/// A side this many levels behind gets gold for everybody as it takes a tower or a titan: once, until it has drawn level again (the owner, 18 Dec 2026, "Mechanics: 13").
+const FAR_BEHIND: f64 = 2.0;
 /// A signal to one's own side (the owner, the same day: "Quick team signals. One tap"): how many kinds there are (attack, help, retreat, a titan, an enemy missing), how long a page is told of one, and how soon the next may come.
 pub const SIGNALS: u8 = 5;
 const TOLD: Duration = Duration::from_secs(8);
@@ -182,6 +184,8 @@ pub struct War {
     who: Vec<(u32, u8)>,
     /// Everybody as they stood a moment ago.
     there: Vec<One>,
+    /// Which side has had its gold for being far behind, until it draws level again.
+    claimed: [bool; 2],
     /// When anybody was last in it.
     pub heard: Instant,
     /// Who wants to give up (src/draft_surrender.rs); and how it ended, when nobody's fountain fell: "gave" (the beaten side gave up), "left" (there was nobody left in it).
@@ -254,6 +258,7 @@ impl War {
             shop: Default::default(),
             who: Vec::new(),
             there: Vec::new(),
+            claimed: [false; 2],
             heard: Instant::now(),
             polls: Default::default(),
             why: "",
@@ -275,6 +280,7 @@ impl War {
             self.towers[b][i] = (self.towers[b][i] - d).max(0.0);
             if self.towers[b][i] <= 0.0 {
                 self.shop.tower(by.k);
+                self.comeback(by.side);
                 self.levels.tower(self.who.iter().filter(|w| w.1 == by.side).map(|w| w.0));
             }
         } else if i == 4 && inside(b, by.x, by.y) && laid_open(&self.towers[b]) {
@@ -329,8 +335,12 @@ impl War {
                 continue;
             }
             *left = (*left - d).max(0.0);
+            let felled = i < 4 && *left <= 0.0;
             let w = &mut self.blows[b][i];
             *w = (w.0.wrapping_add(1), 0);
+            if felled {
+                self.comeback(side);
+            }
             if i == 4 && self.fountain[b] <= 0.0 {
                 self.won = Some((side.min(1), now));
                 self.flying.clear();
@@ -514,18 +524,32 @@ impl War {
     }
     /// How much more (%) each side gets for a kill, for being behind: by the levels of those who are in it.
     pub fn behind(&self) -> [f64; 2] {
+        self.gaps().map(|gap| {
+            if !self.bases || gap <= 0.0 || gap + 1e-9 < tune::within("rule.behind", BEHIND, 0.0, 1000.0) {
+                return 0.0;
+            }
+            (gap * tune::within("rule.behindmore", BEHIND_MORE, 0.0, 10_000.0)).min(tune::within("rule.behindmost", BEHIND_MOST, 0.0, 10_000.0))
+        })
+    }
+    /// `side` has taken a tower or a titan: if it is far behind, gold for each of them.
+    fn comeback(&mut self, side: u8) {
+        let s = usize::from(side.min(1));
+        if !self.bases || self.claimed[s] || self.gaps()[s] + 1e-9 < tune::within("rule.farbehind", FAR_BEHIND, 0.1, 1000.0) {
+            return;
+        }
+        self.claimed[s] = true;
+        for k in self.who.iter().filter(|w| w.1 == side).map(|w| w.0).collect::<Vec<_>>() {
+            self.shop.comeback(k);
+        }
+    }
+    /// How many levels each side is behind the other (less than 0: ahead).
+    fn gaps(&self) -> [f64; 2] {
         let of = |t: u8| {
             let l: Vec<f64> = self.who.iter().filter(|w| w.1 == t).map(|w| f64::from(self.levels.level(w.0))).collect();
             (!l.is_empty()).then(|| l.iter().sum::<f64>() / l.len() as f64)
         };
         let (Some(a), Some(b)) = (of(0), of(1)) else { return [0.0; 2] };
-        let more = |gap: f64| {
-            if !self.bases || gap <= 0.0 || gap + 1e-9 < tune::within("rule.behind", BEHIND, 0.0, 1000.0) {
-                return 0.0;
-            }
-            (gap * tune::within("rule.behindmore", BEHIND_MORE, 0.0, 10_000.0)).min(tune::within("rule.behindmost", BEHIND_MOST, 0.0, 10_000.0))
-        };
-        [more(b - a), more(a - b)]
+        [b - a, a - b]
     }
 
     /// `who` has beaten `n` of those who aren't players (the practice enemy, or a titan by the last blow on it); `titans` of them are titans.
@@ -537,6 +561,13 @@ impl War {
             if i < titans {
                 self.levels.titan(who.k, now);
                 self.shop.titan(who.k);
+                // (the owner, 18 Dec 2026, "Mechanics: 4") those of their side who stand near have a part in it
+                let far = crate::draft_shop::titan_near();
+                for k in self.there.iter().filter(|o| self.bases && o.side == who.side && o.k != who.k && o.alive && (o.x - who.x).hypot(o.y - who.y) <= far).map(|o| o.k).collect::<Vec<_>>() {
+                    self.levels.titan_part(k, crate::draft_shop::titan_share(), now);
+                    self.shop.titan_near(k);
+                }
+                self.comeback(who.side);
             } else {
                 self.levels.other(who.k);
                 self.shop.other(who.k);
@@ -606,6 +637,8 @@ impl War {
             self.shop.ranks = self.levels.ranks();
             self.shop.step(all.iter().map(|o| o.k), now);
             self.who = all.iter().map(|o| (o.k, o.side)).collect();
+            let gaps = self.gaps();
+            (0..2).filter(|s| gaps[*s] <= 0.0).for_each(|s| self.claimed[s] = false);
         }
         for o in all {
             let was = self.down.contains(&o.k);
@@ -686,13 +719,35 @@ mod tests {
 
     /// The owner, 15 Dec 2026: "Only the last hit gets gold now, so Yuna earns nothing from a kill she made possible. I'd give helpers 40% extra, without taking any from the killer."
     #[test]
+    fn a_titan_pays_those_who_stand_near_and_a_side_far_behind_once() {
+        let (mut w, now) = (War::new(0, true), Instant::now());
+        let all = [one(1, 0, (28.0, 28.0)), one(2, 0, (30.0, 28.0)), one(3, 0, (28.0, 70.0)), one(4, 1, (29.0, 28.0))];
+        w.there = all.to_vec();
+        w.step(&all, false, now);
+        let gold = |w: &War| [1, 2, 3, 4].map(|k| w.shop.told([k].into_iter(), k, now)["g"].as_f64().unwrap());
+        w.beat(&all[0], 1, 1, now);
+        assert_eq!(gold(&w), [600.0, 510.0, 300.0, 300.0], "the last blow all of it, whoever stood near a part, nobody else anything");
+        // the other side runs away with it: now each of those behind has something for the next one, but once only
+        for _ in 0..12 {
+            w.levels.titan(4, now);
+        }
+        assert!(w.gaps()[0] >= 2.0 && w.gaps()[1] < 0.0, "{:?}", w.gaps());
+        w.beat(&all[0], 1, 1, now);
+        assert_eq!(gold(&w), [1000.0, 820.0, 400.0, 300.0]);
+        w.beat(&all[0], 1, 1, now);
+        assert_eq!(gold(&w), [1300.0, 1030.0, 400.0, 300.0]);
+        w.beat(&all[3], 1, 1, now);
+        assert_eq!(gold(&w)[3], 600.0, "nothing more for the side that leads");
+    }
+
+    #[test]
     fn whoever_helped_is_paid_too_and_a_side_behind_gets_more() {
         let t = Instant::now();
         let at = (28.0, 30.0);
         let mut all = vec![one(1, 0, at), one(2, 0, at), one(3, 0, at), one(4, 1, at), one(5, 1, at)];
         let mut w = War::new(0, true);
         w.step(&all, false, t);
-        let gold = |w: &War, k: u32| w.shop.told([1, 2, 3, 4, 5].into_iter(), k)["g"].as_f64().unwrap();
+        let gold = |w: &War, k: u32| w.shop.told([1, 2, 3, 4, 5].into_iter(), k, Instant::now())["g"].as_f64().unwrap();
         let first: Vec<f64> = (1..=5).map(|k| gold(&w, k)).collect();
         // 1 strikes, 2 pulls the enemy, 3 heals 1; and 5 heals the one who falls: no help to the others, nor is 4's slow on 1
         w.hurt(1, 4, 50.0, t);

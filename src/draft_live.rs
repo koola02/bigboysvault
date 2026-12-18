@@ -233,12 +233,19 @@ impl Match {
     fn turn(&self) -> Option<u32> {
         self.order.iter().copied().find(|k| self.has(*k) && !self.picks.iter().any(|p| p.0 == *k)).filter(|_| self.pick.is_some() && self.wait.is_none())
     }
-    /// The match is started: the first of the left side, the first of the right, the second of the left ...
+    /// The match is started: the first of the left side, two of the right, two of the left ...
     fn start(&mut self, now: Instant) {
         self.pick = Some(now);
         let of = |t: u8| self.mem.iter().filter(|m| m.1 == t).map(|m| m.0).collect::<Vec<_>>();
         let (l, r) = (of(0), of(1));
-        self.order = (0..l.len().max(r.len())).flat_map(|i| [l.get(i), r.get(i)]).flatten().copied().collect();
+        // (the owner, 18 Dec 2026, "Mechanics: 9": one, two, two, two, two, one, so that the first choice of every pair isn't always the left side's)
+        let (mut l, mut r) = (l.into_iter().peekable(), r.into_iter().peekable());
+        self.order.clear();
+        for i in 1.. {
+            let right = (i / 2) % 2 == 1;
+            let Some(k) = (if right { r.next().or_else(|| l.next()) } else { l.next().or_else(|| r.next()) }) else { break };
+            self.order.push(k);
+        }
         self.picks.clear();
         self.set.clear();
         (self.wait, self.load) = (None, None);
@@ -433,6 +440,8 @@ struct Player {
     mend: f64,
     chill: u32,
     cold: (f64, f64),
+    /// How often a teammate's Guardian Link has put a shield on it; how much, and for how long, the last time.
+    cover: (u32, f64, f64),
     /// How many of its own blows were critical, and whom the last one struck.
     crits: (u32, u32),
     /// When it last spoke.
@@ -635,6 +644,7 @@ impl Stage {
                     return; // (still behind the loading screen)
                 }
                 if let Some(w) = self.wars.get_mut(&room) {
+                    w.polls.secs = w.levels.secs(now);
                     let over = if a.what == "surrender" { w.polls.ask(side, me, &team, now) } else { w.polls.vote(side, me, a.t == 1, &team, now) };
                     if over {
                         w.give(side, "gave", now);
@@ -686,7 +696,7 @@ impl Stage {
                 let l: Vec<&str> = draft_bot::cast().collect();
                 let c = (0..l.len()).map(|i| l[(i + self.last as usize * 3) % l.len()]).find(|c| !there.contains(c)).unwrap_or(l[self.last as usize % l.len()]);
                 let s = Live { c: c.into(), r: "lobby".into(), m: "stand".into(), h: Some(100.0), ..Default::default() };
-                let p = Player { k, who: None, name: draft_bot::name(c).into(), pic: String::new(), at: now, checked: now, hurt: 0.0, shurt: [0.0; SHADES], dark: [None; SHADES], slow: 0, push: (0, 0.0, 0.0), mend: 0.0, chill: 0, cold: (0.0, 0.0), crits: (0, 0), spoke: None, camp: None, bot: Some(Brain::new(me, k)), away: false, stand: None, last: now, fell: None, s };
+                let p = Player { k, who: None, name: draft_bot::name(c).into(), pic: String::new(), at: now, checked: now, hurt: 0.0, shurt: [0.0; SHADES], dark: [None; SHADES], slow: 0, push: (0, 0.0, 0.0), mend: 0.0, chill: 0, cold: (0.0, 0.0), cover: (0, 0.0, 0.0), crits: (0, 0), spoke: None, camp: None, bot: Some(Brain::new(me, k)), away: false, stand: None, last: now, fell: None, s };
                 self.players.insert(format!("ai {k}"), p);
                 if let Some(m) = self.matches.get_mut(&n) {
                     m.mem.push((k, t));
@@ -822,11 +832,12 @@ impl Stage {
                 ranks.insert(*k, w.shop.ranks.get(k).copied().unwrap_or_default());
                 let at = all.iter().find(|o| o.k == *k).map_or((0.0, 0.0), |o| (o.x, o.y));
                 let cold = all.iter().any(|o| o.alive && foes(*k, o.k) && (o.x - at.0).hypot(o.y - at.1) < crate::draft_shop::fx("winter", "near") / 1.36 && w.shop.has(o.k, "winter"));
-                bags.insert(*k, (w.shop.stats(*k), draft_bot::Gifts { heart: w.shop.has(*k, "giant"), phoenix: w.shop.has(*k, "phoenix"), spring: w.shop.has(*k, "spring"), cold }));
+                bags.insert(*k, (w.shop.stats(*k), draft_bot::Gifts { heart: w.shop.has(*k, "giant"), phoenix: w.shop.has(*k, "phoenix"), spring: w.shop.has(*k, "spring"), cold, charm: w.shop.charm(*k).filter(|_| w.shop.charm_left(*k, now) <= 0.0), cut: w.shop.wounded(*k, now) }));
             }
         }
+        let late = self.wars.get(room).map_or(1.0, |w| draft_bot::late(w.levels.secs(now)));
         for p in self.players.values_mut().filter(|p| p.s.r == room) {
-            let (mend, chill, cold) = (p.mend, p.chill, p.cold);
+            let (mend, chill, cold, cover) = (p.mend, p.chill, p.cold, p.cover);
             let own = p.bot.is_some();
             let Some(b) = p.bot.as_mut().or(p.stand.as_mut()) else { continue };
             let fight = fight && !b.asleep;
@@ -834,10 +845,10 @@ impl Stage {
             if own {
                 p.at = now;
             }
-            let told = draft_bot::Told { hurt: p.hurt, slow: p.slow, push: p.push, shurt: p.shurt, cat: ties.iter().any(|t| *t == (p.k, true)), pin: ties.iter().any(|t| *t == (p.k, false)), mend, chill, cold };
+            let told = draft_bot::Told { hurt: p.hurt, slow: p.slow, push: p.push, shurt: p.shurt, cat: ties.iter().any(|t| *t == (p.k, true)), pin: ties.iter().any(|t| *t == (p.k, false)), mend, chill, cold, cover };
             let there: Vec<draft_bot::Body> = people.iter().chain(&wild).copied().collect();
             let were = p.s.sh.clone();
-            let out = b.step(&mut p.s, &draft_bot::Scene { k: p.k, side: side_of(p.k), all: &there, dark: &dark, towers, aims, sides, fight, beasts: &beasts, plus: plus(p.k), ranks: ranks.get(&p.k).copied(), bag, gifts }, &told, now);
+            let out = b.step(&mut p.s, &draft_bot::Scene { k: p.k, side: side_of(p.k), all: &there, dark: &dark, towers, aims, sides, fight, beasts: &beasts, plus: plus(p.k), ranks: ranks.get(&p.k).copied(), bag, gifts, late }, &told, now);
             dark_beaten.extend(beaten_shades(&were, &p.s.sh, &mut p.dark, now));
             did.push((p.k, out));
         }
@@ -845,6 +856,9 @@ impl Stage {
         let who: HashMap<u32, String> = self.players.values().filter(|p| p.s.r == room).map(|p| (p.k, p.s.c.clone())).collect();
         let state: HashMap<u32, (f64, u8)> = self.players.values().filter(|p| p.s.r == room).map(|p| (p.k, (p.s.h.unwrap_or(100.0), p.s.bf))).collect();
         for (k, mut out) in did {
+            if let Some(way) = out.charm {
+                self.charm(k, room, way, now);
+            }
             // each blow, with what both of them carry
             let (mut back, mut mend, mut cold) = (0.0, 0.0, Vec::new());
             if let Some(w) = self.wars.get_mut(room) {
@@ -924,6 +938,75 @@ impl Stage {
                     w.strike(o, *part, *d, now);
                 }
             }
+        }
+    }
+    /// `me` uses the charm on their boots (the owner, 18 Dec 2026, "Shop: 1"), if it is ready: what it does to the others. What it does to `me` (gold, wind, the shield, the dash) is their own game's, or the AI's. `way`: where they dash.
+    fn charm(&mut self, me: u32, room: &str, way: (f64, f64), now: Instant) {
+        let Some(at) = self.players.values().find(|p| p.k == me && p.s.r == room).map(|p| (p.s.x, p.s.y)) else { return };
+        let (safe, side) = (self.safe(me, room), self.team(room, me));
+        let Some(w) = self.wars.get_mut(room).filter(|w| w.won.is_none()) else { return };
+        let Some(id) = w.shop.charm_use(me, now) else { return };
+        let (n, metre) = (|what: &str| crate::draft_shop::fx(id, what), 1.0 / 1.36);
+        let up = |p: &Player| p.k != me && p.s.r == room && !p.s.c.is_empty() && p.s.h.unwrap_or(100.0) > 0.0;
+        let far = |x: f64, y: f64| (x - at.0).hypot(y - at.1);
+        let one = One { k: me, side, x: at.0, y: at.1, alive: true };
+        match id {
+            "repel" | "frostnova" => {
+                let near = n("near") * metre;
+                for p in self.players.values_mut().filter(|p| up(p) && !safe.contains(&p.k) && far(p.s.x, p.s.y) <= near && p.s.bf & crate::draft_shop::GOLDEN == 0) {
+                    if id == "repel" {
+                        let d = far(p.s.x, p.s.y).max(0.01);
+                        let go = n("push") * metre;
+                        p.push = (p.push.0.wrapping_add(1), (p.s.x - at.0) / d * go, (p.s.y - at.1) / d * go);
+                    } else {
+                        (p.chill, p.cold) = (p.chill.wrapping_add(1), (n("slow"), n("secs")));
+                    }
+                    w.aid(me, p.k, n("secs"), now);
+                }
+                let wild: Vec<(u32, f64, f64)> = w.creeps.bodies().filter(|c| c.1 != side && far(c.2, c.3) <= near).map(|c| (c.0, c.2, c.3)).collect();
+                for (k, x, y) in wild {
+                    if id == "repel" {
+                        let d = far(x, y).max(0.01);
+                        w.creeps.push(side, k, (x - at.0) / d * n("push") * metre, (y - at.1) / d * n("push") * metre);
+                    } else {
+                        w.creeps.slow(side, k);
+                    }
+                }
+            }
+            "link" => {
+                let much = (n("shield") + n("more") * (f64::from(w.levels.level(me)) - 1.0)) * w.shop.kinder(me);
+                let mate = self.players.values_mut().filter(|p| up(p) && safe.contains(&p.k) && far(p.s.x, p.s.y) <= n("far") * metre).min_by(|a, b| far(a.s.x, a.s.y).total_cmp(&far(b.s.x, b.s.y)));
+                if let Some(p) = mate {
+                    p.cover = (p.cover.0.wrapping_add(1), much, n("secs"));
+                    w.aid(me, p.k, n("secs"), now);
+                }
+                // (an AI's own half of it; a person's game has put it on already)
+                if let Some(p) = self.players.values_mut().find(|p| p.k == me && p.mind().is_some()) {
+                    p.cover = (p.cover.0.wrapping_add(1), much, n("secs"));
+                }
+            }
+            "rush" => {
+                let l = way.0.hypot(way.1);
+                if l < 0.01 || !l.is_finite() {
+                    return;
+                }
+                let (dir, long) = ((way.0 / l, way.1 / l), n("far") * metre);
+                // (whoever stands within a square of the way)
+                let passed = |x: f64, y: f64| {
+                    let t = ((x - at.0) * dir.0 + (y - at.1) * dir.1).clamp(0.0, long);
+                    (x - at.0 - dir.0 * t).hypot(y - at.1 - dir.1 * t) <= 1.0
+                };
+                for p in self.players.values_mut().filter(|p| up(p) && !safe.contains(&p.k) && passed(p.s.x, p.s.y) && p.s.bf & crate::draft_shop::GOLDEN == 0) {
+                    let d = n("hit") * crate::draft_shop::Shop::through(w.shop.stats(p.k).mdef);
+                    p.hurt += d;
+                    w.hurt(me, p.k, d, now);
+                }
+                let wild: Vec<u32> = w.creeps.bodies().filter(|c| c.1 != side && passed(c.2, c.3)).map(|c| c.0).collect();
+                for k in wild {
+                    w.strike_creep(&one, k, n("hit"));
+                }
+            }
+            _ => {}
         }
     }
     /// What a person's power does to the AI players besides the harm: their own games do this to people as they see it (static/draft-3d.js), an AI has none.
@@ -1096,6 +1179,7 @@ impl Stage {
             for (t, l) in both.iter().enumerate() {
                 // (an AI player has no say in giving up)
                 let l: Vec<u32> = l.iter().copied().filter(|k| !draft_bot::is(*k) && present(k)).collect();
+                w.polls.secs = w.levels.secs(now);
                 if w.won.is_none() && w.polls.step(t as u8, &l, now) {
                     w.give(t as u8, "gave", now);
                 }
@@ -1129,7 +1213,7 @@ impl Stage {
         }
         told["ti"] = w.titans.told(me, now);
         told["cr"] = w.creeps.told();
-        told["shop"] = w.shop.told(all.iter().map(|o| o.k), me);
+        told["shop"] = w.shop.told(all.iter().map(|o| o.k), me, now);
         let count = |k: u32| w.counts.get(&k).copied().unwrap_or_default();
         // (whoever is away for now is still one of them: the last number says so)
         let mut in_it: Vec<(&Player, u8, u8)> = self.players.values().filter(|p| p.s.r == room).map(|p| (p, all.iter().find(|o| o.k == p.k).map_or_else(|| side(p), |o| o.side), u8::from(p.bot.is_none() && !here.contains(&p.k)))).collect();
@@ -1181,7 +1265,7 @@ impl Stage {
             return false;
         }
         self.last = self.last.wrapping_add(1);
-        self.players.insert(id, Player { k: self.last, who, name, pic, at: now, checked: now, hurt: 0.0, shurt: [0.0; SHADES], dark: [None; SHADES], slow: 0, push: (0, 0.0, 0.0), mend: 0.0, chill: 0, cold: (0.0, 0.0), crits: (0, 0), spoke: None, camp: None, bot: None, away: false, stand: None, last: now, fell: None, s: Live::default() });
+        self.players.insert(id, Player { k: self.last, who, name, pic, at: now, checked: now, hurt: 0.0, shurt: [0.0; SHADES], dark: [None; SHADES], slow: 0, push: (0, 0.0, 0.0), mend: 0.0, chill: 0, cold: (0.0, 0.0), cover: (0, 0.0, 0.0), crits: (0, 0), spoke: None, camp: None, bot: None, away: false, stand: None, last: now, fell: None, s: Live::default() });
         true
     }
     /// Gold for whoever beat a shadow.
@@ -1269,6 +1353,12 @@ impl Stage {
                         w.shop.ranks = w.levels.ranks();
                     }
                 }
+                "undo" => {
+                    if let Some(w) = self.wars.get_mut(&s.r).filter(|w| w.won.is_none()) {
+                        w.shop.undo(k, now);
+                    }
+                }
+                "charm" if s.h.unwrap_or(100.0) > 0.0 => self.charm(k, &s.r, (a.x, a.y), now),
                 "signal" => self.signal(id, &s, &a, now),
                 _ => self.act(k, &a, now),
             }
@@ -1379,7 +1469,7 @@ impl Stage {
         self.aids(me, &room, fresh, &helped, now);
         let war = self.war(me, &room, &struck, beaten, wild, &met, &creeps, now);
         self.dark_gold(&room, &dark);
-        let (hurt, mend, chill, cold, crits) = self.players.get(id).map_or((0.0, 0.0, 0, (0.0, 0.0), (0, 0)), |p| (p.hurt, p.mend, p.chill, p.cold, p.crits));
+        let (hurt, mend, chill, cold, crits, cover) = self.players.get(id).map_or((0.0, 0.0, 0, (0.0, 0.0), (0, 0), (0, 0.0, 0.0)), |p| (p.hurt, p.mend, p.chill, p.cold, p.crits, p.cover));
         // (an AI player waiting in a Custom window stands nowhere in the lobby: every page there would load its whole character for nothing)
         let mut others: Vec<&Player> = self.players.values().filter(|p| (p.k != me || p.stand.is_some()) && (p.bot.is_none() || room != "lobby") && !p.s.c.is_empty() && p.s.r == room && room != "training" && p.heard(now)).collect();
         others.sort_by_key(|p| p.k);
@@ -1400,7 +1490,7 @@ impl Stage {
         } else {
             Vec::new()
         };
-        Some(json!({ "id": id, "k": me, "game": game, "asks": asks, "all": all, "n": name, "on": self.players.values().filter(|p| p.bot.is_none() && p.here(now)).count(), "chat": chat, "kept": kept, "t": t, "hurt": hurt, "mend": mend, "chill": chill, "cold": [cold.0, cold.1], "cr": [crits.0, crits.1], "shurt": shurt, "slow": slow, "push": [push.0, push.1, push.2], "people": people, "war": war, "tv": crate::draft_tune::turn() }))
+        Some(json!({ "id": id, "k": me, "game": game, "asks": asks, "all": all, "n": name, "on": self.players.values().filter(|p| p.bot.is_none() && p.here(now)).count(), "chat": chat, "kept": kept, "t": t, "hurt": hurt, "mend": mend, "chill": chill, "cold": [cold.0, cold.1], "cover": [cover.0, cover.1, cover.2], "cr": [crits.0, crits.1], "shurt": shurt, "slow": slow, "push": [push.0, push.1, push.2], "people": people, "war": war, "tv": crate::draft_tune::turn() }))
     }
 }
 
@@ -1702,6 +1792,33 @@ mod tests {
         }
         s.tick("aaa", Live { r: "field".into(), x: 28.0, y: 102.0, ..at(1.0) }.clean(), *t);
         (a, b)
+    }
+
+    #[test]
+    fn a_persons_charm_reaches_the_others_and_waits() {
+        for (id, foe_char) in [("repel", "taurion"), ("frostnova", "taurion"), ("link", "taurion"), ("rush", "taurion")] {
+            let (mut s, mut t) = (Stage::new(), Instant::now());
+            let (pals, foes) = casual_with(&mut s, &mut t, &["kaede"], &[foe_char]);
+            let of = |s: &Stage, k: u32| s.players.values().find(|p| p.k == k).map(|p| (p.push.0, p.chill, p.cover, p.hurt, p.s.x, p.s.y)).unwrap();
+            let room = s.players["aaa"].s.r.clone();
+            s.wars.get_mut(&room).unwrap().shop.wear(1, &["rapid", id]);
+            let (_, _, _, _, x, y) = of(&s, if id == "link" { pals[0] } else { foes[0] });
+            if let Some(p) = s.players.get_mut("aaa") {
+                (p.s.x, p.s.y) = (x - 1.0, y);
+            }
+            let (pal, foe) = (of(&s, pals[0]), of(&s, foes[0]));
+            s.charm(1, &room, (1.0, 0.0), t);
+            let (pal2, foe2) = (of(&s, pals[0]), of(&s, foes[0]));
+            match id {
+                "repel" => assert!(foe2.0 == foe.0.wrapping_add(1) && pal2.0 == pal.0),
+                "frostnova" => assert!(foe2.1 == foe.1.wrapping_add(1) && pal2.1 == pal.1),
+                "link" => assert!(pal2.2.0 == 1 && pal2.2.1 >= 20.0 && foe2.2.0 == 0),
+                _ => assert!(foe2.3 > foe.3 && pal2.3 == pal.3),
+            }
+            // not ready again: nothing more
+            s.charm(1, &room, (1.0, 0.0), t + Duration::from_secs(20));
+            assert_eq!((of(&s, foes[0]).0, of(&s, foes[0]).1, of(&s, foes[0]).3, of(&s, pals[0]).2), (foe2.0, foe2.1, foe2.3, pal2.2), "{id}");
+        }
     }
 
     #[test]
@@ -2023,11 +2140,12 @@ mod tests {
             let mut m = Match { mode: "custom".into(), host: 1, mem, inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: None, rd: vec![], began: false };
             assert!(m.ready(), "{l} against {r}");
             m.start(t);
-            // everybody has one turn, the sides by turns as long as both have somebody left
+            // everybody has one turn, and neither side is ever more than one choice ahead as long as both have somebody left
             let side = |m: &Match, k: u32| m.mem.iter().find(|x| x.0 == k).unwrap().1;
             let turns: Vec<u8> = m.order.iter().map(|k| side(&m, *k)).collect();
             assert_eq!(turns.len() as u32, l + r);
-            assert!(turns.iter().take(2 * l.min(r) as usize).enumerate().all(|(i, s)| usize::from(*s) == i % 2), "{l} against {r}: {turns:?}");
+            let ahead = |n: usize| turns[..n].iter().map(|s| if *s == 0 { 1 } else { -1 }).sum::<i32>();
+            assert!((1..=2 * l.min(r) as usize).all(|n| ahead(n).abs() <= 1) && (l == 0 || turns[0] == 0), "{l} against {r}: {turns:?}");
             for i in 0..l + r {
                 let k = m.turn().unwrap();
                 m.check(t, &HashMap::new());
@@ -2073,7 +2191,7 @@ mod tests {
         for i in 0..6u32 {
             let (k, c) = (draft_bot::AI + 1 + i, l[((i * 3 + seed * 5 + seed * i) as usize) % l.len()]);
             let live = Live { c: c.into(), r: "m7".into(), m: "stand".into(), h: Some(100.0), ..Default::default() };
-            let p = Player { k, who: None, name: draft_bot::name(c).into(), pic: String::new(), at: t, checked: t, hurt: 0.0, shurt: [0.0; SHADES], dark: [None; SHADES], slow: 0, push: (0, 0.0, 0.0), mend: 0.0, chill: 0, cold: (0.0, 0.0), crits: (0, 0), spoke: None, camp: None, bot: Some(Brain::new(1, k)), away: false, stand: None, last: t, fell: None, s: live };
+            let p = Player { k, who: None, name: draft_bot::name(c).into(), pic: String::new(), at: t, checked: t, hurt: 0.0, shurt: [0.0; SHADES], dark: [None; SHADES], slow: 0, push: (0, 0.0, 0.0), mend: 0.0, chill: 0, cold: (0.0, 0.0), cover: (0, 0.0, 0.0), crits: (0, 0), spoke: None, camp: None, bot: Some(Brain::new(1, k)), away: false, stand: None, last: t, fell: None, s: live };
             s.players.insert(format!("ai {k}"), p);
             mem.push((k, (i % 2) as u8));
         }
@@ -2367,8 +2485,12 @@ mod tests {
         assert!(say(&mut s, 4, "vote", 1, t)["sur"]["poll"].is_null());
         assert_eq!(end(&say(&mut s, 2, "vote", 0, t)).0, None);
         assert_eq!(end(&say(&mut s, 3, "vote", 1, t)), (Some(1), "gave".into()));
-        // two of five, three against: it goes on, and not again for five minutes
+        // five a side: not in the first five minutes
         let mut s = begun("custom", 5, t);
+        let w = say(&mut s, 1, "surrender", 0, t);
+        assert_eq!((end(&w).0, w["sur"]["poll"].clone(), w["sur"]["wait"].as_u64(), w["sur"]["failed"].as_u64()), (None, Value::Null, Some(300), Some(0)));
+        // later: two of five, three against: it goes on, and not again for five minutes
+        s.wars.get_mut("m7").unwrap().levels.older(600);
         say(&mut s, 1, "surrender", 0, t);
         for (k, v) in [(2, 1), (3, 0), (4, 0), (5, 0)] {
             say(&mut s, k, "vote", v, t);
@@ -2398,7 +2520,7 @@ mod tests {
         let mem: Vec<(u32, u8)> = (1..=10).map(|k| (k, u8::from(k > 5))).collect();
         let mut m = Match { mode: "custom".into(), host: 1, mem, inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: None, rd: vec![], began: false };
         m.start(t);
-        assert_eq!(m.order, [1, 6, 2, 7, 3, 8, 4, 9, 5, 10]);
+        assert_eq!(m.order, [1, 6, 7, 2, 3, 8, 9, 4, 5, 10]);
         let all = crate::draft::playable();
         for (i, c) in all.iter().enumerate() {
             let k = m.turn().unwrap();

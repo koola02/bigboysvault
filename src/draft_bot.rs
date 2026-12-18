@@ -16,7 +16,7 @@
 use crate::draft_bot_shades::{Shadow, ALONE, GREAT, MONK, SPEAR, TOGETHER, WARLOCK};
 use crate::draft_kits::{BASIC, SECOND, SHADE, SUPER};
 use crate::draft_live::Live;
-use crate::draft_shop::{fx, spell, Stats, FLASHED, FREED, INSPIRED, SHIELDED, VENGEFUL};
+use crate::draft_shop::{fx, spell, Stats, FLASHED, FREED, GOLDEN, INSPIRED, SHIELDED, VENGEFUL, WINDY};
 use crate::draft_tune as tune;
 use crate::draft_creep::LANES;
 use crate::draft_plan::{ACROSS, ALONG, TOWERS};
@@ -58,6 +58,11 @@ pub fn hardy(level: f64) -> f64 {
     level * tune::within("rule.levelhard", 50.0, 0.0, 1000.0) / 100.0
 }
 /// How long somebody fallen at this level is away: static/draft-game.js `AWAY`.
+/// Late in a battle they lie there longer: from the fifteenth minute on a little more with each, until it is so much more (the owner, 18 Dec 2026, "Mechanics: 15"). The same sum in static/draft-game.js.
+pub fn late(secs: u64) -> f64 {
+    let gone = secs as f64 / 60.0 - tune::within("base.latefrom", 15.0, 0.0, 600.0);
+    1.0 + tune::within("base.awaylate", 30.0, 0.0, 1000.0) / 100.0 * (gone / 10.0).clamp(0.0, 1.0)
+}
 pub fn away(level: f64) -> Duration {
     let own = tune::within("base.away", AWAY.as_secs_f64(), 0.0, 600.0);
     Duration::from_secs_f64(own.max((own + tune::within("base.awaymore", 2.0, 0.0, 600.0) * (level - 1.0).max(0.0)).min(tune::within("base.awaymost", 40.0, 0.0, 600.0))))
@@ -291,6 +296,8 @@ pub struct Out {
     pub push: Vec<(u32, f64, f64)>,
     /// In so many seconds, this happens to that player (only an AI player needs telling).
     pub fates: Vec<(u32, f64, Fate)>,
+    /// It uses its charm (src/draft_live.rs `charm`), and which way it goes with it.
+    pub charm: Option<(f64, f64)>,
 }
 
 /// What it stands in: its number and side, everybody there and their shadows, the towers, whether there are sides at all, and whether the battle is on.
@@ -314,6 +321,8 @@ pub struct Scene<'a> {
     /// What it carries, and what that does besides.
     pub bag: Stats,
     pub gifts: Gifts,
+    /// How much longer the fallen lie there by now.
+    pub late: f64,
 }
 /// What only its own side of things can do with what it carries: the Giant Heart, the Phoenix Plate, the Endless Spring; and somebody near with a Winter Plate.
 #[derive(Clone, Copy, Default)]
@@ -322,6 +331,9 @@ pub struct Gifts {
     pub phoenix: bool,
     pub spring: bool,
     pub cold: bool,
+    /// Its charm, if that is ready; and how much less it heals just now (a part of one).
+    pub charm: Option<&'static str>,
+    pub cut: f64,
 }
 /// What the others have done to it, all told (src/draft_live.rs Player): hurt, slowed, thrown back, its shadows hurt; and what holds it now: Sora's cat.
 #[derive(Clone, Copy, Default)]
@@ -337,6 +349,8 @@ pub struct Told {
     pub mend: f64,
     pub chill: u32,
     pub cold: (f64, f64),
+    /// How often a teammate's Guardian Link has put a shield on it; how much, and for how long, the last time.
+    pub cover: (u32, f64, f64),
 }
 
 /// A skill that is going on.
@@ -440,6 +454,9 @@ pub struct Brain {
     chilled: (f64, f64),
     /// A shield on it: till when, and how much is left of it; when its battle spell and its Phoenix Plate are back; till when the spell's own light is on it.
     cover: (f64, f64),
+    covered: Option<u32>,
+    /// What its charm has put on it, till when.
+    charmed: (f64, u8),
     spell: f64,
     rebirth: f64,
     glow: (f64, u8),
@@ -765,6 +782,8 @@ impl Brain {
             chill: 0,
             chilled: (0.0, 0.0),
             cover: (0.0, 0.0),
+            covered: None,
+            charmed: (0.0, 0),
             spell: 12.0,
             rebirth: 0.0,
             glow: (0.0, 0),
@@ -795,6 +814,7 @@ impl Brain {
     pub fn take_up(&mut self, s: &Live, hurt: f64, shurt: [f64; 4], slow: u32, push: u32, mend: f64, chill: u32, fell: Option<Instant>, now: Instant) {
         (self.hp, self.mp, self.placed) = (s.h.unwrap_or(100.0), s.mp.unwrap_or(100.0) / 100.0, true);
         (self.hurt, self.shurt, self.slow, self.push, self.mend, self.chill) = (hurt, shurt, slow, push, mend, chill);
+        self.covered = None;
         let wait = |v: f64| if v.is_finite() { v.clamp(0.0, 600.0) } else { 0.0 };
         (self.two, self.sup, self.heal) = (wait(s.cd[0]), wait(s.cd[1]), wait(s.cd[2]));
         self.down = if self.hp <= 0.0 { fell.or(Some(now)) } else { None };
@@ -972,7 +992,7 @@ impl Brain {
         if let Some(d) = self.down {
             me.h = Some(0.0);
             self.fates.clear();
-            if now.saturating_duration_since(d) >= away(s.plus + 4.0) {
+            if now.saturating_duration_since(d) >= away(s.plus + 4.0).mul_f64(s.late) {
                 self.home(me, k, side);
                 me.h = Some(100.0);
             }
@@ -1002,6 +1022,15 @@ impl Brain {
         let body = (70.0 + 6.0 * (kit.stats[2] + s.plus)).max(10.0);
         let frail = frail * body / (body + s.bag.hp);
         let mut harm = hurt * kit.taken * frail * soft / shield;
+        // (frozen in gold: nothing, not a tower's shot either)
+        if t < self.charmed.0 && self.charmed.1 == GOLDEN {
+            harm = 0.0;
+        }
+        // (what there was before it came here is not for it)
+        if self.covered.is_some_and(|c| c != told.cover.0) && told.cover.1 > 0.0 {
+            self.cover = (t + told.cover.2, told.cover.1);
+        }
+        self.covered = Some(told.cover.0);
         if t < self.cover.0 {
             let held = harm.min(self.cover.1);
             self.cover.1 -= held;
@@ -1011,7 +1040,7 @@ impl Brain {
         let mend = (told.mend - self.mend).max(0.0);
         self.mend = told.mend;
         if self.hp > 0.0 {
-            self.hp = (self.hp + mend * kit.taken * frail).min(100.0);
+            self.hp = (self.hp + mend * kit.taken * frail * (1.0 - s.gifts.cut)).min(100.0);
         }
         if told.chill != self.chill {
             self.chill = told.chill;
@@ -1024,10 +1053,13 @@ impl Brain {
             (self.rebirth, self.cover) = (t + fx("phoenix", "each"), (t + fx("phoenix", "secs"), fx("phoenix", "shield")));
         }
         me.bf = if t < self.glow.0 { self.glow.1 } else if t < self.cover.0 && self.cover.1 > 0.0 { SHIELDED } else { 0 };
+        if t < self.charmed.0 {
+            me.bf = self.charmed.1;
+        }
         if self.hp > 0.0 {
-            let mut more = 0.0;
+            let (mut more, mut home) = (0.0, 0.0);
             if sides && seen(usize::from(side), me.x, me.y).0 < FLOOR {
-                more += tune::get("base.mend", 10.0);
+                home = tune::get("base.mend", 10.0);
             }
             if s.gifts.heart && t - self.struck > fx("giant", "after") {
                 more += fx("giant", "heals");
@@ -1041,7 +1073,8 @@ impl Brain {
             if self.cat.is_some_and(|c| t >= c.1) {
                 more += tune::get("c.felis.drain", 5.0);
             }
-            self.hp = (self.hp + more * dt).min(100.0);
+            // (the fountain heals as ever; all the rest less, with a wound)
+            self.hp = (self.hp + (home + more * (1.0 - s.gifts.cut)) * dt).min(100.0);
         }
         if self.hp <= 0.0 {
             self.down = Some(now);
@@ -1249,6 +1282,9 @@ impl Brain {
         }
         if t >= self.still {
             self.magic(me, &n, s.plus);
+            if let Some(id) = s.gifts.charm {
+                out.charm = self.charm(me, &n, id);
+            }
             if !self.out_of_the_way(me, &n) && !self.away_from(me, &n, s.beasts) {
                 self.fight(me, &n, inside, &mut out);
             }
@@ -1322,6 +1358,32 @@ impl Brain {
         let Some(to) = LANES[usize::from(n.side)].iter().flat_map(|l| l.iter()).chain(CROSSING.iter()).min_by(|a, b| gap(**a, at).total_cmp(&gap(**b, at))) else { return false };
         self.walk(me, cell(to.0, to.1), n.go, n.free);
         true
+    }
+    /// Its charm, when it is the moment for it: which way it goes, if it goes anywhere. What it does to the others: src/draft_live.rs `charm`.
+    fn charm(&mut self, me: &mut Live, n: &Now, id: &str) -> Option<(f64, f64)> {
+        let (t, at) = (self.t, (me.x, me.y));
+        let (hit, m) = (t - self.struck < 0.7, |what: &str| fx(id, what) / METRE);
+        let target = self.after.and_then(|r| n.foe(r)).copied().filter(Foe::person);
+        match id {
+            "hourglass" if hit && self.hp < 25.0 && n.round(at, 6.0) > 0 => {
+                self.charmed = (t + fx(id, "secs"), GOLDEN);
+                self.held = self.held.max(self.charmed.0);
+            }
+            "wind" if hit && self.hp < 45.0 && n.round(at, 7.0) > 0 => self.charmed = (t + fx(id, "secs"), WINDY),
+            "repel" if hit && (n.round(at, m("near")) > 1 || (self.hp < 40.0 && n.round(at, m("near")) > 0)) => {}
+            "frostnova" if n.round(at, m("near") * 0.85) > usize::from(!self.weak && target.is_none()) => {}
+            "link" if n.round(at, 10.0) > 0 && ((hit && self.hp < 55.0) || n.mates.iter().any(|q| q.k != n.k && q.alive && q.hp < 50.0 && gap((q.x, q.y), at) < m("far"))) => {}
+            "rush" if !self.weak && self.hp > 40.0 => {
+                let f = target.filter(|f| (n.kit.far.min(m("far")) + 0.4..m("far") + 1.5).contains(&gap(at, f.at())) && n.under(f.at()).is_none())?;
+                let way = toward(at, f.at());
+                let to = n.till(at, (at.0 + way.cos() * m("far"), at.1 + way.sin() * m("far")));
+                (me.x, me.y) = to;
+                self.path.clear();
+                return Some((way.cos(), way.sin()));
+            }
+            _ => return None,
+        }
+        Some((0.0, 0.0))
     }
     /// Its battle spell, when it is the moment for it: each the one that suits it, as a good player of it would take.
     fn magic(&mut self, me: &mut Live, n: &Now, plus: f64) {
@@ -2184,7 +2246,7 @@ mod tests {
         Body { k, side, x, y, alive: true, hp, taken: 1.0, held: false, f: 0.0, g: 0, cast: 0 }
     }
     fn scene(k: u32, all: &[Body]) -> Scene<'_> {
-        Scene { k, side: 0, all, dark: &[], towers: SHUT, aims: [[0; 4]; 2], sides: true, fight: true, beasts: &[], plus: 0.0, ranks: None, bag: Stats::default(), gifts: Gifts::default() }
+        Scene { k, side: 0, all, dark: &[], towers: SHUT, aims: [[0; 4]; 2], sides: true, fight: true, beasts: &[], plus: 0.0, ranks: None, bag: Stats::default(), gifts: Gifts::default(), late: 1.0 }
     }
 
     #[test]

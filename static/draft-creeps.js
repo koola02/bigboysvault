@@ -52,9 +52,9 @@ export function createCreeps({ THREE, scene, W, phone, mine, sound, warm }) {
   const rows = (w) => (w && w.cr) || [];
   function take(w) {
     const now = performance.now(), here = new Set();
-    for (const [k, kind, side, wave, x, y, f, act, hp, n, ax, ay] of rows(w)) {
+    for (const [k, kind, side, wave, x, y, f, act, hp, n, ax, ay, breaker] of rows(w)) {
       here.add(k); let q = all.get(k); const K = CREEPS[kind]; if (!K) continue;
-      if (!q) { const c = { id: 'creep', name: K.name, size: K.size * M }; q = { k, kind, side, K, c, creep: true, done: false, size: c.size, wide: 0, u: { hp, show: 0 }, s: [], n, e: { c, x, y, z: 0, face: f, move: 'stand', t: 0, cyc: 0, floor: 0, other: true }, root: new THREE.Group(), model: new THREE.Group(), blows: [], owe: Math.random() * 0.05, fell: 0 }; q.root.add(q.model); all.set(k, q); }
+      if (!q) { const c = { id: 'creep', name: K.name, size: K.size * M }; q = { k, kind, side, K, c, creep: true, done: false, size: c.size, wide: 0, u: { hp, show: 0 }, s: [], n, e: { c, x, y, z: 0, face: f, move: 'stand', t: 0, cyc: 0, floor: 0, other: true }, root: new THREE.Group(), model: new THREE.Group(), blows: [], owe: Math.random() * 0.05, fell: 0 }; q.root.add(q.model); all.set(k, q); if (breaker) { q.breaker = true; q.size *= 1.28; q.model.scale.multiplyScalar(1.28); } }      // (behind a fallen tower by the base: bigger and stronger, the owner, 18 Dec 2026)
       q.wave = wave; if (hp < q.u.hp) q.u.show = 4; q.u.hp = hp; if (n !== q.n) { q.blows.push({ t: now, n, x: ax, y: ay }); q.n = n; }
       q.s.push({ t: now, x, y, f, act }); if (q.s.length > 12) q.s.shift();
     }

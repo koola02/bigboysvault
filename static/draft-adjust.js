@@ -4,12 +4,14 @@
 import { tune, save } from '/static/draft-tune.js?v=201';
 import { SHADES, KEYS, holds } from '/static/draft-shades.js?v=216';
 import { TITANS, BITE, LEVELS, FAROFF, healthOwn, harmOwn, sightOwn } from '/static/draft-titans.js?v=224';
-import { CREEPS } from '/static/draft-creeps.js?v=203';
-import { ITEMS, SPELLS, BACK } from '/static/draft-items.js?v=203';
-import { STAT } from '/static/draft-shop.js?v=206';
+import { CREEPS } from '/static/draft-creeps.js?v=204';
+import { ITEMS, SPELLS, BACK } from '/static/draft-items.js?v=204';
+import { STAT } from '/static/draft-shop.js?v=207';
 import { RULES, SHADE, kitKey, ownKit, critOwn, mdefOwn } from '/static/draft-kits.js?v=202';
 import { MANA, MORE, HOME } from '/static/draft-mana.js?v=201';
 import { SHADOWS, LEAST, shadowFarOwn, shadowHits, shadowFar, shadowMost, shadowWas, pushOwn } from '/static/draft-stats.js?v=232';
+// its own pictures, opened before the lobby is (static/draft-game.js, allHere)
+export const PICTURES = [...TITANS.map((K) => `/static/draft-titans/${K.id}-face.webp?v=1`), ...CREEPS.map((K) => `/static/draft-creeps/${K.id}-face.webp?v=1`)];
 
 // a box: [what the server calls it, what it says, the game's own number, the least, the most]
 const FAST = [25, 400];
@@ -18,9 +20,9 @@ const BLOWS = {
   longhair: ['Flying Punch', 'Stomp', 'Leaping Bite', 'Back-Claw Combo', 'Crawling Bite', 'Sky Pounce', 'Spinning Backfist'], smiling: ['Stamp', 'Both Hands Down', 'Scoop', 'Clap', 'Crawling Bite', 'Belly Flop', 'Kick'],
 };
 // the numbers in what an item or a battle spell does, and the most of each (the owner, 15 Dec 2026: "Add the items to the adjustable menu as well ... including price damage speed etc")
-const DOES = { short: ['Slows And Stuns Shorter (%)', 100], gives: ['Mana Given Back (%)', 100], more: ['More Damage (%)', 1000], below: ['Below This Health (%)', 100], every: ['Twice Every ... Hits', 100, 1], skip: ['Defense Ignored (%)', 100], next: ['Next Hit Harder (%)', 1000], all: ['More Magic Power (%)', 1000], each: ['Every ... Seconds', 600, 0.5],
+const DOES = { wait: ['Ready Again (Seconds)', 600], push: ['Pushes Them (Metres)', 20], far: ['How Far (Metres)', 50], hit: ['Damage', 1000], kill: ['More For A Kill (%)', 100], help: ['More For An Assist (%)', 100], top: ['At Most', 1000], cut: ['They Heal Less (%)', 100], fast: ['Faster (%)', 200], at: ['From This Much Gathered (%)', 1000], short: ['Slows And Stuns Shorter (%)', 100], gives: ['Mana Given Back (%)', 100], more: ['More Damage (%)', 1000], below: ['Below This Health (%)', 100], every: ['Twice Every ... Hits', 100, 1], skip: ['Defense Ignored (%)', 100], next: ['Next Hit Harder (%)', 1000], all: ['More Magic Power (%)', 1000], each: ['Every ... Seconds', 600, 0.5],
   bolt: ['Lightning Damage', 1000], slow: ['Slower (%)', 90], secs: ['Lasts (Seconds)', 60], thorns: ['Damage Given Back (%)', 100], less: ['Less From Skills (%)', 100], after: ['Not Hit For (Seconds)', 600], heals: ['Health Back A Second', 100], shield: ['Shield', 1000], near: ['Within (Metres)', 50], guard: ['More Defense', 1000], harder: ['Critical Hits Harder (%)', 1000], heal: ['Health Back Each Hit', 100] };
-const CAP = { cd: 40, steal: 100, move: 200, spd: 400, regen: 1000, crit: 100 }, BOX = { atk: 'Physical Damage (%)', mag: 'Magic Damage (%)', spd: 'Attack Speed (%)', crit: 'Critical Chance (%)', def: 'Defense', mdef: 'Magic Defense', hp: 'Health', move: 'Run Speed (%)', mana: 'Mana', regen: 'Mana Back In 5 Seconds', cd: 'Shorter Waits (%)', steal: 'Health Back (%)' };
+const CAP = { cd: 40, steal: 100, move: 200, spd: 400, regen: 1000, crit: 100, vamp: 100 }, BOX = { vamp: 'Health Back From Skills (%)', atk: 'Physical Damage (%)', mag: 'Magic Damage (%)', spd: 'Attack Speed (%)', crit: 'Critical Chance (%)', def: 'Defense', mdef: 'Magic Defense', hp: 'Health', move: 'Run Speed (%)', mana: 'Mana', regen: 'Mana Back In 5 Seconds', cd: 'Shorter Waits (%)', steal: 'Health Back (%)' };
 const does = (what, x) => Object.entries(x.fx || {}).map(([k, v]) => { const [label, most, least = 0] = DOES[k]; return [`${what}.${x.id}.${k}`, what === 'spell' && k === 'more' ? 'More Each Level' : label, v, least, most]; });
 const ware = (i) => ({ id: i.id, name: i.name, pic: `/static/draft-shop/${i.id}.webp?v=1`, cells: [F([`item.${i.id}.cost`, 'Price (Gold)', i.cost, 1, 100000]), ...Object.keys(STAT).map((k) => F([`item.${i.id}.${k}`, BOX[k], i.stats[k] || 0, 0, CAP[k] || 1000])), ...does('item', i).map((x) => F(x))] });
 const one = (n) => (n >= 100 ? Math.round(n) : Math.round(n * 10) / 10);
@@ -120,11 +122,11 @@ function lists({ CHARS, STATS, portrait, cmOf, MIN_CM, MAX_CM }) {
     ]],
     ['gold', 'Gold', [
       { title: 'Everybody', note: 'Gold', cols: ['Gold'], rows: rows(['gold.start', 'At The Start', 300, 0, 100000], ['gold.second', 'Every Second', 1, 0, 10000]) },
-      { title: 'For The Last Hit', note: 'Only Who Strikes Last Gets It', cols: ['Gold'], rows: rows(['gold.kill', 'A Player', 200, 0, 100000], ['gold.streak', 'More For Each Kill Of Theirs In A Row', 40, 0, 10000], ['gold.titan', 'A Titan', 300, 0, 100000], ['gold.shadow', 'A Shadow, Before It Vanishes', 30, 0, 100000], ['gold.shield', 'A Tower', 150, 0, 100000]) },
-      { title: 'Creeps', note: 'Shared By Everybody Of That Side Standing Near', cols: ['Number'], rows: rows(['gold.melee', 'Infantry Creep', 35, 0, 100000], ['gold.caster', 'Caster Creep', 45, 0, 100000], ['gold.siege', 'Siege Creep', 90, 0, 100000], ['gold.notlast', 'If A Creep Strikes Last (%)', 80, 0, 100], ['gold.near', 'How Near To Stand (Metres)', 14, 0, 400]) },
-      { title: 'More', note: 'Per Cent', cols: ['Number'], rows: rows(['gold.help', 'An Assist (% Of The Kill)', 40, 0, 1000], ['gold.creepmore', 'More From Creeps Each Time They Get Stronger (%)', 15, 0, 1000], ['gold.back', 'Back When You Sell (%)', BACK, 0, 100]) },
+      { title: 'For The Last Hit', note: 'Only Who Strikes Last Gets It', cols: ['Gold'], rows: rows(['gold.kill', 'A Player', 200, 0, 100000], ['gold.streak', 'More For Each Kill Of Theirs In A Row', 40, 0, 10000], ['gold.titan', 'A Titan', 300, 0, 100000], ['gold.titanshare', 'Teammates Near A Titan Get (% Of It)', 70, 0, 1000], ['gold.titannear', 'How Near To The Titan (Metres)', 25, 0, 400], ['gold.shown', 'Shown Over Their Head From', 300, 0, 100000], ['gold.shadow', 'A Shadow, Before It Vanishes', 30, 0, 100000], ['gold.shield', 'A Tower', 150, 0, 100000]) },
+      { title: 'Creeps', note: 'Shared By Everybody Of That Side Standing Near', cols: ['Number'], rows: rows(['gold.melee', 'Infantry Creep', 35, 0, 100000], ['gold.caster', 'Caster Creep', 45, 0, 100000], ['gold.siege', 'Siege Creep', 90, 0, 100000], ['gold.notlast', 'If A Creep Strikes Last (%)', 60, 0, 100], ['gold.near', 'How Near To Stand (Metres)', 14, 0, 400]) },
+      { title: 'More', note: 'Per Cent', cols: ['Number'], rows: rows(['gold.help', 'An Assist (% Of The Kill)', 40, 0, 1000], ['gold.creepmore', 'More From Creeps Each Time They Get Stronger (%)', 15, 0, 1000], ['gold.back', 'Back When You Sell (%)', BACK, 0, 100], ['gold.undo', 'Undo A Buy For (Seconds)', 10, 0, 600], ['gold.comeback', 'Comeback Gold, For Each Player', 100, 0, 100000]) },
     ]],
-    ['items', 'Items', [['attack', 'Attack'], ['magic', 'Magic'], ['defense', 'Defense'], ['mana', 'Mana'], ['boots', 'Boots']].map(([k, title]) => ({ title, note: 'Price, And What Each One Gives', loose: true, rows: ITEMS.filter((i) => i.kind === k).sort((a, b) => a.tier - b.tier || a.cost - b.cost).map(ware) }))],
+    ['items', 'Items', [['attack', 'Attack'], ['magic', 'Magic'], ['defense', 'Defense'], ['mana', 'Mana'], ['boots', 'Boots'], ['charm', 'Charms']].map(([k, title]) => ({ title, note: 'Price, And What Each One Gives', loose: true, rows: ITEMS.filter((i) => i.kind === k).sort((a, b) => a.tier - b.tier || a.cost - b.cost).map(ware) }))],
     ['spells', 'Spells', [{ title: 'Battle Spells', note: 'Seconds, And How Strong', loose: true, rows: SPELLS.map((s) => ({ id: s.id, name: s.name, pic: `/static/draft-shop/spell_${s.id}.webp?v=1`, cells: [F([`spell.${s.id}.wait`, 'Ready Again (Seconds)', s.wait, 0, 600]), F([`spell.${s.id}.secs`, 'Lasts (Seconds)', s.secs, 0, 60]), F([`spell.${s.id}.power`, { flicker: 'How Far (Metres)', aegis: 'Shield', inspire: 'Faster Attacks (%)', vengeance: 'Less And Back (%)' }[s.id] || 'Faster Running (%)', s.power, 0, 1000]), ...does('spell', s).map((x) => F(x))] })) }]],
     ['powers', 'Powers', [{ title: 'Characters', note: 'What Their Powers Do Besides The Damage', loose: true, rows: people((c) => powers(c.id).map((x) => F(x))) }]],
     ['names', 'Names', [{ title: 'Characters', note: 'Name, Height And Up To Two Roles', loose: true, rows: people((c) => {
@@ -133,12 +135,14 @@ function lists({ CHARS, STATS, portrait, cmOf, MIN_CM, MAX_CM }) {
     }) }]],
     ['rules', 'Rules', [
       { title: 'Away Or Not Playing', note: 'An AI Plays For Them', cols: ['Number'], rows: rows(['rule.idle', 'The AI Takes Over After (Seconds, 0: Never)', 45, 0, 3600], ['rule.hold', 'They Can Come Back For (Minutes)', 2, 0, 120]) },
-      { title: 'A Team That Is Behind', note: 'More XP And Gold For Each Kill', cols: ['Number'], rows: rows(['rule.behind', 'From How Many Levels Behind', 1, 0, 1000], ['rule.behindmore', 'More For Each Level (%)', 20, 0, 10000], ['rule.behindmost', 'More At Most (%)', 60, 0, 10000]) },
+      { title: 'A Team That Is Behind', note: 'More XP And Gold For Each Kill', cols: ['Number'], rows: rows(['rule.behind', 'From How Many Levels Behind', 1, 0, 1000], ['rule.behindmore', 'More For Each Level (%)', 20, 0, 10000], ['rule.behindmost', 'More At Most (%)', 60, 0, 10000], ['rule.farbehind', 'Comeback Gold From How Many Levels Behind', 2, 0.1, 1000]) },
+      { title: 'Surrender', note: 'Four Or Five On A Side', cols: ['Minutes'], rows: rows(['rule.surfrom', 'Not Before', 5, 0, 600], ['rule.surall', 'Everybody Must Agree Until', 9, 0, 600]) },
+      { title: 'Late In A Battle', note: 'The Fallen Wait Longer', cols: ['Number'], rows: rows(['base.latefrom', 'From This Minute', 15, 0, 600], ['base.awaylate', 'Longer By Up To (%)', 30, 0, 1000]) },
       { title: 'Team Signals', note: 'Attack, Help, Retreat, Titan, Missing', cols: ['Seconds'], rows: rows(['rule.signal', 'The Next Signal After', 2, 0, 600], ['rule.signalbot', 'AI Teammates Follow It For', 10, 0, 120]) },
       { title: 'The Map', note: 'Enemies And Titans Are On It While Your Side Sees Them', cols: ['Squares'], rows: rows(['rule.sight', 'How Far Your Side Sees', 24, 0, 300]) },
       { title: 'Healing', note: 'Heal Button And Own Base', cols: ['Number'], rows: rows(['rule.heal', 'Heal Button (% Of What Is Missing)', 30, 0, 100], ['rule.healsecs', 'Heal Button Takes (Seconds)', 5, 0.2, 60], ['base.mend', 'At Your Own Base (Health A Second)', 10, 0, 100]) },
       { title: 'Creeps', note: 'In Each Wave, Each Side', cols: ['How Many'], rows: creeps((K, k) => [F([`${k}.many`, 'How Many', K.many, 0, 12])]) },
-      { title: 'Creep Waves', note: 'Both Sides', cols: ['Number'], rows: rows(['creep.every', 'A Wave Every (Minutes)', 1.5, 0.2, 120], ['creep.grow', 'They Get Stronger Every (Minutes)', 2, 0.2, 120], ['creep.star', 'Stars More Each Time', 1, 0, 100], ['creep.tower', 'Damage To Towers And Fountain (%)', 250, 0, 10000]) },
+      { title: 'Creep Waves', note: 'Both Sides', cols: ['Number'], rows: rows(['creep.every', 'A Wave Every (Minutes)', 1.5, 0.2, 120], ['creep.grow', 'They Get Stronger Every (Minutes)', 2, 0.2, 120], ['creep.star', 'Stars More Each Time', 1, 0, 100], ['creep.breaker', 'Stars More Behind A Fallen Base Tower', 10, 0, 100], ['creep.tower', 'Damage To Towers And Fountain (%)', 250, 0, 10000]) },
       { title: 'Titan Levels', note: 'Health And Damage, Beside Level 2', cols: ['Strength (%)'], rows: rows(...LEVELS.map((n, i) => [`titan.l${i + 1}`, `Level ${i + 1}`, n, 1, 1000])) },
       { title: 'Titan Levels', note: 'Minutes', cols: ['Minutes'], rows: rows(['titan.mark', 'A Titan Level Every', 10, 0.5, 120], ['titan.turn', 'The Beaten Are Back Every', 5, 0.34, 120]) },
     ]],

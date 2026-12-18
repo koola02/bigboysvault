@@ -2,7 +2,9 @@
 //! When 1 surrender, the game ends. If 1 out of 2 in the team votes surrender, the game ends. If 2 of the 3 in the team vote surrender, the game ends. If 2 of the 5 vote surrender but the 3 declined,
 //! the game continues and the surrender button appears again after 5 mins."
 //!
-//! So: half of a side is enough. Whoever asks has voted for it; the others have half a minute, and whoever says nothing has said no. Each `War` (src/draft_war.rs) has one `Polls`; the page shows it:
+//! (The owner, 18 Dec 2026, "Mechanics: 5": with four or five on a side nobody gives up in the first five minutes, until the ninth all of them must want it, and after that all but one. Smaller sides as before.)
+//!
+//! So: half of a small side is enough. Whoever asks has voted for it; the others have half a minute, and whoever says nothing has said no. Each `War` (src/draft_war.rs) has one `Polls`; the page shows it:
 //! static/draft-surrender.js.
 
 use serde_json::{json, Value};
@@ -28,18 +30,32 @@ pub struct Polls {
     next: [Option<Instant>; 2],
     /// How many votes of each side have failed, so that each page can say so once.
     failed: [u32; 2],
+    /// How long the battle has gone on (src/draft_live.rs says it).
+    pub secs: u64,
 }
 
-/// How many of `n` must want it.
-pub fn need(n: usize) -> usize {
-    n.div_ceil(2).max(1)
+/// A big side: from how many on; it may ask from this second of the battle on, and until that one everybody must want it.
+const BIG: usize = 4;
+fn from() -> u64 {
+    (crate::draft_tune::within("rule.surfrom", 5.0, 0.0, 600.0) * 60.0) as u64
+}
+fn all_until() -> u64 {
+    (crate::draft_tune::within("rule.surall", 9.0, 0.0, 600.0) * 60.0) as u64
+}
+/// How many of `n` must want it, so many seconds into the battle.
+pub fn need(n: usize, secs: u64) -> usize {
+    match n {
+        0..BIG => n.div_ceil(2).max(1),
+        _ if secs < all_until() => n,
+        _ => n - 1,
+    }
 }
 
 impl Polls {
     /// `me`, of those in `team`, wants their side to give up. True if that is enough at once.
     pub fn ask(&mut self, side: u8, me: u32, team: &[u32], now: Instant) -> bool {
         let s = usize::from(side.min(1));
-        if !team.contains(&me) || self.next[s].is_some_and(|t| now < t) {
+        if !team.contains(&me) || self.next[s].is_some_and(|t| now < t) || (team.len() >= BIG && self.secs < from()) {
             return false;
         }
         if self.open[s].is_some() {
@@ -60,7 +76,7 @@ impl Polls {
         let Some(p) = self.open[s].as_mut() else { return false };
         p.yes.retain(|k| team.contains(k));
         p.no.retain(|k| team.contains(k));
-        let (n, over) = (need(team.len()), now.saturating_duration_since(p.at) >= VOTE);
+        let (n, over) = (need(team.len(), self.secs), now.saturating_duration_since(p.at) >= VOTE);
         if p.yes.len() >= n {
             self.open[s] = None;
             return true;
@@ -77,7 +93,7 @@ impl Polls {
         let s = usize::from(side.min(1));
         let secs = |d: Duration| d.as_millis().div_ceil(1000) as u64;
         json!({
-            "n": team.len(), "need": need(team.len()), "wait": self.next[s].map_or(0, |t| secs(t.saturating_duration_since(now))), "failed": self.failed[s],
+            "n": team.len(), "need": need(team.len(), self.secs), "wait": self.next[s].map_or(0, |t| secs(t.saturating_duration_since(now))).max(if team.len() >= BIG { from().saturating_sub(self.secs) } else { 0 }), "failed": self.failed[s],
             "poll": self.open[s].as_ref().map(|p| json!({ "by": p.by, "yes": p.yes, "no": p.no, "left": secs(VOTE.saturating_sub(now.saturating_duration_since(p.at))) }))
         })
     }
@@ -88,8 +104,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn half_of_a_side_is_enough() {
-        assert_eq!((1..=5).map(need).collect::<Vec<_>>(), [1, 1, 2, 2, 3]);
+    fn half_of_a_small_side_is_enough_and_a_big_one_must_mean_it() {
+        assert_eq!([0, 400, 600].map(|s| (1..=5).map(|n| need(n, s)).collect::<Vec<_>>()), [[1, 1, 2, 4, 5], [1, 1, 2, 4, 5], [1, 1, 2, 3, 4]]);
         let t = Instant::now();
         // alone, and one of two: over at once
         assert!(Polls::default().ask(0, 1, &[1], t));
@@ -97,17 +113,21 @@ mod tests {
         // two of three
         let mut p = Polls::default();
         assert!(!p.ask(0, 1, &[1, 2, 3], t) && !p.vote(0, 2, false, &[1, 2, 3], t) && p.vote(0, 3, true, &[1, 2, 3], t));
-        // three of five
+        // five: not at all at first, then all of them, then four
         let five = [1, 2, 3, 4, 5];
-        let mut p = Polls::default();
-        assert!(!p.ask(0, 1, &five, t) && !p.vote(0, 2, true, &five, t) && p.vote(0, 4, true, &five, t));
+        let mut p = Polls { secs: 299, ..Default::default() };
+        assert!(!p.ask(0, 1, &five, t) && p.told(0, &five, t)["poll"].is_null() && p.told(0, &five, t)["wait"] == 1);
+        p.secs = 300;
+        assert!(!p.ask(0, 1, &five, t) && [2, 3, 4].iter().all(|k| !p.vote(0, *k, true, &five, t)) && p.vote(0, 5, true, &five, t));
+        let mut p = Polls { secs: 540, ..Default::default() };
+        assert!(!p.ask(0, 1, &five, t) && !p.vote(0, 2, true, &five, t) && !p.vote(0, 4, true, &five, t) && p.vote(0, 5, true, &five, t));
     }
 
     #[test]
     fn two_of_five_go_on_and_may_ask_again_in_five_minutes() {
         let (t, five) = (Instant::now(), [1, 2, 3, 4, 5]);
         let at = |s: u64| t + Duration::from_secs(s);
-        let mut p = Polls::default();
+        let mut p = Polls { secs: 600, ..Default::default() };
         assert!(!p.ask(0, 1, &five, t) && !p.vote(0, 2, true, &five, t));
         // nobody votes twice, nor for another side, nor who isn't in it
         assert!(!p.vote(0, 2, true, &five, t) && !p.vote(0, 1, false, &five, t) && !p.vote(0, 9, true, &five, t) && !p.vote(1, 3, true, &five, t));
