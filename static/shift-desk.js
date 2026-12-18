@@ -298,12 +298,12 @@
     who.append(...[[0, 'Choose Your Name'], ...leads.map((p) => [p.id, p.name])].map(([id, name]) => { const o = el('option', '', name); o.value = id; o.selected = id === (me ? me.id : 0); return o; })); who.onchange = async () => { if (await keep({ me: +who.value })) { job = job && { ...shiftFor((desk.people.find((p) => p.id === desk.me) || {}).shift || v.shift), on: job.on }; draw(); } };
     date.type = 'date'; date.value = v.date; date.onchange = () => { if (date.value) set({ date: date.value }); };
     top.append(start, field('Shift Lead', who), field('Date', date), group('Shift', picks([['AM', 'AM'], ['PM', 'PM']], (x) => x === v.shift, (x) => set({ shift: x })))); body.append(top); if (!v.on) return;
-    // the report, and beside it what is typed in by hand: the report follows every letter, and it is kept for that shift
+    // the report, and on one line under it what is typed in by hand (the right half of the page is for what comes next): the report follows every letter, and it is kept for that shift
     const id = `${v.date} ${v.shift}`; if (!typed || typed.id !== id) typed = { id, ...BLANK, ...(desk.alloc[id] || {}) };
     const two = el('div', 'sd-alloc'), box = el('div', 'sd-box sd-report'), h = el('div', 'sd-h'), out = el('pre', 'sd-out'), side1 = el('div', 'sd-typed'), tell = [];
     const show = () => { const x = report(desk, v, typed); out.textContent = x.text; tell.forEach((f) => f(x)); };
     h.append(el('h2', 'h2', 'Task Allocation'), btn('Copy', 'sm', async () => { try { await navigator.clipboard.writeText(out.textContent); toast('Copied. Paste it in Slack.'); } catch (_) { toast('Select the text and copy it.', true); } })); box.append(h, out);
-    for (const [k, name, hint] of [['leaves', 'Planned/Unplanned Leaves', 'One name on each line, like: Full Name - VL. Half day: VL1H, VL2H, EL1H, EL2H, SL1H, SL2H'], ['vr', 'VR POC', 'One name on each line'], ['rdot', 'RDOT', 'One name on each line. Added to the Total HC.']]) {
+    for (const [k, name, hint] of [['leaves', 'Planned/Unplanned Leaves', 'One name on each line:\nFull Name - VL\nHalf day: VL1H, VL2H, EL1H, EL2H, SL1H, SL2H'], ['vr', 'VR POC', 'One name on each line'], ['rdot', 'RDOT', 'One name on each line. Added to the Total HC.']]) {
       const b = el('div', 'sd-box'), t = el('h2', 'h2'), a = el('textarea', 'sd-names'), w = el('div', 'sd-odd'); a.value = typed[k]; a.maxLength = 6000; a.placeholder = hint; a.spellcheck = false; a.setAttribute('aria-label', name);
       a.oninput = () => { typed[k] = a.value; show(); say('Typing…'); clearTimeout(late); late = setTimeout(flush, 900); }; a.onblur = flush; tell.push((x) => { t.textContent = `${name}${x.count[k] ? ` (${x.count[k]})` : ''}`; w.replaceChildren(...x.odd[k].map((m) => el('p', '', m))); }); b.append(t, a, w); side1.append(b);
     }
