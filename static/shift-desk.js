@@ -166,12 +166,16 @@
   function report(d, { date, shift: half }, typed = {}) {
     const day = new Date(`${date}T00:00:00Z`), team = d.people.filter((p) => !p.off), due = team.filter((p) => p.shift === half && p.days & (1 << day.getUTCDay())), [leaves, vr, rdot] = ['leaves', 'vr', 'rdot'].map((k) => names(team, typed[k]));
     const away = new Set(leaves.filter((x) => !x.half).map((x) => x.p)), on = due.filter((p) => !away.has(p)), agents = on.filter((p) => !p.lead).sort((a, b) => a.name.localeCompare(b.name)), poc = new Set(vr.map((x) => x.p)), by = (t) => agents.filter((p) => (p.task || '') === t).map((p) => p.name);
-    const leads = on.filter((p) => p.lead).sort((a, b) => (b.id === d.me) - (a.id === d.me) || a.name.localeCompare(b.name)).map((p) => p.name.split(' ')[0]), fpoc = by('fpoc'), multi = agents.filter((p) => !p.task && !poc.has(p)).map((p) => p.name), chat = by('chat'), more = rdot.filter((x) => !x.p || !on.includes(x.p));
+    const bosses = on.filter((p) => p.lead).sort((a, b) => (b.id === d.me) - (a.id === d.me) || a.name.localeCompare(b.name)), leads = bosses.map((p) => p.name.split(' ')[0]), fpoc = by('fpoc'), multi = agents.filter((p) => !p.task && !poc.has(p)).map((p) => p.name), chat = by('chat'), more = rdot.filter((x) => !x.p || !on.includes(x.p));
     const part = (name, l) => (l.length ? ['', `${name}: ${l.length}`, ...l.map((x) => x.line || x)] : []), total = agents.length + more.filter((x) => !x.p || !x.p.lead).length;
     const text = [`${day.toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })} | ${half === 'PM' ? 'GY' : 'AM'} Shift`, '', `SLs on shift: ${leads.join(' ') || 'NA'}`, '', `FPOC: ${fpoc.join(', ') || 'NA'}`, ...part('Planned/Unplanned Leaves', leaves), '', `Total HC: ${total}`, '', `MULTI QUEUE TASK: ${multi.length}`, ...multi, ...part('VR POC', vr), '', `LIVE CHAT RV: ${chat.length}`, ...chat, ...part('RDOT', rdot)].join('\n');
     const tell = (l, f, why) => { const x = l.filter(f).map((y) => y.name); return x.length ? [`${why}: ${x.join(', ')}`] : []; }, strange = (l) => tell(l, (x) => !x.p, 'Not on your team list'), extra = new Set(more.map((x) => x.p));
     const odd = { leaves: [...strange(leaves), ...tell(leaves, (x) => x.p && !due.includes(x.p), 'No shift that day anyway')], vr: [...strange(vr), ...tell(vr, (x) => x.p && away.has(x.p), 'On leave'), ...tell(vr, (x) => x.p && !away.has(x.p) && !on.includes(x.p) && !extra.has(x.p), 'No shift that day, so not in the total')], rdot: [...strange(rdot), ...tell(rdot, (x) => x.p && on.includes(x.p), 'Has a shift already, so not counted twice')] };
-    return { text, total, count: { leaves: leaves.length, vr: vr.length, rdot: rdot.length }, odd };
+    /* A message with the report under it. In what is on top, these are filled in: [evening] [GY] [PM] (or morning, AM, AM), [SLs], [POC]. */
+    const call = (p) => `@${p.tag || (p.lead ? p.name.split(' ')[0] : p.name)}`, pocs = agents.filter((p) => p.task === 'fpoc').map(call), pm = half === 'PM', sls = [...bosses.filter((p) => p.id !== d.me), ...bosses.filter((p) => p.id === d.me)].map(call);
+    const blanks = { evening: pm ? 'evening' : 'morning', gy: pm ? 'GY' : 'AM', pm: half, sls: sls.join(' ') || 'NA', poc: pocs.length ? `w/ POC${pocs.length > 1 ? 's' : ''} ${pocs.join(' ')}` : '' };
+    const message = (m) => [m.top.replace(/\[(evening|gy|pm|sls|poc)\]/gi, (_, k) => blanks[k.toLowerCase()]).replace(/[ \t]+$/gm, '').trimEnd(), '', m.tasks ? text.slice(text.indexOf('MULTI QUEUE TASK:')) : text].join('\n').trimStart();
+    return { text, message, total, count: { leaves: leaves.length, vr: vr.length, rdot: rdot.length }, odd };
   }
   window.shiftDesk = { report, shiftFor, names, find, read, merge, mend, unpack, days, hours, shift, spell, nowIs };      // (for the checks: tests/browser/shift-desk.mjs)
 
@@ -219,15 +223,15 @@
 
   function person(p) {
     const it = { id: 0, name: '', alias: '', lead: side === true, task: side === 'chat' ? 'chat' : '', days: 0, shift: '', team: '', off: false, from: null, to: null, ...p }, { n, close } = sheet(p ? 'Change Person' : 'Add A Person');
-    const name = text(it.name, 'Full Name'), alias = text(it.alias, 'Only If Different'), team = text(it.team), teams = el('datalist'), acts = el('div', 'sd-acts'), own = el('div', 'sd-two'), [from, to] = [['from', 'Start'], ['to', 'End']].map(([k, n]) => { const i = el('input'); i.type = 'time'; i.value = it[k] == null ? '' : stamp(it[k]); i.setAttribute('aria-label', `Own Hours ${n}`); own.append(i); return i; }); teams.id = 'sdTeams'; team.setAttribute('list', teams.id);
+    const name = text(it.name, 'Full Name'), alias = text(it.alias, 'Only If Different'), tag = text(it.tag, 'Without The @'), team = text(it.team), teams = el('datalist'), acts = el('div', 'sd-acts'), own = el('div', 'sd-two'), [from, to] = [['from', 'Start'], ['to', 'End']].map(([k, n]) => { const i = el('input'); i.type = 'time'; i.value = it[k] == null ? '' : stamp(it[k]); i.setAttribute('aria-label', `Own Hours ${n}`); own.append(i); return i; }); teams.id = 'sdTeams'; team.setAttribute('list', teams.id);
     new Set(desk.people.map((x) => x.team).filter(Boolean)).forEach((x) => { const o = el('option'); o.value = x; teams.append(o); });
-    n.append(field('Name', name), field('SF Name', alias),
+    n.append(field('Name', name), field('SF Name', alias), field('Slack Name', tag),
       group('Role', picks([[false, 'Agent'], [true, 'Shift Lead']], (v) => it.lead === v, (v) => { it.lead = v; })),
       group('Working Days', week((i) => !!(it.days & (1 << i)), (i) => { it.days ^= 1 << i; })),
       group('Shift', picks([['AM', 'AM'], ['PM', 'PM']], (v) => it.shift === v, (v) => { it.shift = v; })), group('Task, Always When They Have A Shift', picks(TASKS, (v) => (it.task || '') === v, (v) => { it.task = v; })), group('Own Hours, Only If Different', own), field('Team Leader', team), teams,
       group('Status', picks([[false, 'Active'], [true, 'Inactive']], (v) => it.off === v, (v) => { it.off = v; })));
     const go = btn('Save', '', async () => {
-      Object.assign(it, { name: squash(name.value), alias: squash(alias.value), team: squash(team.value) });
+      Object.assign(it, { name: squash(name.value), alias: squash(alias.value), tag: squash(tag.value), team: squash(team.value) });
       if (!it.name) { name.focus(); toast('Type a name first.', true); return; }
       [it.from, it.to] = [unstamp(from.value), unstamp(to.value)]; if ((it.from == null) !== (it.to == null)) { toast('Own hours need a start and an end.', true); return; }
       go.disabled = true; if (await keep({ people: p ? desk.people.map((x) => (x.id === p.id ? it : x)) : [...desk.people, it] })) { close(); draw(); } else go.disabled = false;
@@ -292,6 +296,11 @@
   function drawFound() {
     const box = el('div', 'sd-box'); box.append(el('h2', 'h2', 'Start With Your Team'), el('p', '', 'Copy your agents from your Google Sheet and paste them in your repository. The dashboard fills itself.'), btn('Open My Repository', '', () => open())); body.append(box);
   }
+  function wording(m) {
+    const { n, close } = sheet(`Wording: ${m.name}`), a = el('textarea', 'sd-paste'), ul = el('ul', 'sd-steps'), go = btn('Save', '', async () => { go.disabled = true; if (await keep({ messages: desk.messages.map((x) => (x.id === m.id ? { ...x, top: a.value } : x)) })) { close(); draw(); } else go.disabled = false; });
+    a.value = m.top; a.maxLength = 4000; [['[evening]', 'evening or morning'], ['[GY]', 'GY or AM'], ['[PM]', 'PM or AM'], ['[SLs]', 'the shift leads on shift'], ['[POC]', 'the FPOC on shift']].forEach(([k, t]) => ul.append(el('li', '', `${k}: ${t}`)));
+    n.append(field('What Is On Top', a), el('p', '', `These are filled in by themselves. ${m.tasks ? 'The lists, from Multi Queue on, come under it.' : 'The whole Task Allocation comes under it.'}`), ul, go); a.focus();
+  }
   // ---- the first tab: one button, and the report is there
   function drawTask() {
     if (!desk.people.length) { drawFound(); return; }
@@ -304,12 +313,14 @@
     const id = `${v.date} ${v.shift}`; if (!typed || typed.id !== id) typed = { id, ...BLANK, ...(desk.alloc[id] || {}) };
     const two = el('div', 'sd-alloc'), box = el('div', 'sd-box sd-report'), h = el('div', 'sd-h'), out = el('pre', 'sd-out'), side1 = el('div', 'sd-typed'), tell = [];
     const show = () => { const x = report(desk, v, typed); out.textContent = x.text; tell.forEach((f) => f(x)); };
-    h.append(el('h2', 'h2', 'Task Allocation'), btn('Copy', 'sm', async () => { try { await navigator.clipboard.writeText(out.textContent); toast('Copied. Paste it in Slack.'); } catch (_) { toast('Select the text and copy it.', true); } })); box.append(h, out);
+    const copy = (o) => btn('Copy', 'sm', async () => { try { await navigator.clipboard.writeText(o.textContent); toast('Copied. Paste it in Slack.'); } catch (_) { toast('Select the text and copy it.', true); } });
+    h.append(el('h2', 'h2', 'Task Allocation'), copy(out)); box.append(h, out); const line1 = el('div', 'sd-line3'); line1.append(box);
+    for (const m of desk.messages) { const b = el('div', 'sd-box sd-report'), hh = el('div', 'sd-h'), o = el('pre', 'sd-out'); hh.append(el('h2', 'h2', m.name), btn('Edit Wording', 'ghost sm', async () => { if (await flush()) wording(m); }), copy(o)); b.append(hh, o); line1.append(b); tell.push((x) => { o.textContent = x.message(m); }); }
     for (const [k, name, hint] of [['leaves', 'Planned/Unplanned Leaves', 'One name on each line:\nFull Name - VL\nHalf day: add 1H or 2H, like VL1H'], ['vr', 'VR POC', 'One name on each line'], ['rdot', 'RDOT', 'One name on each line. Added to the Total HC.']]) {
       const b = el('div', 'sd-box'), t = el('h2', 'h2'), a = el('textarea', 'sd-names'), w = el('div', 'sd-odd'); a.value = typed[k]; a.maxLength = 6000; a.placeholder = hint; a.spellcheck = false; a.setAttribute('aria-label', name);
       a.oninput = () => { typed[k] = a.value; show(); say('Typing…'); clearTimeout(late); late = setTimeout(flush, 900); }; a.onblur = flush; tell.push((x) => { t.textContent = `${name}${x.count[k] ? ` (${x.count[k]})` : ''}`; w.replaceChildren(...x.odd[k].map((m) => el('p', '', m))); }); b.append(t, a, w); side1.append(b);
     }
-    show(); two.append(box, side1); body.append(two);
+    show(); two.append(line1, side1); body.append(two);
   }
   function drawBoard() {
     if (!desk.people.length) { drawFound(); return; }
