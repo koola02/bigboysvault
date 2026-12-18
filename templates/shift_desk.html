@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Shift Desk · {{ nav.brand }}{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/shift-desk.css?v=4">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/shift-desk.css?v=5">{% endblock %}
 {% block content %}
 {#- One trainer's own page (the owner, 18 Dec 2026; src/desk.rs): the lists for planning their team's shifts. The lists come by themselves after the page
     (static/shift-desk.js), so nothing of them is ever in it. -#}
@@ -15,5 +15,5 @@
   </div>
   <div id="sdBody"><p class="me-empty">Opening your lists…</p></div>
 </section>
-<script src="/static/shift-desk.js?v=4" defer></script>
+<script src="/static/shift-desk.js?v=5" defer></script>
 {% endblock %}

@@ -27,6 +27,13 @@
 .sd-table th[aria-sort="descending"] button::after { content: " ▼"; font-size: .625rem; }
 .sd-table td { padding: 8px; border-top: 1px solid var(--line); vertical-align: middle; }
 .sd-table td:nth-child(2), .sd-table td:nth-child(4) { white-space: nowrap; }
+.sd-sides { display: flex; gap: 4px; border-bottom: 2px solid var(--line-2); }
+.sd-side { min-height: 46px; padding: 0 20px; border: 0; border-radius: var(--r-sm) var(--r-sm) 0 0; background: none; color: var(--muted); font: 700 1.0625rem/1 var(--font); cursor: pointer; }
+.sd-side:hover { background: var(--fill); }
+.sd-side[aria-pressed="true"] { margin-bottom: -2px; border-bottom: 3px solid var(--gold); color: var(--gold-hi); }
+.sd-tag { padding: 5px 10px; border-radius: var(--pill); background: var(--gold-tint); color: var(--gold-hi); font: 700 .8125rem/1 var(--font); white-space: nowrap; }
+.sd-tag.rd { background: rgba(229, 160, 60, .2); color: #ffd9a8; }
+.sd-tag.none { background: var(--surface-3); color: var(--muted); }
 .sd-find { display: flex; gap: 8px; }
 .sd-find > input { flex: 1; min-width: 0; }
 .sd-fold { position: relative; }

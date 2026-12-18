@@ -123,7 +123,9 @@
   // ---------------------------------------------------------------- the page
   const root = $('shiftDesk'); if (!root) return;
   const body = $('sdBody'), state = $('sdState'), undo = $('sdUndo'), DATA = '/me/shift-desk/data';
-  let rev = 0, desk = null, tab = 'board', find = '', only = {}, busy = false, look = null, sort = { by: 'name', way: 1 }, panel = null;
+  let rev = 0, desk = null, tab = 'board', busy = false, look = null, panel = null, side = false;
+  // the agents' table (false) and the shift leads' (true): each with its own search, filters and order
+  const VIEW = new Map([false, true].map((k) => [k, { find: '', only: {}, sort: { by: 'name', way: 1 } }]));
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
   const btn = (text, cls, go) => { const b = el('button', `btn ${cls}`.trim(), text); b.type = 'button'; b.onclick = go; return b; };
   const toast = (t, bad) => { if (window.bbvToast) window.bbvToast(t, bad); };
@@ -160,14 +162,14 @@
   const sure = (q, yes) => (window.bbvConfirm ? window.bbvConfirm(q, { yes, no: 'Keep', danger: true }) : Promise.resolve(confirm(q)));
 
   function person(p) {
-    const it = { id: 0, name: '', alias: '', lead: false, days: 0, shift: '', team: '', off: false, from: null, to: null, ...p }, { n, close } = sheet(p ? 'Change Person' : 'Add A Person');
+    const it = { id: 0, name: '', alias: '', lead: side, days: 0, shift: '', team: '', off: false, from: null, to: null, ...p }, { n, close } = sheet(p ? 'Change Person' : 'Add A Person');
     const name = text(it.name, 'Full Name'), alias = text(it.alias, 'Only If Different'), team = text(it.team), teams = el('datalist'), acts = el('div', 'sd-acts'), own = el('div', 'sd-two'), [from, to] = [['from', 'Start'], ['to', 'End']].map(([k, n]) => { const i = el('input'); i.type = 'time'; i.value = it[k] == null ? '' : stamp(it[k]); i.setAttribute('aria-label', `Own Hours ${n}`); own.append(i); return i; }); teams.id = 'sdTeams'; team.setAttribute('list', teams.id);
     new Set(desk.people.map((x) => x.team).filter(Boolean)).forEach((x) => { const o = el('option'); o.value = x; teams.append(o); });
     n.append(field('Name', name), field('SF Name', alias),
       group('Role', picks([[false, 'Agent'], [true, 'Shift Lead']], (v) => it.lead === v, (v) => { it.lead = v; })),
       group('Working Days', week((i) => !!(it.days & (1 << i)), (i) => { it.days ^= 1 << i; })),
       group('Shift', picks([['AM', 'AM'], ['PM', 'PM']], (v) => it.shift === v, (v) => { it.shift = v; })), group('Own Hours, Only If Different', own), field('Team Leader', team), teams,
-      group('Status', picks([[false, 'Working'], [true, 'Not Working For Now']], (v) => it.off === v, (v) => { it.off = v; })));
+      group('Status', picks([[false, 'Active'], [true, 'Inactive']], (v) => it.off === v, (v) => { it.off = v; })));
     const go = btn('Save', '', async () => {
       Object.assign(it, { name: squash(name.value), alias: squash(alias.value), team: squash(team.value) });
       if (!it.name) { name.focus(); toast('Type a name first.', true); return; }
@@ -179,12 +181,12 @@
   }
 
   function paste() {
-    const { n, close } = sheet('Paste From Sheet'), steps = el('ol', 'sd-steps'), box = el('textarea'), seen = el('div', 'sd-seen'); let lead = false, rest = false;
+    const { n, close } = sheet('Paste From Sheet'), steps = el('ol', 'sd-steps'), box = el('textarea'), seen = el('div', 'sd-seen'); let lead = tab === 'people' && side, rest = false;
     ['In your Google Sheet, select the names with their days, hours and team leader.', 'Copy them.', 'Paste them in the box below.'].forEach((t) => steps.append(el('li', '', t)));
     box.placeholder = 'Paste Here'; box.spellcheck = false; box.setAttribute('aria-label', 'Paste Here'); seen.setAttribute('aria-live', 'polite');
     const go = btn('Add To My List', '', async () => {
       const got = read(box.value, lead), m = merge(desk.people, got, desk.hours); const l = new Set(rest ? away(got).map((p) => p.id) : []); go.disabled = true; if (l.size) { m.people.forEach((p) => { if (l.has(p.id)) p.off = true; }); }
-      if (await keep({ people: m.people })) { close(); draw(); toast(`${m.added} added, ${m.changed} changed${l.size ? `, ${l.size} marked as not working` : ''}.`); } else go.disabled = false;
+      if (await keep({ people: m.people })) { close(); draw(); toast(`${m.added} added, ${m.changed} changed${l.size ? `, ${l.size} marked as inactive` : ''}.`); } else go.disabled = false;
     });
     // A whole new list, and some of those here already aren't in it: perhaps they left.
     const away = (got) => { const names = new Set(got.people.map((p) => key(p.name))), roles = new Set(got.people.map((p) => p.lead)), l = desk.people.filter((p) => !p.off && roles.has(p.lead)), gone = l.filter((p) => !names.has(key(p.name))); return gone.length && gone.length < l.length / 2 ? gone : []; };
@@ -196,7 +198,7 @@
       const no = [['days', 'working days'], ['shift', 'hours']].filter(([k]) => !got.has.includes(k)).map((x) => x[1]);
       if (no.length) seen.append(el('p', '', `No ${no.join(' or ')} in what you pasted. You can add them later.`));
       if (got.odd.length) { const u = el('ul'); got.odd.forEach((t) => u.append(el('li', '', t))); seen.append(el('p', '', 'Please check:'), u); }
-      if (gone.length) seen.append(el('p', '', `On your list, but not in this one: ${gone.slice(0, 12).map((p) => p.name).join(', ')}${gone.length > 12 ? ` and ${gone.length - 12} more` : ''}.`), picks([[false, 'Keep Them'], [true, 'Mark As Not Working']], (v) => rest === v, (v) => { rest = v; go.disabled = !(m.added + m.changed || rest); }));
+      if (gone.length) seen.append(el('p', '', `On your list, but not in this one: ${gone.slice(0, 12).map((p) => p.name).join(', ')}${gone.length > 12 ? ` and ${gone.length - 12} more` : ''}.`), picks([[false, 'Keep Them'], [true, 'Mark As Inactive']], (v) => rest === v, (v) => { rest = v; go.disabled = !(m.added + m.changed || rest); }));
       go.disabled = !(m.added + m.changed || (rest && gone.length));
     };
     box.oninput = show;
@@ -206,7 +208,12 @@
   // Somebody's hours: their own, or their shift's.
   const hoursOf = (p) => { if (p.from != null) return [p.from, p.to]; const h = p.shift && desk.hours.find((x) => x.lead === p.lead && x.pm === (p.shift === 'PM')); return h ? [h.from, h.to] : null; };
   const times = (h) => (h ? `${brief(h[0])}–${brief(h[1])}` : 'Not Set');
-  const FILTERS = [['team', 'Lead', (p) => p.team || 'Not Set'], ['days', 'Shift', (p) => p.days], ['shift', 'AM/PM', (p) => p.shift || 'Not Set'], ['hours', 'Schedule', (p) => times(hoursOf(p))], ['role', 'Show', (p) => (p.off ? 'Not Working' : p.lead ? 'Shift Leads' : 'Agents')], ['fix', 'To Complete', (p) => (!p.off && (!p.days || !p.shift) ? 'Days Or Shift Missing' : '')]];
+  // what each table can be filtered by: the name, and what somebody is there (more than one thing, for the days)
+  const at = (m, on) => DAYS.map((_, i) => i).filter((i) => !!(m & (1 << i)) === on);
+  const DAYS_OF = ['days', 'Shift', (p) => p.days], HALF = ['shift', 'AM/PM', (p) => p.shift || 'Not Set'], ON = ['on', 'With Shift', (p) => (p.days ? at(p.days, true) : [])], RD = ['rd', 'RD', (p) => (p.days ? at(p.days, false) : [])];
+  const LAST = [['off', 'Status', (p) => (p.off ? 'Inactive' : 'Active')], ['fix', 'To Complete', (p) => (!p.off && (!p.days || !p.shift) ? 'Days Or Shift Missing' : [])]];
+  const FILTERS = new Map([[false, [['team', 'Lead', (p) => p.team || 'Not Set'], DAYS_OF, HALF, ['hours', 'Schedule', (p) => times(hoursOf(p))], ON, RD, ...LAST]], [true, [DAYS_OF, HALF, ON, RD, ...LAST]]]);
+  const today = (p) => (!p.days ? 'Not Set' : p.days & (1 << nowIs(desk.hours).day) ? 'With Shift' : 'RD');
   function drawDays(today) {
     const box = el('div', 'sd-box'), t = el('table', 'sd-days'), hd = el('thead'), hr = el('tr'), tb = el('tbody'), on = desk.people.filter((p) => !p.off);
     hr.append(el('td')); DAYS.forEach((d, i) => { const h = el('th', i === today ? 'now' : '', d); h.scope = 'col'; hr.append(h); }); hd.append(hr);
@@ -218,7 +225,7 @@
   }
   // ---- the dashboard: what is in the lists, at a glance
   const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
-  const open = (f = {}) => { [only, find, tab] = [Object.fromEntries(Object.entries(f).map(([k, l]) => [k, new Set(l)])), '', 'people']; draw(); scrollTo(0, 0); };
+  const open = (f = {}, lead = false) => { side = lead; Object.assign(VIEW.get(lead), { find: '', only: Object.fromEntries(Object.entries({ ...f, ...(desk.people.some((p) => p.off) ? { off: ['Active'] } : {}) }).map(([k, l]) => [k, new Set(l)])) }); tab = 'people'; draw(); scrollTo(0, 0); };
   /* The people are in the notes, pasted there as they were in the sheet: put in order with one tap. */
   function drawFound() {
     const got = read(desk.notes), n = got.people.filter((p) => p.lead).length, box = el('div', 'sd-box');
@@ -231,7 +238,7 @@
     if (!desk.people.length) { drawFound(); return; }
     const on = desk.people.filter((p) => !p.off), agents = on.filter((p) => !p.lead), leads = on.filter((p) => p.lead), now = nowIs(desk.hours), v = look || { day: now.day, shift: now.shift }, teams = [...new Set(agents.map((p) => p.team || 'No Team Yet'))].sort((a, b) => a.localeCompare(b));
     const tiles = el('div', 'sd-tiles'), tile = (n, name, go) => { const b = el('button', 'sd-tile'); b.type = 'button'; b.append(el('b', '', String(n)), el('span', '', name)); b.onclick = go; tiles.append(b); };
-    tile(agents.length, 'Agents', () => open({ role: ['Agents'] })); tile(agents.filter((p) => p.shift === 'AM').length, 'Agents AM', () => open({ role: ['Agents'], shift: ['AM'] })); tile(agents.filter((p) => p.shift === 'PM').length, 'Agents PM', () => open({ role: ['Agents'], shift: ['PM'] })); tile(leads.length, 'Shift Leads', () => open(leads.length ? { role: ['Shift Leads'] } : {})); body.append(tiles);
+    tile(agents.length, 'Agents', () => open()); tile(agents.filter((p) => p.shift === 'AM').length, 'Agents AM', () => open({ shift: ['AM'] })); tile(agents.filter((p) => p.shift === 'PM').length, 'Agents PM', () => open({ shift: ['PM'] })); tile(leads.length, 'Shift Leads', () => open({}, true)); body.append(tiles);
     // who is scheduled, on the day and shift that is picked: now, at first
     const box = el('div', 'sd-box'), top = el('h2', 'h2'), sub = el('p'), cards = el('div', 'sd-teams'), set = (k, x) => { look = { ...v, [k]: x }; draw(); }, l = on.filter((p) => p.shift === v.shift && p.days & (1 << v.day)), a = l.filter((p) => !p.lead), isNow = v.day === now.day && v.shift === now.shift;
     top.textContent = `${DAYS[v.day]} ${v.shift}: ${many(a.length, 'Agent')} Scheduled`; sub.textContent = isNow ? `The shift now: ${now.date.toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}.` : 'Before leaves and rest day overtime.';
@@ -246,46 +253,48 @@
       rows.forEach(([name, list, go]) => { const r = el('tr'), h = el('th'); h.scope = 'row'; if (go) { const x = el('button', 'sd-link', name); x.type = 'button'; x.onclick = go; h.append(x); } else h.textContent = name; r.append(h, ...[list.filter((p) => p.shift === 'AM').length, list.filter((p) => p.shift === 'PM').length, list.length].map((n) => el('td', '', String(n)))); tb.append(r); }); t.append(hd, tb); b.append(el('h2', 'h2', title), t); body.append(b);
     };
     table('Agents By Schedule', 'Days', [...new Set(agents.map((p) => p.days))].sort((x, y) => startOf(x) - startOf(y) || x - y).map((d) => [spell(d), agents.filter((p) => p.days === d)]));
-    table('Agents By Team Leader', 'Team', teams.map((t) => [t, agents.filter((p) => (p.team || 'No Team Yet') === t), t === 'No Team Yet' ? null : () => open({ team: [t], role: ['Agents'] })]));
+    table('Agents By Team Leader', 'Team', teams.map((t) => [t, agents.filter((p) => (p.team || 'No Team Yet') === t), t === 'No Team Yet' ? null : () => open({ team: [t] })]));
     const todo = on.filter((p) => !p.days || !p.shift), last = el('div', 'sd-box'), ul = el('ul', 'sd-todo'), line = (t, name, go) => { const li = el('li'); li.append(el('span', '', t), btn(name, 'soft sm', go)); ul.append(li); };
-    if (todo.length) line(`${many(todo.length, 'person', 'people')} without days or shift: ${todo.slice(0, 8).map((p) => p.name).join(', ')}${todo.length > 8 ? '…' : ''}`, 'Complete', () => open({ fix: ['Days Or Shift Missing'] }));
+    if (todo.length) line(`${many(todo.length, 'person', 'people')} without days or shift: ${todo.slice(0, 8).map((p) => p.name).join(', ')}${todo.length > 8 ? '…' : ''}`, 'Complete', () => open({ fix: ['Days Or Shift Missing'] }, todo.every((p) => p.lead)));
     if (!desk.queues.length) line('No queues yet. They are needed to assign tasks.', 'Add', () => { tab = 'queues'; draw(); scrollTo(0, 0); }); if (!desk.counts.length) line('No end of shift counts yet. They are needed for the report.', 'Add', () => { tab = 'queues'; draw(); scrollTo(0, 0); });
     if (ul.children.length) { last.append(el('h2', 'h2', 'Still Needed'), ul); body.append(last); }
     if (desk.queues.length || desk.counts.length) { const q = el('div', 'sd-box'); [['Queues', desk.queues], ['End Of Shift Counts', desk.counts]].forEach(([n, x]) => { if (x.length) q.append(el('h2', 'h2', `${n} (${x.length})`), el('p', '', x.join(' · '))); }); body.append(q); }
   }
   function drawPeople() {
-    const top = el('div', 'sd-box'), acts = el('div', 'sd-acts'), box = el('div', 'sd-box'), head = el('h2', 'h2'), q = el('input'), picked = el('div', 'sd-filters'), all = btn('Clear Filters', 'ghost sm', () => { only = {}; find = q.value = ''; list(); }), chosen = el('div', 'sd-chosen'), fold = el('div', 'sd-fold'), press = btn('Filters', 'ghost', () => show(picked.hidden)), t = el('table', 'sd-table'), hd = el('thead'), hr = el('tr'), tb = el('tbody');
+    const v = VIEW.get(side), filters = FILTERS.get(side), mine = desk.people.filter((p) => p.lead === side), what = side ? 'Shift Leads' : 'Agents';
+    const top = el('div', 'sd-box'), acts = el('div', 'sd-acts'), box = el('div', 'sd-box'), head = el('h2', 'h2'), q = el('input'), picked = el('div', 'sd-filters'), all = btn('Clear Filters', 'ghost sm', () => { v.only = {}; v.find = q.value = ''; list(); }), chosen = el('div', 'sd-chosen'), fold = el('div', 'sd-fold'), press = btn('Filters', 'ghost', () => show(picked.hidden)), t = el('table', 'sd-table'), hd = el('thead'), hr = el('tr'), tb = el('tbody');
     if (!desk.people.length) top.append(el('h2', 'h2', 'Who Is On Your Team?'), el('p', '', 'Copy your agents from your Google Sheet and paste them here, all at once.'));
     acts.append(btn('Paste From Sheet', '', paste), btn('Add One Person', 'ghost', () => person())); top.append(acts); body.append(top); if (!desk.people.length) return;
+    const sides = el('div', 'sd-sides'); [[false, 'Agents'], [true, 'Shift Leads']].forEach(([k, name]) => { const b = el('button', 'sd-side', `${name} (${desk.people.filter((p) => p.lead === k).length})`); b.type = 'button'; b.setAttribute('aria-pressed', String(k === side)); b.onclick = () => { side = k; draw(); }; sides.append(b); });
     // all the filters behind one button; what is picked stays in sight, and a tap on it takes it off
     const show = (yes) => { picked.hidden = !yes; press.setAttribute('aria-expanded', String(yes)); }; panel = { at: fold, close: () => { if (!picked.hidden) { show(false); press.focus(); } } }; show(false);
     // a row for each, in the columns of the sheet; tapping it opens the person, and tapping a heading puts them in its order
-    const order = { name: () => 0, shift: (p) => p.shift || '~', days: (p) => startOf(p.days) * 200 + p.days, hours: (p) => { const h = hoursOf(p); return h ? h[0] * 1440 + h[1] : 1e9; }, team: (p) => key(p.team) || '\uffff' };
+    const order = { name: () => 0, today, shift: (p) => p.shift || '~', days: (p) => startOf(p.days) * 200 + p.days, hours: (p) => { const h = hoursOf(p); return h ? h[0] * 1440 + h[1] : 1e9; }, team: (p) => key(p.team) || '\uffff' };
     const short = (m) => (m ? spell(m).replace(' To ', '–') : 'Not Set');
     const line = (p) => {
       const tr = el('tr', `sd-p${p.off ? ' off' : ''}`), n = el('td'), b = btn('Edit', 'ghost sm', null), h = hoursOf(p), d = el('td'), e = el('td'); b.setAttribute('aria-label', `Edit ${p.name}`); e.append(b); tr.onclick = () => person(p);
-      n.append(el('b', '', p.name)); if (p.lead || p.off) n.append(el('small', '', [p.lead && 'Shift Lead', p.off && 'Not Working'].filter(Boolean).join(' · ')));
-      d.append(el('span', `sd-s ${p.shift.toLowerCase()}`, p.shift || 'Not Set')); tr.append(n, el('td', '', short(p.days)), d, el('td', '', times(h)), el('td', '', p.team || '–'), e); return tr;
+      n.append(el('b', '', p.name)); if (p.off) n.append(el('small', '', 'Inactive'));
+      d.append(el('span', `sd-s ${p.shift.toLowerCase()}`, p.shift || 'Not Set')); tr.append(n, el('td', '', short(p.days)), d, el('td', '', times(h)), el('td', '', p.team || '–'), el('td')); const w = today(p); tr.lastChild.append(el('span', `sd-tag${w === 'RD' ? ' rd' : w === 'Not Set' ? ' none' : ''}`, w)); tr.append(e); return tr;
     };
     const list = () => {
       // Several may be picked: any of them in one row of filters, and every row that has one picked.
-      const w = key(find), by = order[sort.by], yes = (p, but) => FILTERS.every(([k, , of]) => k === but || !only[k] || !only[k].size || only[k].has(of(p))) && (!w || [p.name, p.alias, p.team].some((s) => key(s).includes(w))), l = desk.people.filter((p) => yes(p));
+      const { only, sort } = v, w = key(v.find), by = order[sort.by], yes = (p, but) => filters.every(([k, , of]) => k === but || !only[k] || !only[k].size || [].concat(of(p)).some((x) => only[k].has(x))) && (!w || [p.name, p.alias, p.team].some((s) => key(s).includes(w))), l = mine.filter((p) => yes(p));
       l.sort((a, b) => { const x = by(a), y = by(b); return (x < y ? -1 : x > y ? 1 : 0) * sort.way || a.name.localeCompare(b.name) * (sort.by === 'name' ? sort.way : 1); });
-      const none = el('tr'), c = el('td', 'sd-none', 'Nobody here.'); c.colSpan = 6; none.append(c);
-      head.textContent = l.length === desk.people.length ? `People (${l.length})` : `People (${l.length} Of ${desk.people.length})`; tb.replaceChildren(...(l.length ? l.map(line) : [none])); all.hidden = !w && !Object.values(only).some((x) => x.size);
+      const none = el('tr'), c = el('td', 'sd-none', 'Nobody here.'); c.colSpan = 7; none.append(c);
+      head.textContent = l.length === mine.length ? `${what} (${l.length})` : `${what} (${l.length} Of ${mine.length})`; tb.replaceChildren(...(l.length ? l.map(line) : [none])); all.hidden = !w && !Object.values(only).some((x) => x.size);
       // each choice with how many it would show beside what is picked in the other rows
-      picked.replaceChildren(...FILTERS.map(([k, name, of]) => {
-        const row = el('div', 'sd-filter'), g = el('div', 'sd-pick'), n = new Map(), on = only[k] || (only[k] = new Set()); desk.people.forEach((p) => { const v = of(p); if (v !== '') n.set(v, (n.get(v) || 0) + (yes(p, k) ? 1 : 0)); }); [...on].forEach((v) => { if (!n.has(v)) on.delete(v); });
-        const rank = k === 'days' ? (v) => startOf(v) * 200 + v : k === 'hours' ? (v) => Math.min(...desk.people.filter((p) => of(p) === v).map(order.hours)) : (v) => (v === 'Not Set' ? '\uffff' : key(v)); if (!n.size || (k === 'role' && n.size < 2)) return '';
-        [...n.keys()].sort((a, b) => (rank(a) < rank(b) ? -1 : 1)).forEach((v) => { const c = el('button', 'chip'); c.type = 'button'; c.append(k === 'days' ? short(v) : v, el('small', '', String(n.get(v)))); c.setAttribute('aria-pressed', String(on.has(v))); c.classList.toggle('none', !n.get(v) && !on.has(v)); c.onclick = () => { const i = [...g.children].indexOf(c); if (on.has(v)) on.delete(v); else on.add(v); list(); const again = picked.querySelector(`[data-f="${k}"]`); if (again && again.children[i]) again.children[i].focus(); }; g.append(c); });
+      picked.replaceChildren(...filters.map(([k, name, of]) => {
+        const row = el('div', 'sd-filter'), g = el('div', 'sd-pick'), n = new Map(), on = only[k] || (only[k] = new Set()); const week = k === 'on' || k === 'rd', now = nowIs(desk.hours).day; if (week) DAYS.forEach((_, i) => n.set(i, 0)); mine.forEach((p) => { const fits = yes(p, k) ? 1 : 0; for (const x of [].concat(of(p))) n.set(x, (n.get(x) || 0) + fits); }); [...on].forEach((v) => { if (!n.has(v)) on.delete(v); });
+        const rank = week ? (v) => v : k === 'days' ? (v) => startOf(v) * 200 + v : k === 'hours' ? (v) => Math.min(...mine.filter((p) => of(p) === v).map(order.hours)) : (v) => (v === 'Not Set' ? '\uffff' : key(v)); if (!n.size || (k === 'off' && n.size < 2 && !on.size)) return '';
+        [...n.keys()].sort((a, b) => (rank(a) < rank(b) ? -1 : 1)).forEach((v) => { const c = el('button', 'chip'); c.type = 'button'; c.append(week ? DAYS[v] + (v === now ? ' (Today)' : '') : k === 'days' ? short(v) : v, el('small', '', String(n.get(v)))); c.setAttribute('aria-pressed', String(on.has(v))); c.classList.toggle('none', !n.get(v) && !on.has(v)); c.onclick = () => { const i = [...g.children].indexOf(c); if (on.has(v)) on.delete(v); else on.add(v); list(); const again = picked.querySelector(`[data-f="${k}"]`); if (again && again.children[i]) again.children[i].focus(); }; g.append(c); });
         g.dataset.f = k; g.setAttribute('role', 'group'); g.setAttribute('aria-label', name); row.append(el('span', '', name), g); return row;
       }).filter(Boolean));
-      const on = FILTERS.flatMap(([k]) => [...only[k]].map((v) => [k, v])); press.textContent = on.length ? `Filters (${on.length})` : 'Filters'; chosen.hidden = !on.length;
-      chosen.replaceChildren(...on.map(([k, v]) => { const name = k === 'days' ? short(v) : v, c = el('button', 'chip on', name); c.type = 'button'; c.append(el('span', '', '✕')); c.setAttribute('aria-label', `Remove ${name}`); c.onclick = () => { only[k].delete(v); list(); }; return c; }));
+      const on = filters.flatMap(([k]) => [...only[k]].map((v) => [k, v])); press.textContent = on.length ? `Filters (${on.length})` : 'Filters'; chosen.hidden = !on.length;
+      chosen.replaceChildren(...on.map(([k, v]) => { const name = k === 'on' ? `With Shift ${DAYS[v]}` : k === 'rd' ? `RD ${DAYS[v]}` : k === 'days' ? short(v) : v, c = el('button', 'chip on', name); c.type = 'button'; c.append(el('span', '', '✕')); c.setAttribute('aria-label', `Remove ${name}`); c.onclick = () => { only[k].delete(v); list(); }; return c; }));
       [...hr.children].filter((h) => h.dataset.by).forEach((h) => { const on = h.dataset.by === sort.by; h.setAttribute('aria-sort', on ? (sort.way > 0 ? 'ascending' : 'descending') : 'none'); });
     };
-    for (const [by, name] of [['name', 'Name'], ['days', 'Shift'], ['shift', 'AM/PM'], ['hours', 'Schedule'], ['team', 'Lead']]) { const h = el('th'), b = el('button', '', name); h.scope = 'col'; h.dataset.by = by; b.type = 'button'; b.onclick = () => { sort = { by, way: sort.by === by ? -sort.way : 1 }; list(); }; h.append(b); hr.append(h); } { const h = el('th'); h.scope = 'col'; h.append(el('span', 'sr', 'Edit')); hr.append(h); } hd.append(hr); t.append(hd, tb);
-    q.type = 'search'; q.placeholder = 'Find A Name Or Team Leader'; q.setAttribute('aria-label', q.placeholder); q.value = find; q.oninput = () => { find = q.value; list(); }; { const bar = el('div', 'sd-h'); bar.append(head, all); fold.append(press, picked); const find1 = el('div', 'sd-find'); find1.append(q, fold); box.append(bar, find1, chosen, t); } list(); body.append(box);
+    for (const [by, name] of [['name', 'Name'], ['days', 'Shift'], ['shift', 'AM/PM'], ['hours', 'Schedule'], ['team', side ? 'Team' : 'Lead'], ['today', 'Today']]) { const h = el('th'), b = el('button', '', name); h.scope = 'col'; h.dataset.by = by; b.type = 'button'; b.onclick = () => { v.sort = { by, way: v.sort.by === by ? -v.sort.way : 1 }; list(); }; h.append(b); hr.append(h); } { const h = el('th'); h.scope = 'col'; h.append(el('span', 'sr', 'Edit')); hr.append(h); } hd.append(hr); t.append(hd, tb);
+    q.type = 'search'; q.placeholder = side ? 'Find A Shift Lead' : 'Find A Name Or Team Leader'; q.setAttribute('aria-label', q.placeholder); q.value = v.find; q.oninput = () => { v.find = q.value; list(); }; { const bar = el('div', 'sd-h'); bar.append(head, all); fold.append(press, picked); const find1 = el('div', 'sd-find'); find1.append(q, fold); box.append(bar, find1, chosen, t); } list(); body.append(sides, box);
   }
   function drawLines(k, title, hint, ph) {
     const box = el('div', 'sd-box'), ul = el('ul', 'sd-list'), row = el('form', 'sd-add'), i = text('', ph), b = el('button', 'btn', 'Add'), l = desk[k]; i.id = `sd-${k}`; i.setAttribute('aria-label', ph);
