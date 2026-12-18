@@ -1,5 +1,5 @@
 // Surrender (the owner, 13 Dec 2026): the one way out of a battle. In the Menu; in a match between two sides it is the side's to decide: whoever asks has voted for it, the others are asked in a small window
-// while they play on, and half of them is enough. A vote that fails can't be asked for again for five minutes. The server counts (src/draft_surrender.rs). In the casual game, and where there are no sides,
+// while they play on, and half of them is enough; with four or five on a side nobody asks in the first five minutes, until the ninth all must agree, then all but one (the owner, 18 Dec 2026). A vote that fails can't be asked for again for five minutes. The server counts (src/draft_surrender.rs). In the casual game, and where there are no sides,
 // it is only that player who goes: the battle is everybody's.
 const LONG = 30;
 
@@ -32,7 +32,7 @@ export function createSurrender({ root, act, kind, hear, exit, close, nameOf }) 
     if (!entry) return; const K = kind(), sides = K === 'sides', s = entry.dataset.step, wait = now ? left(now.wait) : 0, vote = now && now.poll, n = now ? now.n : 1, need = now ? now.need : 1; let h;
     if (K === 'over') h = '<button type="button" data-do="yes">Back To Lobby</button>';
     else if (vote) h = '<p>Your Team Is Voting</p>';
-    else if (wait > 0) h = `<p>Your Team Voted To Play On. Surrender Comes Back In <b>${clock(wait)}</b></p>`;
+    else if (wait > 0) h = now.failed ? `<p>Your Team Voted To Play On. Surrender Comes Back In <b>${clock(wait)}</b></p>` : `<p>You Can Surrender In <b>${clock(wait)}</b></p>`;
     else if (s === 'ask') h = `<p><b>${sides ? 'Surrender The Match?' : 'Surrender And Go Back To The Lobby?'}</b> ${!sides ? 'The Others Play On Without You' : n === 1 ? 'You Lose The Match' : need === 1 ? 'One Vote Ends It: Your Team Loses' : `Your Team Votes: ${need} Of ${n} Must Agree`}</p><button type="button" data-do="no">Play On</button><button type="button" class="yes" data-do="yes">Surrender</button>`;
     else h = '<button type="button" class="yes" data-do="ask">Surrender</button>';
     if (entry.was !== h) { entry.was = h; entry.innerHTML = h; }

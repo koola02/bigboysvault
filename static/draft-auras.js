@@ -1,6 +1,6 @@
 // What the battle spells look like on whoever has one on (static/draft-spells.js BITS): everybody sees everybody's. Aegis, and any shield: a golden bubble; Vengeance: a red one with spikes going round; Inspire: fire
 // rising; Sprint: green wind at the heels; Purify: white light going up, and a ring going out; Flicker: a flash where they were and where they are. Made once, kept, and drawn only while they are on.
-const LOOK = { 1: [0xff8a2a, 'rise'], 2: [0xff3b4e, 'shell'], 4: [0xffc94a, 'shell'], 8: [0x7dffb0, 'wind'], 16: [0xd6fbff, 'rise'] };
+const LOOK = { 1: [0xff8a2a, 'rise'], 2: [0xff3b4e, 'shell'], 4: [0xffc94a, 'shell'], 8: [0x7dffb0, 'wind'], 16: [0xd6fbff, 'rise'], 64: [0xffb52e, 'shell'], 128: [0xbfffe6, 'wind'] };
 export function createAuras({ THREE, scene, waist }) {
   const N = 26, on = new Map(), flashes = [], add = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false };
   const dot = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, '#fff'); g.addColorStop(0.3, 'rgba(255,255,255,.8)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
@@ -20,10 +20,14 @@ export function createAuras({ THREE, scene, waist }) {
   function flash(x, y, z) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ ...add, map: dot, color: 0xc9a8ff })), r = new THREE.Mesh(flat, new THREE.MeshBasicMaterial({ ...add, map: hoop, color: 0x9a6bff })); m.position.set(x, y, z); r.position.set(x, y - 0.65, z); scene.add(m, r); flashes.push({ m, r, t: 0 }); }
   // somebody's spells now
   function set(p, bits) {
-    const l = on.get(p) || on.set(p, { was: 0, h: new Map() }).get(p), c = waist(p); for (const b of [1, 2, 4, 8, 16]) { const h = l.h.get(b); if (bits & b) { if (h) h.live = true; else l.h.set(b, make(p, b)); } else if (h) h.live = false; }
+    const l = on.get(p) || on.set(p, { was: 0, h: new Map() }).get(p), c = waist(p); for (const b of [1, 2, 4, 8, 16, 64, 128]) { const h = l.h.get(b); if (bits & b) { if (h) h.live = true; else l.h.set(b, make(p, b)); } else if (h) h.live = false; }
     if ((bits & 32) && !(l.was & 32)) { if (l.at && Math.hypot(l.at[0] - c.x, l.at[2] - c.z) < 12) flash(...l.at); flash(c.x, c.y, c.z); } if (!(bits & 32)) l.at = [c.x, c.y, c.z]; l.was = bits;
   }
+  // a charm as it is used: a ring going out on the ground, in its own colour, as wide as it reaches (the owner, 18 Dec 2026, "Shop: 1")
+  const CHARM = { repel: [0xff9a3c, 4.2], frostnova: [0x8fd8ff, 6.2], link: [0xffd36a, 2.2], rush: [0xa77bff, 1.6], hourglass: [0xffc64a, 1.8], wind: [0xbfffe6, 1.8] }, rings = [];
+  function charm(p, id, metres = 0) { const c = CHARM[id]; if (!c || !p) return; const w = waist(p), r = new THREE.Mesh(flat, new THREE.MeshBasicMaterial({ ...add, map: hoop, color: c[0], polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -12 })); r.position.set(w.x, w.y - (p.size || 1.3) * 0.5 + 0.07, w.z); r.renderOrder = 13; scene.add(r); rings.push({ r, t: 0, to: ((metres || c[1]) / 1.36) * 2 }); }
   function update(dt) {
+    for (let i = rings.length - 1; i >= 0; i--) { const q = rings[i], k = (q.t += dt) / 0.45; if (k >= 1) { scene.remove(q.r); unpaint(q.r, q.r.material); rings.splice(i, 1); continue; } q.r.scale.setScalar(0.4 + (q.to - 0.4) * (1 - (1 - k) ** 3)); q.r.material.opacity = 1 - k * k; }
     for (const [p, l] of on) {
       const gone = !p.root.parent; for (const [b, h] of l.h) {
         h.t += dt; h.k += ((h.live && !gone ? 1 : 0) - h.k) * (1 - Math.exp(-dt * 9)); if (gone || (!h.live && h.k < 0.02)) { drop(h); l.h.delete(b); continue; }
@@ -36,5 +40,5 @@ export function createAuras({ THREE, scene, waist }) {
     }
     for (let i = flashes.length - 1; i >= 0; i--) { const f = flashes[i], k = (f.t += dt) / 0.42; if (k >= 1) { scene.remove(f.m, f.r); unpaint(f.m, f.m.material); unpaint(f.r, f.r.material); flashes.splice(i, 1); continue; } f.m.scale.setScalar(0.6 + 2.6 * Math.sqrt(k)); f.m.material.opacity = (1 - k) ** 1.5; f.r.scale.setScalar(0.5 + 2.4 * k); f.r.material.opacity = 1 - k; }
   }
-  return { set, update, count: () => [...on.values()].reduce((a, l) => a + l.h.size, flashes.length) };
+  return { set, update, charm, count: () => [...on.values()].reduce((a, l) => a + l.h.size, flashes.length) };
 }

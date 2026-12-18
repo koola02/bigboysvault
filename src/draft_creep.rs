@@ -105,6 +105,7 @@ struct Creep {
     /// The left lane (0) or the right one (1).
     lane: u8,
     /// How many stars above the first wave's it is, and which wave it came in.
+    breaker: bool,
     star: f64,
     /// How many times they had got stronger by then (`creep.grow`), and which wave it came in.
     more: f64,
@@ -190,11 +191,13 @@ impl Creeps {
     fn every() -> f64 {
         tune::within("creep.every", 1.5, 0.2, 600.0) * 60.0
     }
-    fn wave(&mut self, n: u32) {
+    /// On a lane whose tower by the base is down, those who come against that base are breakers: so many stars stronger (the owner, 18 Dec 2026, "Mechanics: 15").
+    fn wave(&mut self, n: u32, towers: &[[f64; 4]; 2]) {
         // (the owner, 15 Dec 2026: waves come oftener, and they grow by the clock as before)
         let more = f64::from(n) * Creeps::every() / (tune::within("creep.grow", 2.0, 0.2, 600.0) * 60.0);
         let star = more * tune::within("creep.star", 1.0, 0.0, 100.0);
         for (side, lane) in [(0u8, 0u8), (0, 1), (1, 0), (1, 1)] {
+            let breaker = towers[1 - usize::from(side)][usize::from(lane) * 2 + 1] <= 0.0;
             let mut room = MOST.saturating_sub(self.all.iter().filter(|c| (c.side, c.lane) == (side, lane) && c.up()).count());
             let mut from = self.t;
             let way = &LANES[usize::from(side)][usize::from(lane)];
@@ -208,7 +211,8 @@ impl Creeps {
                         kind,
                         side,
                         lane,
-                        star,
+                        star: star + if breaker { tune::within("creep.breaker", 10.0, 0.0, 100.0) } else { 0.0 },
+                        breaker,
                         more,
                         wave: n,
                         x: at.0,
@@ -306,7 +310,7 @@ impl Creeps {
         if self.waves < due {
             // (the admins have just made the waves come oftener: not all those that would have been, at once)
             self.waves = due;
-            self.wave(due - 1);
+            self.wave(due - 1, towers);
         }
         self.all.retain(|c| c.fell.is_none_or(|f| t - f < LIES));
         // what was begun lands
@@ -351,7 +355,7 @@ impl Creeps {
             .all
             .iter()
             .filter(|c| c.from <= self.t)
-            .map(|c| json!([c.k, c.kind, c.side, c.wave, r(c.x), r(c.y), r(c.f), if c.up() { u8::from(c.run) } else { 2 }, (c.hp.max(0.0) / c.whole() * 100.0).ceil().min(100.0), c.n, r(c.aim.0), r(c.aim.1)]))
+            .map(|c| json!([c.k, c.kind, c.side, c.wave, r(c.x), r(c.y), r(c.f), if c.up() { u8::from(c.run) } else { 2 }, (c.hp.max(0.0) / c.whole() * 100.0).ceil().min(100.0), c.n, r(c.aim.0), r(c.aim.1), u8::from(c.breaker)]))
             .collect::<Vec<_>>())
     }
 }
@@ -649,6 +653,17 @@ mod tests {
     }
 
     #[test]
+    fn behind_a_fallen_tower_by_the_base_come_breakers() {
+        let mut c = Creeps::default();
+        let mut towers = WHOLE;
+        towers[1][1] = 0.0;
+        c.wave(1, &towers);
+        let of = |side: u8, lane: u8| c.all.iter().filter(|c| (c.side, c.lane) == (side, lane)).map(|c| (c.breaker, c.whole())).collect::<Vec<_>>();
+        assert!(of(0, 0).iter().all(|c| c.0) && of(0, 1).iter().chain(&of(1, 0)).chain(&of(1, 1)).all(|c| !c.0));
+        assert!(of(0, 0).iter().zip(of(0, 1)).all(|(a, b)| a.1 > b.1 * 1.4));
+    }
+
+    #[test]
     fn both_lanes_can_be_walked_from_end_to_end_and_every_tower_stands_beside_one() {
         for (side, lane) in [(0usize, 0usize), (0, 1), (1, 0), (1, 1)] {
             let l = &LANES[side][lane];
@@ -763,7 +778,7 @@ mod tests {
         let l = [p(1, 0, 28.0, 30.0), p(2, 0, 30.0, 30.0), p(3, 0, 28.0, 100.0), p(4, 1, 28.0, 31.0)];
         w.step(&l, false, t0);
         w.creeps(&l, t0);
-        let gold = |w: &War| [1, 2, 3, 4].map(|k| w.shop.told([k].into_iter(), k)["g"].as_f64().unwrap());
+        let gold = |w: &War| [1, 2, 3, 4].map(|k| w.shop.told([k].into_iter(), k, Instant::now())["g"].as_f64().unwrap());
         let start = gold(&w);
         let put = |w: &mut War, side: u8, kind: usize, at: (f64, f64)| {
             let c = w.creeps.all.iter_mut().find(|c| c.side == side && c.kind == kind && c.up()).unwrap();
@@ -778,13 +793,13 @@ mod tests {
         let k = put(&mut w, 1, 1, (28.0, 32.0));
         w.strike_creep(&l[2], k, 9999.0);
         assert_eq!(gold(&w), [start[0] + 60.0, start[1] + 60.0, start[2] + 15.0, start[3]]);
-        // one of their own creeps strikes last: 80% of its 35, in two halves
+        // one of their own creeps strikes last: 60% of its 35, in two halves
         let foe = put(&mut w, 1, 0, (28.0, 32.0));
         let own = put(&mut w, 0, 0, (28.0, 32.5));
         let hit = w.creeps.t;
         w.creeps.all.iter_mut().for_each(|c| if c.k == foe { c.hp = 0.1 } else if c.k == own { c.blow = Some((hit, To::Creep(foe), 50.0)) });
         w.creeps(&l, t0 + Duration::from_millis(50));
-        assert_eq!(gold(&w), [start[0] + 74.0, start[1] + 74.0, start[2] + 15.0, start[3]]);
+        assert_eq!(gold(&w), [start[0] + 71.0, start[1] + 71.0, start[2] + 15.0, start[3]]);
     }
 
     #[test]

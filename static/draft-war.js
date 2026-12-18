@@ -22,7 +22,7 @@ function word(w, id) {
 const KDA = ['<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 2l5 1 6.500 7.500-2 2L4 7zM21 2l-5 1L5 15.500l-1.500-1L2 16l2.500 2L2 20.500 3.500 22 6 19.500 8 22l1.500-1.500-1-1.500L20 7zM15 14l2-2 2 2.500 1.500-.5L22 16l-2.500 2 2.500 2.500-1.500 1.500L18 19.500 16 22l-1.500-1.500 1-1.500L13 16z"/></svg>', '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M12 2c5.500 0 9 3.700 9 8.500 0 3-1.300 5-3.500 6.300V21h-3v-2.500h-1.500V21h-2v-2.500H9.500V21h-3v-4.200C4.300 15.500 3 13.500 3 10.500 3 5.700 6.500 2 12 2zM8.300 9.500a2.200 2.200 0 1 0 0 4.400 2.200 2.200 0 0 0 0-4.400zm7.400 0a2.200 2.200 0 1 0 0 4.400 2.200 2.200 0 0 0 0-4.400z"/></svg>', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h2v7h1.200V2h2.100v8h1.200V3.500h2V11h1.100V6h1.900v9c0 4-2.700 7-6.500 7-3 0-4.700-1.300-6.300-4L3.500 12.300 5.300 11 8 13.500z"/></svg>'];
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
-export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sendKill, emote, where, leave, again }) {
+export function createWar({ shop = null,  root, P, W, CHARS, place, view3d, hear, sendHit, sendKill, emote, where, leave, again }) {
   const el = (tag, cls, html = '') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; return e; };
   let began = 0, told = '';      // (the clock: when this battle began, by this device's own clock)
   let w = null, old = null, guard = null, shown = '', listed = '', film = null, going = null, over = null, warned = {};
@@ -46,7 +46,9 @@ export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sen
   const kda = (q) => ((q[4] + q[6]) / Math.max(1, q[5])).toFixed(1), worth = (q) => q[4] * 3 + q[6] * 1.5 - q[5] + (q[7] || 0) / 100;      // (what somebody was worth: the best of the winners is the MVP)
   const best = () => (w.won == null ? null : [...w.kd].filter((q) => q[3] === w.won).sort((a, b) => worth(b) - worth(a))[0] || null), CROWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18l1-11-6 4-4-7-4 7-6-4z"/></svg>';
   function table() {
-    const top = best(), row = (q) => `<tr${q[0] === w.me ? ' class="me"' : ''}><td><span class="vw-face" ${face(q[2])}></span><em>${esc(q[1] || 'Player')}</em>${q[8] ? '<small>Away</small>' : ''}${top && top[0] === q[0] ? `<small>${CROWN}MVP</small>` : ''}</td><td>${q[4]}</td><td>${q[5]}</td><td>${q[6]}</td><td>${kda(q)}</td></tr>`, [a, b] = teams();
+    // (the owner, 18 Dec 2026, "Shop: 5") under each name what they carry, a charm last, with how long it is not ready
+    const goods = (q) => { const s = shop && shop(); if (!s || !w.bases) return ''; const l = s.bagOf(q[0]), c = l.find((i) => i.kind === 'charm'), n = c ? s.charmWait(q[0]) : 0; return `<span class="vw-bag">${l.filter((i) => i.kind !== 'charm').map((i) => `<img src="/static/draft-shop/${i.id}.webp?v=1" alt="${esc(i.name)}" title="${esc(i.name)}">`).join('')}${c ? `<i class="${n > 0 ? 'off' : ''}"><img src="/static/draft-shop/${c.id}.webp?v=1" alt="${esc(c.name)}" title="${esc(c.name)}">${n > 0 ? `<b>${n}</b>` : ''}</i>` : ''}</span>`; };
+    const top = best(), row = (q) => `<tr${q[0] === w.me ? ' class="me"' : ''}><td><span class="vw-face" ${face(q[2])}></span><em>${esc(q[1] || 'Player')}</em>${q[8] ? '<small>Away</small>' : ''}${top && top[0] === q[0] ? `<small>${CROWN}MVP</small>` : ''}${goods(q)}</td><td>${q[4]}</td><td>${q[5]}</td><td>${q[6]}</td><td>${kda(q)}</td></tr>`, [a, b] = teams();
     const part = (l, cls, t, n) => (l.length ? `<table class="${cls}"><thead><tr><th scope="col">${t}${n == null ? '' : `<strong>${n}</strong>`}</th><th scope="col">Kills</th><th scope="col">Deaths</th><th scope="col">Assists</th><th scope="col">KDA</th></tr></thead><tbody>${l.map(row).join('')}</tbody></table>` : '');
     return w.bases ? part(a, 'us', 'Your Team', w.score[side()]) + part(b, 'em', 'Enemy Team', w.score[foe()]) : part([...a, ...b].sort((p, q) => q[4] - p[4]), 'us', 'Everybody');
   }
@@ -57,6 +59,8 @@ export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sen
     // beside the gold only one's own; everybody's are behind the score (the owner, 14 Dec 2026)
     const q = w.kd.find((x) => x[0] === w.me); list.innerHTML = q ? `<span class="me">${KDA.map((s, i) => `${s}<b>${q[4 + i]}</b>`).join('')}</span>` : ''; list.setAttribute('aria-label', q ? `${q[4]} Kills, ${q[5]} Deaths, ${q[6]} Assists. Show All Scores` : 'Show All Scores'); if (!board.hidden) show(true);
   }
+  // (while the scores are open: what the bags hold may have changed)
+  let boardT = 0; const again1 = (dt) => { if (board.hidden || (boardT += dt) < 1) return; boardT = 0; const s = board.querySelector('.vw-tabs'), y = s ? s.scrollTop : 0, h = table(); if (s && s.was !== h) { s.was = h; s.innerHTML = h; s.scrollTop = y; } };
   // ---------------------------------------------------------------- notices along the top, one after another
   const lines = []; let lineT = 0;
   function say(text, kind = 'bad') { if (lines.some((l) => l[0] === text)) return; lines.push([text, kind]); if (lines.length > 4) lines.splice(1, 1); }
@@ -152,7 +156,7 @@ export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sen
   // ---------------------------------------------------------------- each moment
   const num = (v) => Math.ceil(v).toLocaleString('en-US');
   function frame(dt, vw, vh) {
-    const v = view3d(); if (!w || !v) return; if (!guard) guard = v.guard(); stepLines(dt); stepGoing(dt); resting(dt); const hide = !on(); for (const e of [score, list]) if (e.hidden !== (place() === 'lobby')) e.hidden = place() === 'lobby'; root.classList.toggle('war', place() !== 'lobby'); root.classList.toggle('war-over', !!over); root.classList.toggle('war-slim', vw < 540); root.classList.toggle('war-tight', vw < 800); if (!over && w.s != null) { const s = Math.max(0, Math.floor((performance.now() - began) / 1000)), t = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; if (t !== told) score.children[1].textContent = told = t; }
+    const v = view3d(); if (!w || !v) return; if (!guard) guard = v.guard(); again1(dt); stepLines(dt); stepGoing(dt); resting(dt); const hide = !on(); for (const e of [score, list]) if (e.hidden !== (place() === 'lobby')) e.hidden = place() === 'lobby'; root.classList.toggle('war', place() !== 'lobby'); root.classList.toggle('war-over', !!over); root.classList.toggle('war-slim', vw < 540); root.classList.toggle('war-tight', vw < 800); if (!over && w.s != null) { const s = Math.max(0, Math.floor((performance.now() - began) / 1000)), t = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; if (t !== told) score.children[1].textContent = told = t; }
     v.towers.set(hide ? [] : AT.flatMap((l, b) => l.map(([x, y], i) => ({ id: idOf(b, i), side: b, x, y, hp: Math.max(0, w.tw[b][i]) / full(i), dead: w.tw[b][i] <= 0, r: w.tf, hot: w.ta[b][i] === w.me }))));
     // (the owner, 15 Dec 2026: "When a player steps into the rocky ground for the first time, add a notification") once in every battle
     if (!warned.wild && !P.down && P.hp > 0 && !over && wild(P.x, P.y) < 0) { warned.wild = 1; lines.length = 0; say('Warning! Titans Territory'); }

@@ -4,7 +4,7 @@
 //! As in League of Legends, Dota 2 and Mobile Legends: gold comes by itself all the time, and more of it for creeps, players, titans and
 //! shields, all of it whoever's blow was the last (the owner, 15 Dec 2026: "last hit only get the gold coins", and "shadow characters also
 //! give small gold coins if killed before vanish"); but a creep's (the owner, later the same day) is shared evenly by everybody of that
-//! side who stands near it, all of it if one of them struck last, 80% if one of their creeps did; whoever is on a streak is worth more, whoever keeps falling less; an item is an
+//! side who stands near it, all of it if one of them struck last, 60% if one of their creeps did (80% until 18 Dec 2026, "Mechanics: 11"); whoever is on a streak is worth more, whoever keeps falling less; an item is an
 //! upgrade of smaller ones, and takes off what those in the bag cost. The shop is open anywhere, as Mobile Legends' is. The server keeps the gold and the
 //! bags and works out every blow with them, for people and AI players alike; what is sold is in static/draft-items.js, one list for both.
 
@@ -35,7 +35,22 @@ const CREEP: [f64; 3] = [35.0, 45.0, 90.0];
 const CREEP_MORE: f64 = 15.0;
 /// How near to a falling creep one must stand for a share of its gold, in metres, and how much of it there is when a creep strikes last.
 const NEAR: f64 = 14.0;
-const NOT_LAST: f64 = 80.0;
+const NOT_LAST: f64 = 60.0;
+/// Whoever of a side stands this near to a titan as it falls (metres) gets this much (%) of what its last blow gets (the owner, 18 Dec 2026: "Mechanics: 4").
+const TITAN_NEAR: f64 = 25.0;
+const TITAN_SHARE: f64 = 70.0;
+/// For everybody of a side that is far behind, as it takes a tower or a titan ("Mechanics: 13").
+const COMEBACK: f64 = 100.0;
+/// From this worth on, what beating somebody gives is shown over them ("Mechanics: 1").
+const SHOWN: f64 = 300.0;
+/// How long a buy can be taken back ("Shop: 6").
+const UNDO: f64 = 10.0;
+pub fn titan_near() -> f64 {
+    within("gold.titannear", TITAN_NEAR, 0.0, 400.0) / 1.36
+}
+pub fn titan_share() -> f64 {
+    within("gold.titanshare", TITAN_SHARE, 0.0, 1000.0) / 100.0
+}
 /// The same in map squares, as everybody's places are.
 pub fn near() -> f64 {
     within("gold.near", NEAR, 0.0, 400.0) / 1.36
@@ -58,6 +73,7 @@ pub struct Stats {
     pub cd: f64,
     pub steal: f64,
     pub crit: f64,
+    pub vamp: f64,
 }
 #[derive(Deserialize)]
 struct Item {
@@ -69,6 +85,8 @@ struct Item {
     stats: Stats,
     #[serde(default)]
     fx: HashMap<String, f64>,
+    #[serde(default)]
+    group: String,
 }
 #[derive(Deserialize)]
 struct Spell {
@@ -127,6 +145,7 @@ fn tuned(i: &Item) -> Stats {
         cd: n("cd", s.cd),
         steal: n("steal", s.steal),
         crit: n("crit", s.crit),
+        vamp: n("vamp", s.vamp),
     }
 }
 /// One of the numbers in what an item does.
@@ -158,6 +177,9 @@ pub const VENGEFUL: u8 = 2;
 pub const SHIELDED: u8 = 4;
 pub const FREED: u8 = 16;
 pub const FLASHED: u8 = 32;
+/// Two charms as they are on somebody: frozen in gold, nothing hurts them; and nothing physical does.
+pub const GOLDEN: u8 = 64;
+pub const WINDY: u8 = 128;
 
 #[derive(Default)]
 struct Purse {
@@ -177,6 +199,18 @@ struct Purse {
     broken: (f64, Option<Instant>),
     mbroken: (f64, Option<Instant>),
     weak: (f64, Option<Instant>),
+    /// Heals so much less (a part of one), till when (the family `wound`).
+    wound: (f64, Option<Instant>),
+    /// The Hex Blade's shield: what is left of it and till when; and when it last came.
+    hex: (f64, Option<Instant>),
+    hexed: Option<Instant>,
+    /// The Relentless Axe: whom its blows go to, how many in a row, when the last one was.
+    ramp: (u32, f64, Option<Instant>),
+    /// What the lantern has gathered (%).
+    soul: f64,
+    /// When the charm was last used; the last buy, as it can still be taken back: when, the bag before it, what it cost.
+    charmed: Option<Instant>,
+    undo: Option<(Instant, Vec<usize>, f64)>,
 }
 /// Two of the same kind don't add up: the stronger one counts, and a new one as strong begins again.
 fn lay(on: &mut (f64, Option<Instant>), part: f64, secs: f64, now: Instant) {
@@ -217,6 +251,8 @@ pub struct Shop {
     dice: u64,
     /// How often each player's attacks have been upgraded (src/draft_level.rs), for what their blows come to.
     pub ranks: HashMap<u32, [u8; 3]>,
+    /// Streaks that were ended: their number, by whom, whose, for how much.
+    downs: VecDeque<(u32, u32, u32, u32)>,
 }
 
 impl Shop {
@@ -247,25 +283,57 @@ impl Shop {
     }
     /// `by` has beaten `who`, and `helped` had a part in it: they get a part as well, on top, and nothing is taken from `by` (the owner, 15 Dec 2026: "I'd give helpers 40% extra, without taking any from the killer"). `more`: as many times as much, for a side that is behind.
     pub fn kill(&mut self, by: u32, helped: &[u32], who: u32, more: f64) {
+        let worth = self.worth(who);
         let w = self.purse(who);
-        let worth = (get("gold.kill", KILL) + get("gold.streak", STREAK) * (f64::from(w.streak) - f64::from(w.falls))).clamp(LEAST.min(get("gold.kill", KILL)), HIGHEST.max(get("gold.kill", KILL)));
         (w.streak, w.falls) = (0, w.falls + 1);
+        w.soul = (w.soul / 2.0).floor();
         let p = self.purse(by);
         (p.streak, p.falls) = (p.streak + 1, 0);
         self.gain(by, worth * more, 0);
+        self.gather(by, "kill");
+        for k in helped {
+            self.gather(*k, "help");
+        }
+        if worth > get("gold.shown", SHOWN) {
+            let id = self.downs.back().map_or(1, |d| d.0.wrapping_add(1));
+            self.downs.push_back((id, by, who, (worth * more).round() as u32));
+            while self.downs.len() > 3 {
+                self.downs.pop_front();
+            }
+        }
         for k in helped {
             self.gain(*k, worth * more * within("gold.help", HELP, 0.0, 10_000.0) / 100.0, 8);
         }
     }
+    /// What beating somebody gives now.
+    pub fn worth(&self, who: u32) -> f64 {
+        let (s, f) = self.of.get(&who).map_or((0, 0), |p| (p.streak, p.falls));
+        (get("gold.kill", KILL) + get("gold.streak", STREAK) * (f64::from(s) - f64::from(f))).clamp(LEAST.min(get("gold.kill", KILL)), HIGHEST.max(get("gold.kill", KILL)))
+    }
+    /// The lantern of somebody's, if they carry one: a little more for a kill or for help with one.
+    fn gather(&mut self, k: u32, what: &str) {
+        let Some(id) = ["glory", "lantern"].into_iter().find(|i| self.has(k, i)) else { return };
+        let p = self.purse(k);
+        p.soul = (p.soul + fx(id, what)).min(fx(id, "top")).max(0.0);
+    }
     /// Somebody fell, and it was no player's doing: their streak is over.
     pub fn fell(&mut self, who: u32) {
-        self.purse(who).streak = 0;
+        let w = self.purse(who);
+        (w.streak, w.soul) = (0, (w.soul / 2.0).floor());
     }
     pub fn other(&mut self, by: u32) {
         self.gain(by, get("gold.kill", KILL), 4);
     }
     pub fn titan(&mut self, by: u32) {
         self.gain(by, get("gold.titan", TITAN), 2);
+    }
+    /// The others of its side who stood near.
+    pub fn titan_near(&mut self, k: u32) {
+        self.gain(k, get("gold.titan", TITAN) * titan_share(), 2);
+    }
+    /// For each of a side that is far behind and has just taken a tower or a titan.
+    pub fn comeback(&mut self, k: u32) {
+        self.gain(k, get("gold.comeback", COMEBACK), 9);
     }
     /// A tower is down: for the last blow on it.
     pub fn tower(&mut self, by: u32) {
@@ -308,10 +376,17 @@ impl Shop {
         b.push(i);
         (pay, b)
     }
-    /// May this bag be carried? Six places, one pair of boots, one of each finished item.
+    /// May this bag be carried? Six places, one pair of boots, one of each upgraded item, one of the families that don't go together; and one charm beside all that, on finished boots.
     fn fits(bag: &[usize]) -> bool {
-        let boots = bag.iter().filter(|i| DATA.items[**i].kind == "boots").count();
-        bag.len() <= SLOTS && boots <= 1 && bag.iter().enumerate().all(|(n, i)| DATA.items[*i].tier < 3 || !bag[..n].contains(i))
+        let of = |i: &usize| &DATA.items[*i];
+        let count = |f: &dyn Fn(&Item) -> bool| bag.iter().filter(|i| f(of(i))).count();
+        let charms = count(&|i| i.kind == "charm");
+        bag.len() - charms <= SLOTS
+            && charms <= count(&|i| i.kind == "boots" && i.tier == 3).min(1)
+            && count(&|i| i.kind == "boots") <= 1
+            && count(&|i| i.group == "lifeline") <= 1
+            && count(&|i| i.group == "glory") <= 1
+            && bag.iter().enumerate().all(|(n, i)| of(i).tier < 2 || !bag[..n].contains(i))
     }
     pub fn buy(&mut self, k: u32, i: usize) -> bool {
         if i >= DATA.items.len() {
@@ -323,7 +398,17 @@ impl Shop {
             return false;
         }
         p.gold -= pay;
-        p.bag = bag;
+        p.undo = Some((Instant::now(), std::mem::replace(&mut p.bag, bag), pay));
+        true
+    }
+    /// The last buy is taken back, all of its gold: soon after it, and if they have neither struck nor been struck by anybody since.
+    pub fn undo(&mut self, k: u32, now: Instant) -> bool {
+        let p = self.purse(k);
+        let Some((at, bag, pay)) = p.undo.take() else { return false };
+        if now.saturating_duration_since(at).as_secs_f64() > within("gold.undo", UNDO, 0.0, 600.0) {
+            return false;
+        }
+        (p.bag, p.gold) = (bag, p.gold + pay);
         true
     }
     pub fn sell(&mut self, k: u32, at: usize) -> bool {
@@ -332,7 +417,20 @@ impl Shop {
             return false;
         }
         let i = p.bag.remove(at);
-        self.gain(k, cost(i) * within("gold.back", BACK, 0.0, 100.0) / 100.0, 6);
+        p.undo = None;
+        let mut gone = vec![i];
+        // (no charm without its boots: it goes with them)
+        if !Shop::fits(&p.bag) {
+            if let Some(c) = p.bag.iter().position(|i| DATA.items[*i].kind == "charm") {
+                gone.push(p.bag.remove(c));
+            }
+        }
+        if !p.bag.iter().any(|i| DATA.items[*i].group == "glory") {
+            p.soul = 0.0;
+        }
+        for i in gone {
+            self.gain(k, cost(i) * within("gold.back", BACK, 0.0, 100.0) / 100.0, 6);
+        }
         true
     }
     /// What suits this character against these enemies: its own list, with whatever keeps harm off turned to the kind of harm they do (`magic`: how much of it is magic, 0 to 1): Warrior Boots and Thorn
@@ -396,6 +494,39 @@ impl Shop {
         let i = item(id);
         self.of.get(&k).is_some_and(|p| p.bag.contains(&i))
     }
+    /// (for tests: they carry just this)
+    #[cfg(test)]
+    pub fn wear(&mut self, k: u32, ids: &[&str]) {
+        self.purse(k).bag = ids.iter().map(|i| item(i)).collect();
+    }
+    /// Which charm they carry.
+    pub fn charm(&self, k: u32) -> Option<&'static str> {
+        self.of.get(&k)?.bag.iter().map(|i| &DATA.items[*i]).find(|i| i.kind == "charm").map(|i| i.id.as_str())
+    }
+    /// They use it, if it is ready: which one it was.
+    pub fn charm_use(&mut self, k: u32, now: Instant) -> Option<&'static str> {
+        let id = self.charm(k)?;
+        let p = self.purse(k);
+        // (half a second early is the way there and back between their game and here)
+        if p.charmed.is_some_and(|t| now.saturating_duration_since(t).as_secs_f64() + 0.5 < fx(id, "wait")) {
+            return None;
+        }
+        p.charmed = Some(now);
+        Some(id)
+    }
+    /// How many seconds until somebody's charm is ready again.
+    pub fn charm_left(&self, k: u32, now: Instant) -> f64 {
+        let Some((id, t)) = self.charm(k).zip(self.of.get(&k).and_then(|p| p.charmed)) else { return 0.0 };
+        (fx(id, "wait") - now.saturating_duration_since(t).as_secs_f64()).max(0.0)
+    }
+    /// How much harder (as a part more) their heals and shields on teammates are.
+    pub fn kinder(&self, k: u32) -> f64 {
+        1.0 + if self.has(k, "shepherd") { fx("shepherd", "more") / 100.0 } else { 0.0 }
+    }
+    /// How much less they heal now, as a part of one.
+    pub fn wounded(&self, k: u32, now: Instant) -> f64 {
+        self.of.get(&k).map_or(0.0, |p| still(p.wound, now))
+    }
     /// What all of it has cost.
     #[cfg(test)]
     pub fn worth_of(&self, k: u32) -> f64 {
@@ -417,6 +548,15 @@ impl Shop {
             s.cd += t.cd;
             s.steal += t.steal;
             s.crit += t.crit;
+            s.vamp += t.vamp;
+        }
+        // (the lantern: what it has gathered, and quicker with enough of it)
+        let soul = self.of.get(&k).map_or(0.0, |p| p.soul);
+        if soul > 0.0 {
+            s.mag += soul;
+            if self.has(k, "glory") && soul >= fx("glory", "at") {
+                s.go += fx("glory", "fast");
+            }
         }
         // (the waits are never more than 40 % shorter)
         s.cd = s.cd.min(40.0);
@@ -456,15 +596,26 @@ impl Shop {
     pub fn blow(&mut self, p: Pair, d: f64, kind: u8, hp: f64, on: u8, theirs: u8, now: Instant) -> Blow {
         let Pair { by, mine: me, who, his: him, plus } = p;
         let (skill, kit) = (kind != BASIC, kits::of(me, kind));
-        if d <= 0.0 {
+        if d <= 0.0 || theirs & GOLDEN != 0 || on & GOLDEN != 0 {
             return Blow::default();
         }
+        (self.purse(by).undo, self.purse(who).undo) = (None, None);
         let (mine, his) = (self.stats(by), self.stats(who));
         let mut d = d * self.harder(by, me, kind);
         let mut out = Blow::default();
         if let Some(more) = self.lucky(by, me, kind) {
             d *= more;
             out.crit = true;
+            if self.has(who, "bulwark") {
+                d *= 1.0 - share("bulwark", "less");
+            }
+        }
+        if !skill && self.has(by, "relentless") {
+            let (secs, top, more) = (fx("relentless", "secs"), fx("relentless", "top"), fx("relentless", "more"));
+            let r = &mut self.purse(by).ramp;
+            let on = r.0 == who && r.2.is_some_and(|t| now.saturating_duration_since(t).as_secs_f64() <= secs);
+            *r = (who, if on { (r.1 + 1.0).min(top) } else { 0.0 }, Some(now));
+            d *= 1.0 + more * r.1 / 100.0;
         }
         let (storm, sage, thunder) = (self.has(by, "storm"), self.has(by, "sage"), self.has(by, "thunder"));
         let p = self.purse(by);
@@ -508,7 +659,29 @@ impl Shop {
         let flash = if theirs & FLASHED != 0 { spell("flicker", "guard") } else { 0.0 };
         let (phys, magic) = kits::sides(him, plus, 1.0 - keep, 1.0 - mkeep);
         let m = kit.magic / 100.0;
-        d *= (1.0 - m) * phys * Shop::through(his.def * keep + flash) + m * magic * Shop::through(his.mdef * mkeep + flash);
+        let (steel, mut spell1) = (d * (1.0 - m) * phys * Shop::through(his.def * keep + flash), d * m * magic * Shop::through(his.mdef * mkeep + flash));
+        // (the Wind Charm: nothing physical gets through)
+        let steel = if theirs & WINDY != 0 { 0.0 } else { steel };
+        // the Hex Blade: as magic takes them so low, a shield against magic
+        if spell1 > 0.0 && self.has(who, "hexblade") {
+            let w = self.purse(who);
+            if hp - steel - spell1 < fx("hexblade", "below") && w.hexed.is_none_or(|t| now.saturating_duration_since(t).as_secs_f64() >= fx("hexblade", "each")) {
+                (w.hexed, w.hex) = (Some(now), (fx("hexblade", "shield"), Some(now + Duration::from_secs_f64(fx("hexblade", "secs")))));
+            }
+            if still(w.hex, now) > 0.0 {
+                let kept = spell1.min(w.hex.0);
+                w.hex.0 -= kept;
+                spell1 -= kept;
+            }
+        }
+        d = steel + spell1;
+        // less healing, for whoever is hit by such an item; and for whoever lays hands on one who wears it
+        let cut = |s: &Shop, k: u32, l: &[&str]| l.iter().filter(|i| s.has(k, i)).map(|i| (share(i, "cut"), fx(i, "secs"))).fold((0.0, 0.0), |a: (f64, f64), b| if b.0 > a.0 { b } else { a });
+        let (a, b) = (if steel > 0.0 { cut(self, by, &["mortal", "woundknife"]) } else { (0.0, 0.0) }, if spell1 > 0.0 { cut(self, by, &["plague", "cursedorb"]) } else { (0.0, 0.0) });
+        let c = if skill { (0.0, 0.0) } else { cut(self, who, &["thorn", "thornvest"]) };
+        let a = if b.0 > a.0 { b } else { a };
+        lay(&mut self.purse(who).wound, a.0, a.1, now);
+        lay(&mut self.purse(by).wound, c.0, c.1, now);
         // what it leaves on them
         let w = self.purse(who);
         lay(&mut w.broken, kit.breaks / 100.0, kit.lasts, now);
@@ -533,6 +706,8 @@ impl Shop {
         out.back *= Shop::through(mine.mdef);
         if !skill {
             out.mend += d * mine.steal / 100.0;
+        } else {
+            out.mend += d * mine.vamp / 100.0;
         }
         if kit.secs > 0.0 {
             out.slow = (kit.slow, kit.secs);
@@ -545,10 +720,16 @@ impl Shop {
     }
 
     /// For the page of `me`: its gold and what has given it some; everybody's bag.
-    pub fn told(&self, there: impl Iterator<Item = u32>, me: u32) -> Value {
-        let all: Vec<Value> = there.filter_map(|k| self.of.get(&k).map(|p| json!([k, p.bag]))).collect();
+    pub fn told(&self, there: impl Iterator<Item = u32>, me: u32, now: Instant) -> Value {
+        let there: Vec<u32> = there.collect();
+        let all: Vec<Value> = there.iter().filter_map(|k| self.of.get(k).map(|p| json!([k, p.bag]))).collect();
+        // (what beating somebody on a streak gives; whose healing is cut; whose charm is not ready, and for how long)
+        let worth: Vec<Value> = there.iter().map(|k| (k, self.worth(*k))).filter(|w| w.1 > get("gold.shown", SHOWN)).map(|w| json!([w.0, w.1.round()])).collect();
+        let cut: Vec<Value> = there.iter().map(|k| (k, self.wounded(*k, now))).filter(|w| w.1 > 0.0).map(|w| json!([w.0, w.1])).collect();
+        let charms: Vec<Value> = there.iter().map(|k| (k, self.charm_left(*k, now))).filter(|w| w.1 > 0.0).map(|w| json!([w.0, w.1.ceil()])).collect();
         let p = self.of.get(&me);
-        json!({ "g": p.map_or(0.0, |p| p.gold.floor()), "gains": p.map(|p| p.gains.clone()).unwrap_or_default(), "all": all })
+        let back = p.and_then(|p| p.undo.as_ref()).map_or(0.0, |u| (within("gold.undo", UNDO, 0.0, 600.0) - now.saturating_duration_since(u.0).as_secs_f64()).max(0.0));
+        json!({ "g": p.map_or(0.0, |p| p.gold.floor()), "gains": p.map(|p| p.gains.clone()).unwrap_or_default(), "all": all, "bo": worth, "cut": cut, "ch": charms, "un": (back * 10.0).round() / 10.0, "soul": p.map_or(0.0, |p| p.soul), "sd": self.downs })
     }
 }
 
@@ -589,15 +770,141 @@ mod tests {
         assert_eq!(s.of[&1].bag.len(), 5);
     }
 
+    fn give(s: &mut Shop, k: u32, ids: &[&str]) {
+        s.purse(k).bag = ids.iter().map(|i| item(i)).collect();
+        assert!(ids.iter().all(|i| s.has(k, i)));
+    }
+    fn lands(s: &mut Shop, by: (u32, &str), who: (u32, &str), d: f64, kind: u8, hp: f64, theirs: u8, now: Instant) -> Blow {
+        s.blow(Pair { by: by.0, mine: by.1, who: who.0, his: who.1, plus: 0.0 }, d, kind, hp, 0, theirs, now)
+    }
+
+    #[test]
+    fn no_upgraded_item_twice_and_one_of_each_family() {
+        let mut s = rich(1, 1e6);
+        assert!(s.buy(1, item("keen")) && !s.buy(1, item("keen")), "upgraded ones once");
+        assert!(s.buy(1, item("sword")) && s.buy(1, item("sword")), "parts as often as one likes");
+        assert!(s.buy(1, item("phoenix")) && !s.buy(1, item("hexblade")), "one that saves at the last moment");
+        let mut s = rich(1, 1e6);
+        assert!(s.buy(1, item("lantern")) && !s.buy(1, item("lantern")) && s.buy(1, item("glory")) && !s.buy(1, item("lantern")));
+        // an orb is made of two staffs, which nobody can carry at once: one counts, the rest is paid
+        let mut s = rich(1, 1e6);
+        assert!(s.buy(1, item("staff")) && s.buy(1, item("orb")) && s.of[&1].bag == vec![item("orb")]);
+    }
+
+    #[test]
+    fn a_charm_goes_on_finished_boots_beside_the_six_and_away_with_them() {
+        let mut s = rich(1, 1e6);
+        assert!(!s.buy(1, item("rush")) && s.buy(1, item("boots")) && !s.buy(1, item("rush")), "not on plain boots");
+        assert!(s.buy(1, item("rapid")) && s.buy(1, item("rush")) && !s.buy(1, item("wind")), "one");
+        for i in ["ruin", "storm", "breaker", "crimson", "thorn"] {
+            assert!(s.buy(1, item(i)), "{i} beside the charm");
+        }
+        assert!(!s.buy(1, item("leaf")));
+        let t = Instant::now();
+        assert_eq!((s.charm_use(1, t), s.charm_use(1, t + Duration::from_secs(50))), (Some("rush"), None));
+        assert_eq!(s.charm_use(1, t + Duration::from_secs(60)), Some("rush"));
+        let (at, gold) = (s.of[&1].bag.iter().position(|i| *i == item("rapid")).unwrap(), s.of[&1].gold);
+        assert!(s.sell(1, at) && s.charm(1).is_none());
+        assert_eq!(s.of[&1].gold - gold, (700.0 + 500.0) * 0.6);
+    }
+
+    #[test]
+    fn a_buy_can_be_taken_back_for_ten_seconds_unless_they_fight() {
+        let mut s = rich(1, 1000.0);
+        assert!(s.buy(1, item("sword")) && s.buy(1, item("knight")));
+        let now = Instant::now();
+        assert!(s.undo(1, now) && s.of[&1].bag == vec![item("sword")] && s.of[&1].gold == 700.0 && !s.undo(1, now), "the last one, all of it, once");
+        assert!(s.buy(1, item("knight")) && !s.undo(1, Instant::now() + Duration::from_secs(11)));
+        assert!(s.buy(1, item("leaf")));
+        lands(&mut s, (2, "kaede"), (1, "yuna"), 5.0, BASIC, 100.0, 0, now);
+        assert!(!s.undo(1, Instant::now()));
+    }
+
+    #[test]
+    fn healing_is_cut_by_the_right_harm_and_never_more_than_once() {
+        let (mut s, t) = (Shop::default(), Instant::now());
+        give(&mut s, 1, &["woundknife", "mortal"]);
+        lands(&mut s, (1, "russguy"), (2, "yuna"), 5.0, BASIC, 100.0, 0, t);
+        assert!((s.wounded(2, t) - 0.4).abs() < 1e-9 && s.wounded(1, t) == 0.0 && s.wounded(2, t + Duration::from_secs(4)) == 0.0);
+        // whoever strikes a Thorn Vest by hand; not with a skill
+        give(&mut s, 3, &["thornvest"]);
+        lands(&mut s, (4, "ray"), (3, "yuna"), 5.0, 1, 100.0, 0, t);
+        assert_eq!(s.wounded(4, t), 0.0);
+        lands(&mut s, (4, "ray"), (3, "yuna"), 5.0, BASIC, 100.0, 0, t);
+        assert!(s.wounded(4, t) > 0.0 && s.wounded(3, t) == 0.0);
+    }
+
+    #[test]
+    fn the_charms_on_somebody_keep_harm_off() {
+        let (mut s, t) = (Shop::default(), Instant::now());
+        assert_eq!(lands(&mut s, (1, "russguy"), (2, "yuna"), 10.0, BASIC, 100.0, GOLDEN, t), Blow::default());
+        let (plain, wind) = (lands(&mut s, (1, "russguy"), (2, "yuna"), 10.0, BASIC, 100.0, 0, t).hurt, lands(&mut s, (1, "russguy"), (2, "yuna"), 10.0, BASIC, 100.0, WINDY, t).hurt);
+        assert!(plain > 0.0 && wind < plain * (kits::of("russguy", BASIC).magic / 100.0 + 0.01), "{plain} {wind}");
+    }
+
+    #[test]
+    fn the_relentless_axe_hits_harder_and_harder_on_the_same_one() {
+        let (mut s, t) = (Shop::default(), Instant::now());
+        give(&mut s, 1, &["relentless"]);
+        let l: Vec<f64> = (0..8).map(|i| lands(&mut s, (1, "taurion"), (2, "yuna"), 10.0, BASIC, 100.0, 0, t + Duration::from_secs(i)).hurt).collect();
+        assert!((l[1] / l[0] - 1.04).abs() < 1e-6 && (l[5] / l[0] - 1.20).abs() < 1e-6 && (l[7] - l[5]).abs() < 1e-9, "{l:?}");
+        assert!((lands(&mut s, (1, "taurion"), (3, "yuna"), 10.0, BASIC, 100.0, 0, t + Duration::from_secs(8)).hurt - l[0]).abs() < 1e-9, "another one: from the beginning");
+    }
+
+    #[test]
+    fn a_hex_blade_takes_magic_alone_and_only_once_a_minute() {
+        let (mut s, t) = (Shop::default(), Instant::now());
+        let bare = lands(&mut s, (1, "ray"), (2, "russguy"), 10.0, 1, 100.0, 0, t).hurt;
+        give(&mut s, 2, &["hexblade"]);
+        let high = lands(&mut s, (1, "ray"), (2, "russguy"), 10.0, 1, 100.0, 0, t).hurt;
+        assert!(high > 0.0 && high < bare, "only its Magic Defense so far");
+        let low = lands(&mut s, (1, "ray"), (2, "russguy"), 10.0, 1, 25.0, 0, t).hurt;
+        assert!(low < high * (1.0 - kits::of("ray", 1).magic / 100.0 + 0.01), "{low} {high}");
+        // (by then what Kairi's blow breaks of their Magic Defense is whole again: as the very first one on somebody)
+        let mut fresh = Shop::default();
+        give(&mut fresh, 2, &["hexblade"]);
+        let first = lands(&mut fresh, (1, "ray"), (2, "russguy"), 10.0, 1, 100.0, 0, t).hurt;
+        assert!((lands(&mut s, (1, "ray"), (2, "russguy"), 10.0, 1, 25.0, 0, t + Duration::from_secs(9)).hurt - first).abs() < 1e-9, "gone, and not back yet");
+        assert!(lands(&mut s, (1, "ray"), (2, "russguy"), 10.0, 1, 25.0, 0, t + Duration::from_secs(61)).hurt < first * 0.9, "back after a minute");
+    }
+
+    #[test]
+    fn a_lantern_grows_with_kills_and_loses_half_with_a_fall() {
+        let mut s = Shop::default();
+        give(&mut s, 1, &["glory"]);
+        for _ in 0..12 {
+            s.kill(1, &[3], 2, 1.0);
+        }
+        assert_eq!((s.stats(1).mag, s.stats(1).go, s.stats(3).mag), (20.0 + 24.0, 8.0, 0.0));
+        s.kill(2, &[], 1, 1.0);
+        assert_eq!((s.stats(1).mag, s.stats(1).go), (20.0 + 12.0, 0.0));
+    }
+
+    #[test]
+    fn a_streak_shows_what_it_is_worth_and_its_end_is_told() {
+        let (mut s, t) = (Shop::default(), Instant::now());
+        for _ in 0..4 {
+            s.kill(1, &[], 2, 1.0);
+        }
+        assert_eq!(s.worth(1), 360.0);
+        assert_eq!(s.told([1, 2].into_iter(), 2, t)["bo"], json!([[1, 360.0]]));
+        s.kill(2, &[], 1, 1.0);
+        let n = s.told([1, 2].into_iter(), 2, t);
+        assert_eq!((n["bo"].clone(), n["sd"].clone()), (json!([]), json!([[1, 2, 1, 360]])));
+    }
+
     #[test]
     fn every_finished_item_is_worth_its_price_and_dearer_than_its_pieces() {
         for (n, i) in DATA.items.iter().enumerate() {
             let parts: f64 = i.from.iter().map(|f| cost(item(f))).sum();
             assert!(cost(n) > parts && i.from.iter().all(|f| DATA.items[item(f)].id == *f), "{}", i.id);
-            assert_eq!(i.from.is_empty(), i.tier == 1, "{}", i.id);
+            assert_eq!(i.from.is_empty(), i.tier == 1 || i.kind == "charm", "{}", i.id);
         }
         assert_eq!(spells(), 6);
-        assert!(DATA.best.values().all(|l| l.len() == SLOTS && l.iter().all(|f| DATA.items[item(f)].id == *f)));
+        for l in DATA.best.values() {
+            let bag: Vec<usize> = l.iter().map(|f| item(f)).collect();
+            assert!(bag.iter().zip(l).all(|(i, f)| DATA.items[*i].id == *f) && bag.len() == SLOTS + 1 && Shop::fits(&bag), "{l:?}");
+        }
     }
 
     #[test]
@@ -610,7 +917,8 @@ mod tests {
                 let fx = i["fx"].as_object().unwrap_or(&none);
                 let said: Vec<&str> = does.split('{').skip(1).map(|x| x.split('}').next().unwrap()).collect();
                 assert!(said.iter().all(|k| fx.contains_key(*k) || (list == "spells" && ["wait", "secs", "power"].contains(k))), "{does}");
-                assert!(fx.keys().all(|k| said.contains(&k.as_str()) && i["stats"].get(k).is_none() && k != "cost"), "{does}");
+                // (a charm's wait: the shop says it of every charm in the same words)
+                assert!(fx.keys().all(|k| (said.contains(&k.as_str()) || (i["kind"] == "charm" && k == "wait")) && i["stats"].get(k).is_none() && k != "cost"), "{does}");
                 // (a number written out would go on saying the old one)
                 let plain: String = does.split('{').enumerate().map(|(n, x)| if n == 0 { x } else { x.split_once('}').unwrap().1 }).collect();
                 assert!(!plain.bytes().any(|b| b.is_ascii_digit()), "{does}");
@@ -728,15 +1036,15 @@ mod tests {
         s.creep(&[2], Some(2), 2, 0.0);
         s.creep(&[2], Some(2), 2, 2.0);
         assert_eq!(s.of[&2].gold, 310.0 + 90.0 + 117.0);
-        // a creep of theirs struck last: 80%; two of them near: half each, whoever struck; nobody near: nobody gets it
+        // a creep of theirs struck last: 60%; two of them near: half each, whoever struck; nobody near: nobody gets it
         s.creep(&[2], None, 2, 0.0);
-        assert_eq!(s.of[&2].gold, 517.0 + 72.0);
+        assert_eq!(s.of[&2].gold, 517.0 + 54.0);
         let was = s.of[&3].gold;
         s.creep(&[3, 2], Some(2), 2, 0.0);
-        assert_eq!((s.of[&2].gold, s.of[&3].gold), (589.0 + 45.0, was + 45.0));
+        assert_eq!((s.of[&2].gold, s.of[&3].gold), (571.0 + 45.0, was + 45.0));
         assert_eq!((s.of[&2].gains.back().map(|g| g.1), s.of[&3].gains.back().map(|g| g.1)), (Some(5), Some(7)));
         s.creep(&[], None, 2, 0.0);
-        assert_eq!(s.of[&2].gold, 634.0);
+        assert_eq!(s.of[&2].gold, 616.0);
     }
 
     #[test]
@@ -747,7 +1055,7 @@ mod tests {
                 s.purse(1).gold += 120.0;
                 s.spend(1, c, magic);
             }
-            assert!(n < 200 || s.of[&1].bag.len() == SLOTS, "{c}: it goes on to the end of its list");
+            assert!(n < 200 || s.of[&1].bag.len() == SLOTS + 1, "{c}: it goes on to the end of its list");
             move |i: &str| s.has(1, i)
         };
         // the tank: against magic the Guardian Shield first, against steel Warrior Boots and Thorn Armor
@@ -762,7 +1070,7 @@ mod tests {
             s.purse(1).gold += 120.0;
             s.spend(1, "taurion", if i < 10 { 0.0 } else { 1.0 });
         }
-        assert_eq!(s.of[&1].bag.len(), SLOTS);
+        assert_eq!(s.of[&1].bag.len(), SLOTS + 1);
     }
     #[test]
     fn an_ai_player_ends_up_with_everything_on_its_list() {
@@ -773,7 +1081,7 @@ mod tests {
                 s.spend(1, c, 0.5);
             }
             let b = &s.of[&1].bag;
-            assert!(b.len() == SLOTS && b.iter().all(|i| DATA.items[*i].tier == 3), "{c}: {:?}", b.iter().map(|i| &DATA.items[*i].id).collect::<Vec<_>>());
+            assert!(b.len() == SLOTS + 1 && s.charm(1).is_some() && b.iter().all(|i| DATA.items[*i].tier == 3), "{c}: {:?}", b.iter().map(|i| &DATA.items[*i].id).collect::<Vec<_>>());
         }
     }
 }

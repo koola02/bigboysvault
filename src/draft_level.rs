@@ -140,10 +140,19 @@ impl Levels {
 
     /// A titan: a great deal from the start, twice that from ten minutes on.
     pub fn titan(&mut self, by: u32, now: Instant) {
+        self.titan_part(by, 1.0, now);
+    }
+    /// A part of it: for those of that side who stood near (src/draft_war.rs `beat`).
+    pub fn titan_part(&mut self, k: u32, part: f64, now: Instant) {
         let late = self.began.is_some_and(|b| now.saturating_duration_since(b) >= Duration::from_secs_f64(within("rule.late", LATE.as_secs_f64() / 60.0, 0.0, 600.0) * 60.0));
-        self.gain(by, if late { get("rule.titanlate", TITAN_LATE) } else { get("rule.titan", TITAN) }, 2);
+        self.gain(k, part * if late { get("rule.titanlate", TITAN_LATE) } else { get("rule.titan", TITAN) }, 2);
     }
 
+    /// (for tests: the battle has gone on so much longer already)
+    #[cfg(test)]
+    pub fn older(&mut self, secs: u64) {
+        self.began = self.began.map(|b| b - Duration::from_secs(secs));
+    }
     /// A tower is down: for everybody on the side that felled it.
     pub fn tower(&mut self, side: impl Iterator<Item = u32>) {
         for k in side {
