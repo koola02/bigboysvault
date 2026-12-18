@@ -75,7 +75,6 @@
 .sd-alloc { display: grid; gap: 8px; }
 .sd-line3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .sd-line3 .sd-report { align-content: start; }
-.sd-alloc .sd-out { max-height: max(240px, calc(100dvh - 540px)); overflow-y: auto; }
 .sd-typed { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 #sdBody .sd-typed .h2 { font-size: .8125rem; }
 .sd-typed .sd-box { align-content: start; }
