@@ -14,6 +14,9 @@ const KEPT: i64 = 30;
 const PEOPLE: usize = 600;
 const LINES: usize = 60;
 const NOTES: usize = 40_000;
+const LONG: usize = 20_000;
+/// How many shifts' reports are kept.
+const SHIFTS: usize = 40;
 
 pub fn migrate(c: &Connection) -> rusqlite::Result<()> {
     c.execute_batch("CREATE TABLE IF NOT EXISTS shift_desk(who INTEGER NOT NULL, rev INTEGER NOT NULL, data TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(who, rev))")
@@ -63,6 +66,20 @@ pub struct Alloc {
     pub leaves: String,
     pub vr: String,
     pub rdot: String,
+    pub lates: String,
+    pub ob: String,
+    pub fyi: String,
+    /// Nothing: as it begins each time (`Starts`).
+    pub huddle: Option<String>,
+    pub backlog: Option<String>,
+}
+
+/// What is in those boxes before anything is typed.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+#[serde(default)]
+pub struct Starts {
+    pub huddle: String,
+    pub backlog: String,
 }
 
 /// A message that is sent with a shift's report under it: to whom, what is on top (with blanks that are filled in, static/shift-desk.js `fill`), and whether the
@@ -100,11 +117,12 @@ pub struct Desk {
     /// For each shift ("2026-12-21 PM"), what was typed in for its report; the last ones.
     pub alloc: BTreeMap<String, Alloc>,
     pub messages: Vec<Message>,
+    pub starts: Starts,
 }
 impl Default for Desk {
     fn default() -> Desk {
         let h = |lead, pm, from: u16, to: u16| Hours { lead, pm, from: from * 60, to: to * 60 };
-        Desk { people: vec![], queues: vec![], counts: vec![], hours: vec![h(false, false, 8, 20), h(false, true, 20, 8), h(true, false, 7, 19), h(true, true, 19, 7)], notes: String::new(), boxes: vec![], me: 0, alloc: BTreeMap::new(), messages: vec![] }
+        Desk { people: vec![], queues: vec![], counts: vec![], hours: vec![h(false, false, 8, 20), h(false, true, 20, 8), h(true, false, 7, 19), h(true, true, 19, 7)], notes: String::new(), boxes: vec![], me: 0, alloc: BTreeMap::new(), messages: vec![], starts: Starts::default() }
     }
 }
 
@@ -164,10 +182,17 @@ impl Desk {
             (m.id, m.name, m.top) = (i as u32 + 1, line(&m.name), whole(&m.top, 4000));
         }
         for a in self.alloc.values_mut() {
-            (a.leaves, a.vr, a.rdot) = (whole(&a.leaves, 6000), whole(&a.vr, 6000), whole(&a.rdot, 6000));
+            for t in [&mut a.leaves, &mut a.vr, &mut a.rdot, &mut a.lates, &mut a.ob] {
+                *t = whole(t, 6000);
+            }
+            a.fyi = whole(&a.fyi, LONG);
+            for t in [&mut a.huddle, &mut a.backlog].into_iter().flatten() {
+                *t = whole(t, LONG);
+            }
         }
-        self.alloc.retain(|k, a| k.len() == 13 && k.is_ascii() && ![&a.leaves, &a.vr, &a.rdot].iter().all(|t| t.trim().is_empty()));
-        while self.alloc.len() > LINES {
+        (self.starts.huddle, self.starts.backlog) = (whole(&self.starts.huddle, 6000), whole(&self.starts.backlog, 6000));
+        self.alloc.retain(|k, a| k.len() == 13 && k.is_ascii() && (a.huddle.is_some() || a.backlog.is_some() || ![&a.leaves, &a.vr, &a.rdot, &a.lates, &a.ob, &a.fyi].iter().all(|t| t.trim().is_empty())));
+        while self.alloc.len() > SHIFTS {
             self.alloc.pop_first();
         }
         let given = std::mem::take(&mut self.hours);
@@ -200,6 +225,7 @@ pub struct Inbox {
     pub people: Vec<Patch>,
     pub me: Option<u32>,
     pub messages: Option<Vec<Message>>,
+    pub starts: Option<Starts>,
     /// What to say when it is done.
     pub note: String,
 }
@@ -227,6 +253,9 @@ impl Inbox {
         desk.me = self.me.unwrap_or(desk.me);
         if let Some(m) = &self.messages {
             desk.messages = m.clone();
+        }
+        if let Some(s) = &self.starts {
+            desk.starts = s.clone();
         }
     }
 }
@@ -305,7 +334,7 @@ mod tests {
         assert_eq!(b, [Pasted { id: 1, name: "A List".into(), about: String::new(), text: "One\tTwo\n\n  Three".into() }], "kept as it was pasted");
         let day = |n: u32| (format!("2026-{:02}-{:02} PM", n / 28 + 1, n % 28 + 1), Alloc { vr: "Ash\r\nMisty".into(), ..Default::default() });
         let a = Desk { alloc: (0..70).map(day).chain([("nonsense".into(), day(1).1), ("2026-12-01 AM".into(), Alloc::default())]).collect(), ..Default::default() }.clean().unwrap().alloc;
-        assert_eq!((a.len(), a.last_key_value().unwrap().0.as_str(), a.values().next().unwrap().vr.as_str()), (LINES, "2026-03-14 PM", "Ash\nMisty"), "the last ones stay");
+        assert_eq!((a.len(), a.last_key_value().unwrap().0.as_str(), a.values().next().unwrap().vr.as_str()), (SHIFTS, "2026-03-14 PM", "Ash\nMisty"), "the last ones stay");
         let q = Desk { queues: vec![" One ".into(), "one".into(), "".into(), "Two".into()], hours: vec![], ..Default::default() }.clean().unwrap();
         assert_eq!((q.queues, q.hours.len()), (vec!["One".to_string(), "Two".into()], 4));
     }
