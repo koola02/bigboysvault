@@ -32,6 +32,11 @@ static TURN: AtomicU32 = AtomicU32::new(0);
 pub fn get(key: &str, own: f64) -> f64 {
     NOW.read().ok().and_then(|m| m.get(key).copied()).unwrap_or(own)
 }
+/// (for the long measurements: a number as if the admins had set it)
+#[cfg(test)]
+pub fn put(key: &str, v: f64) {
+    NOW.write().unwrap().insert(key.into(), v);
+}
 /// The same, between these two whatever was set: where the server's own sums would break.
 pub fn within(key: &str, own: f64, least: f64, most: f64) -> f64 {
     get(key, own).clamp(least, most)

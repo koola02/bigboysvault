@@ -465,6 +465,8 @@ pub struct Brain {
     hop: f64,
     /// Nothing holds or slows it till then (Purify).
     loose: f64,
+    /// Its side is behind the other (src/draft_war.rs `gaps`): the Ape Titan is its way back.
+    pub late: bool,
     /// The Ape Titan's last attack it has seen, and when it begins to get out of the way of it (never: it hasn't seen it coming).
     seen: (u32, f64),
     /// The lane it has gone over to, till when; since when there has been nothing for it to do where it is.
@@ -666,6 +668,9 @@ fn spell_of(id: &str) -> &'static str {
         _ => "aegis",
     }
 }
+/// The Ape Titan's last health: below this whoever has come to take him from the others strikes with all they have; below that everybody goes for him and nobody else.
+const KEPT: f64 = 900.0;
+const FINISH: f64 = 350.0;
 /// How fast it leaves the ground in a jump.
 const UP: f64 = 7.5;
 /// What it has to go by this moment, worked out once.
@@ -808,6 +813,7 @@ impl Brain {
             leap: None,
             hop: 0.0,
             loose: 0.0,
+            late: false,
             seen: (0, f64::MAX),
             over_to: None,
             on: None,
@@ -1742,7 +1748,9 @@ impl Brain {
     fn pick(&mut self, at: (f64, f64), n: &Now) -> Option<Foe> {
         let old = self.after.and_then(|r| n.foe(r)).copied().filter(|f| gap(at, f.at()) < SEE + 3.0);
         // (the Ape Titan, when their side goes for him: before the creeps, and after whoever of the others is at them)
-        let ape = n.foes.iter().find(|f| f.ape() && gap(at, f.at()) < SEE + 3.0).filter(|_| n.round(at, 6.5) == 0).copied();
+        // (who has come to take him from the others goes for nothing else at the very end)
+        let end = n.ape.is_some_and(|a| a.left < FINISH * if self.late { 2.0 } else { 1.0 });
+        let ape = n.foes.iter().find(|f| f.ape() && gap(at, f.at()) < SEE + 3.0).filter(|_| end || n.round(at, 6.5) == 0).copied();
         if ape.is_some() {
             (self.after, self.look) = (ape.map(|f| f.m.who), self.t + 0.25);
             return ape;
@@ -1854,8 +1862,9 @@ impl Brain {
                 return true;
             }
         }
+        let keep = n.ape.is_some_and(|a| a.steal && a.left > KEPT);
         // a power that bursts
-        if let Some(b) = burst_of(id).filter(|_| sup && !self.weak) {
+        if let Some(b) = burst_of(id).filter(|_| sup && !self.weak && !(keep && target.is_some_and(|f| f.ape()))) {
             let harm = n.kit.said[2] * n.hits[2];
             if let Some((_, who, (x, y))) = Brain::worth(at, n, &b, harm).filter(|w| w.0 >= 1.25 - 0.65 * tired - if low { 0.3 } else { 0.0 }) {
                 let most = n.kit.reach("powerFar", b.far);
@@ -1875,7 +1884,8 @@ impl Brain {
                 return true;
             }
         }
-        let Some(f) = target.filter(Foe::great) else { return false };
+        // (come to take the Ape Titan from the others: the strong attacks are for the last of him)
+        let Some(f) = target.filter(Foe::great).filter(|f| !keep || !f.ape()) else { return false };
         let Ref::P(q) = f.m.who else { return false };
         let (d, see, left, held) = (f.off(at), clear(at, f.at()), f.m.left, f.held);
         let far = n.kit.reach("secondFar", 24.0);
@@ -2101,6 +2111,17 @@ impl Brain {
         if let Some(a) = n.ape.filter(|a| a.go) {
             self.walk(me, cell(a.at.0, a.at.1), n.go, n.free);
             return;
+        }
+        // the others are at him, and its side is behind: ready by the road, outside his ring, to come in when he is low
+        if n.ape.is_some_and(|a| a.near) {
+            use crate::draft_plan::CROSSING;
+            let far = |q: &(f64, f64)| gap(*q, crate::draft_ape::MID);
+            if let Some(q) = CROSSING.iter().filter(|q| (14.5..19.0).contains(&far(q))).min_by(|a, b| gap(**a, at).total_cmp(&gap(**b, at))) {
+                if gap(*q, at) > 3.0 {
+                    self.walk(me, cell(q.0, q.1), n.go, n.free);
+                }
+                return;
+            }
         }
         // somebody of its side has called: there, unless that is inside a base still shut
         if let Some((_, to, _)) = self.said.filter(|q| q.0 != 2 && gap(q.1, at) > 4.0 && (n.free)(cell(q.1 .0, q.1 .1))) {

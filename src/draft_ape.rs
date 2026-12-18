@@ -54,8 +54,8 @@ fn in_ring(x: f64, y: f64) -> bool {
 }
 
 /// What he bears at the start, so much more with every minute of the battle, and at most; and how much of it (%) for the bigger side's number: this, and so much for each of them.
-const HEALTH: f64 = 2500.0;
-const HEALTH_MORE: f64 = 300.0;
+const HEALTH: f64 = 1600.0;
+const HEALTH_MORE: f64 = 340.0;
 const HEALTH_MOST: f64 = 8500.0;
 const FEW: f64 = 25.0;
 const EACH: f64 = 15.0;
@@ -104,6 +104,9 @@ const SECS: [(&str, f64, u64); 3] = [("ape.secs", 45.0, 0), ("ape.secs10", 60.0,
 pub const GOLD: f64 = 150.0;
 pub const LAST: f64 = 100.0;
 pub const XP: f64 = 200.0;
+/// From so many levels behind (a side's, all its players taken together) its AI players play for him; and they come to take him from the others below so much of his health (%).
+const BEHIND: f64 = 0.3;
+const STEAL: f64 = 40.0;
 /// How far his own body goes from his middle, in map squares: an arm's length is counted from there.
 pub const WIDE: f64 = 1.4;
 /// Off the ground by this much (map squares) a blow along the ground goes under one.
@@ -268,8 +271,11 @@ pub struct Fighter {
 pub struct Sight {
     pub at: (f64, f64),
     pub left: f64,
-    /// Its side is after him.
+    /// Its side is after him; and only to take him from the others at the very end (the side that is behind): with its strong attacks kept for that.
     pub go: bool,
+    pub steal: bool,
+    /// It only comes nearer yet, by the road, while the others are at him: to be there in time.
+    pub near: bool,
     /// What he is about to do, and how long ago he began.
     pub blow: Option<(Attack, f64)>,
 }
@@ -317,6 +323,8 @@ pub struct Ape {
     bless: Option<Blessing>,
     /// Which sides' AI players are after him; till when a person has asked them to; not again before.
     pub go: [bool; 2],
+    steal: [bool; 2],
+    gather: [bool; 2],
     asked: [f64; 2],
     rested: [f64; 2],
     dice: u32,
@@ -366,6 +374,8 @@ impl Ape {
             winner: (0, 0),
             bless: None,
             go: [false; 2],
+            steal: [false; 2],
+            gather: [false; 2],
             asked: [-1.0; 2],
             rested: [-1.0; 2],
             dice: seed.wrapping_mul(2_654_435_761) | 1,
@@ -743,14 +753,16 @@ impl Ape {
     }
     /// When each side's AI players go for him: at least three of them, grown and well and near enough, with no tower of theirs in danger; or with two of the others down; or because a person asks; or to take him from the others when
     /// he is half beaten. Never alone. They leave him when there are two fewer of them there than of the others. `danger`: one of that side's towers is.
-    pub fn plan(&mut self, all: &[Fighter], danger: [bool; 2]) {
+    /// The side that is behind (`behind`: by how many levels, all its players taken together) plays for him, for he is its way back into the battle: it comes from farther off, whatever else there is, as soon as the others have him low
+    /// enough (and stands ready by the road until then), and keeps its strong attacks for the last of him; and it goes for him by itself as soon as two of the others are down or far off.
+    pub fn plan(&mut self, all: &[Fighter], danger: [bool; 2], behind: [f64; 2]) {
         #[cfg(test)]
         if let Some(p) = self.planned {
             self.go = p.map(|g| g && self.up());
             return;
         }
         if get("ape.ai", 1.0) < 0.5 || !self.up() {
-            self.go = [false; 2];
+            (self.go, self.steal, self.gather) = ([false; 2], [false; 2], [false; 2]);
             return;
         }
         let here = self.at();
@@ -758,26 +770,38 @@ impl Ape {
         let of = |s: usize| all.iter().filter(move |o| usize::from(o.side.min(1)) == s);
         for s in 0..2usize {
             let many = of(s).count();
-            let near = of(s).filter(|o| o.hp > 0.0 && far(o) < 60.0).count();
-            let fit = of(s).filter(|o| o.hp > 60.0 && far(o) < 60.0).count();
+            let late = behind[s] >= BEHIND;
+            let reach = if late { 85.0 } else { 60.0 };
+            let near = of(s).filter(|o| o.hp > 0.0 && far(o) < reach).count();
+            let fit = of(s).filter(|o| o.hp > if late { 45.0 } else { 60.0 } && far(o) < reach).count();
+            let on_him = of(1 - s).any(|o| self.harm.iter().any(|h| h.0 == o.k));
+            let own = of(s).any(|o| self.harm.iter().any(|h| h.0 == o.k));
             let there = |s: usize| of(s).filter(|o| o.hp > 0.0 && far(o) < 30.0).count();
+            self.gather[s] = late && on_him && near > 1 && !self.go[s] && self.part() < within("ape.aisteal", STEAL, 0.0, 100.0) + 25.0;
             if self.go[s] {
-                if near < 2 || there(1 - s) >= there(s) + 2 {
-                    (self.go[s], self.rested[s]) = (false, self.t + 15.0);
+                // (so near to its end nobody who came for it turns round; and once the others have left him he is theirs like any other time)
+                let last = late && self.part() < within("ape.aisteal", STEAL, 0.0, 100.0);
+                self.steal[s] = self.steal[s] && on_him;
+                if near < 2 || (there(1 - s) >= there(s) + if last { 3 } else { 2 }) {
+                    (self.go[s], self.steal[s], self.rested[s]) = (false, false, self.t + if late { 6.0 } else { 15.0 });
                 }
                 continue;
             }
             let level = of(s).map(|o| o.level).sum::<f64>() / many.max(1) as f64;
             let down = of(1 - s).filter(|o| o.hp <= 0.0).count();
-            let theirs = self.part() < 50.0 && of(1 - s).any(|o| self.harm.iter().any(|h| h.0 == o.k));
+            let theirs = on_him && self.part() < if late { within("ape.aisteal", STEAL, 0.0, 100.0) } else { 50.0 };
+            // (those of the others who could still come: on their feet and not at the other end of the map)
+            let off = of(1 - s).filter(|o| o.hp <= 0.0 || far(o) > 75.0).count();
+            let alone = late && off >= 2 && fit > 1 && fit + off > of(1 - s).count();
             let asked = self.t < self.asked[s];
-            let now = (level >= within("ape.ailevel", 4.0, 1.0, 100.0) && fit >= many.min(3) && !danger[s]) || (down >= 2 && fit > 1) || theirs;
-            self.go[s] = near > 1 && (asked || (now && self.t >= self.rested[s]));
+            let now = (level >= within("ape.ailevel", 4.0, 1.0, 100.0) && fit >= many.min(3) && !danger[s]) || (down >= 2 && fit > 1) || theirs || alone;
+            self.go[s] = near > 1 && (asked || (late && theirs) || (now && self.t >= self.rested[s]));
+            self.steal[s] = self.go[s] && late && theirs && !own;
         }
     }
     /// What an AI player of `side` sees of him.
     pub fn sight(&self, side: u8) -> Option<Sight> {
-        (!matches!(self.st, State::Gone | State::Fall)).then(|| Sight { at: self.at(), left: self.left, go: self.go[usize::from(side.min(1))], blow: self.blow.map(|b| (b, self.t - b.t)) })
+        (!matches!(self.st, State::Gone | State::Fall)).then(|| Sight { at: self.at(), left: self.left, go: self.go[usize::from(side.min(1))], steal: self.steal[usize::from(side.min(1))], near: self.gather[usize::from(side.min(1))] && !self.go[usize::from(side.min(1))], blow: self.blow.map(|b| (b, self.t - b.t)) })
     }
 
     /// For every page: where he is, what he does and how long ago that began (ms), how much of him is left (hundredths, and the number), his attack, how often he has growled, whom he is after, since when he stumbles (ms; -1 he
@@ -836,7 +860,7 @@ mod tests {
         fn wake(&mut self, all: &[One], by: usize) {
             self.run(all, 0.1, &flat);
             for _ in 0..3 {
-                self.a.strike(&all[by], 60.0);
+                self.a.strike(&all[by], self.a.whole * 0.01);
             }
             assert_eq!(self.a.st, State::Wake);
             self.run(all, WAKES + 0.1, &flat);
@@ -861,16 +885,16 @@ mod tests {
         assert!(g.hits.is_empty() && g.a.st == State::Rest);
         // a little now and then: he growls, and sits there
         for _ in 0..10 {
-            g.a.strike(&all[0], 15.0);
+            g.a.strike(&all[0], g.a.whole * 0.015);
             g.run(&all, 4.2, &flat);
         }
         assert!(g.hits.is_empty() && g.a.st == State::Rest && g.a.growls >= 5, "{:?} {}", g.a.st, g.a.growls);
         // two in a hundred of his health within four seconds: awake. Waking itself hurts nobody
-        g.a.strike(&all[0], 30.0);
+        g.a.strike(&all[0], g.a.whole * 0.012);
         g.run(&all, 1.0, &flat);
-        g.a.strike(&all[1], 30.0);
+        g.a.strike(&all[1], g.a.whole * 0.012);
         assert_eq!(g.a.st, State::Wake);
-        g.run(&all, WAKES, &flat);
+        g.run(&all, WAKES + 0.1, &flat);
         assert!(g.hits.is_empty() && g.a.st == State::Fight);
         for _ in 0..20 {
             g.a.strike(&all[0], 5.0);
@@ -882,18 +906,18 @@ mod tests {
     #[test]
     fn his_health_goes_by_the_clock_and_by_how_many_they_are_and_nothing_heals_him() {
         let full = |m: u64, many: usize| Ape::full(m * 60, many).round();
-        assert_eq!([full(0, 5), full(1, 5), full(5, 5), full(15, 5), full(20, 5), full(60, 5)], [2500.0, 2800.0, 4000.0, 7000.0, 8500.0, 8500.0]);
-        assert_eq!([full(0, 3), full(0, 2), full(0, 1), full(0, 9)], [1750.0, 1375.0, 1000.0, 2500.0]);
+        assert_eq!([full(0, 5), full(1, 5), full(5, 5), full(15, 5), full(20, 5), full(60, 5)], [1600.0, 1940.0, 3300.0, 6700.0, 8400.0, 8500.0]);
+        assert_eq!([full(0, 3), full(0, 2), full(0, 1), full(0, 9)], [1120.0, 880.0, 640.0, 1600.0]);
         let mut g = Go::new(0.0);
         let all = [p(1, 0, 3.0, 0.0)];
         g.wake(&all, 0);
         let part = g.a.part();
-        assert!(g.a.whole == 1000.0 && part == 82.0);
+        assert!((g.a.whole - 640.0).abs() < 1e-6 && (part - 97.0).abs() < 1e-6, "{} {part}", g.a.whole);
         // nobody there for five seconds: he goes back, sits down, and is as hurt as he was, however long it is
         g.run(&[], 30.0, &flat);
         assert!(g.a.st == State::Rest && (g.a.part() - part).abs() < 1e-6);
         g.run(&all, 120.0, &flat);
-        assert!((g.a.part() - part).abs() < 1e-6 && g.a.whole > 1200.0, "{} of {}", g.a.left, g.a.whole);
+        assert!((g.a.part() - part).abs() < 1e-6 && g.a.whole > 900.0, "{} of {}", g.a.left, g.a.whole);
     }
 
     #[test]
@@ -950,10 +974,12 @@ mod tests {
         let (b, l) = g.blow(RIP, on(10.0, 0.0), &all, &flat);
         assert_eq!(l, [2, 8, 1, 3, 4, 11, 12, 9], "a line, the near ones first: {b:?}");
         assert!(g.hits.iter().all(|h| h.1.slow == (30.0, 1.5)) && g.hits.last().unwrap().0 - g.hits[0].0 > 0.25);
-        // (to the right of it a rock stands in the way: the tear ends there, and whoever is behind it is safe)
-        let rock = [super::tests::p(1, 0, 8.0, 0.0), super::tests::p(2, 0, 15.5, 0.0)];
-        let (b, l) = g.blow(RIP, (10.0, 0.0), &rock, &flat);
-        assert!(l == [1] && b.far < 14.0, "{l:?} {}", b.far);
+        // (outside his ring rocks stand in the way: the tear ends there, and whoever is behind one is safe)
+        let rock = [super::tests::p(1, 0, 12.0, 0.0), super::tests::p(2, 0, 22.0, 0.0)];
+        g.a.x = MID.0 + 8.0 / METRE;
+        let (b, l) = g.blow(RIP, (15.0, 0.0), &rock, &flat);
+        assert!(l == [1] && b.far < 11.0, "{l:?} {}", b.far);
+        g.a.x = MID.0;
         let (_, l) = g.blow(CLASH, on(1.0, 0.0), &all, &flat);
         assert_eq!(l, [1, 2, 3, 4, 5, 6, 7, 8, 11], "all round, nine metres");
         // on the farthest: where they stood as he began, and he is there himself then
@@ -1020,7 +1046,7 @@ mod tests {
         g.wake(&all, 0);
         let (mut n, mut at) = (g.a.n, Vec::new());
         while g.a.st == State::Fight && g.a.left > 30.0 {
-            g.a.strike(&all[0], 3.0);
+            g.a.strike(&all[0], g.a.whole * 0.003);
             g.run(&all, 0.1, &flat);
             if g.a.n != n {
                 n = g.a.n;
@@ -1202,7 +1228,7 @@ mod tests {
         let five = |far: f64, hp: f64, level: f64| (1..=5).map(|k| f(k, 0, if k < 4 { far } else { 90.0 }, hp, level)).chain((6..=10).map(|k| f(k, 1, 90.0, 100.0, 3.0))).collect::<Vec<_>>();
         let mut go = |l: &[Fighter], danger: [bool; 2]| {
             a.go = [false; 2];
-            a.plan(l, danger);
+            a.plan(l, danger, [0.0; 2]);
             a.go
         };
         assert_eq!(go(&five(40.0, 90.0, 4.0), [false; 2]), [true, false]);
@@ -1219,14 +1245,31 @@ mod tests {
         // a person asks, with at least one beside them
         a.ask(0, MID, 10.0);
         a.go = [false; 2];
-        a.plan(&five(40.0, 90.0, 1.0), [false; 2]);
+        a.plan(&five(40.0, 90.0, 1.0), [false; 2], [0.0; 2]);
         assert_eq!(a.go, [true, false]);
         // the others come, two more than they are: they leave him, and the others take him
         let l: Vec<Fighter> = (1..=3).map(|k| f(k, 0, 10.0, 80.0, 5.0)).chain((6..=10).map(|k| f(k, 1, 12.0, 100.0, 5.0))).collect();
         a.asked = [-1.0; 2];
-        a.plan(&l, [false; 2]);
+        a.plan(&l, [false; 2], [0.0; 2]);
         assert_eq!(a.go, [false, true]);
-        a.plan(&l, [false; 2]);
+        a.plan(&l, [false; 2], [0.0; 2]);
         assert_eq!(a.go, [false, true], "not back again at once");
+        // the side that is behind: not while the others still have most of him before them; below four tenths it comes, though a tower of its own is in danger, and keeps its strong attacks; two of the others far off are enough to begin by itself
+        let mut a = Ape::new(1);
+        let on = |them: f64, us: f64| (1..=5).map(|k| f(k, 0, them, 90.0, 6.0)).chain((6..=10).map(|k| f(k, 1, us, 80.0, 3.0))).collect::<Vec<_>>();
+        let (from, to) = (on(5.0, 80.0), on(90.0, 80.0));
+        (a.st, a.go, a.left) = (State::Fight, [true, false], a.whole * 0.6);
+        a.harm = vec![(1, 0.0, 50.0)];
+        a.plan(&from, [false, true], [-3.0, 3.0]);
+        assert!((a.go, a.steal) == ([true, false], [false; 2]) && a.sight(1).unwrap().near && !a.sight(0).unwrap().near, "it comes nearer, no more");
+        a.left = a.whole * 0.38;
+        a.plan(&from, [false, true], [-3.0, 3.0]);
+        assert_eq!((a.go, a.steal, a.sight(1).unwrap().steal), ([true, true], [false, true], true));
+        let mut b = Ape::new(1);
+        b.plan(&to, [false, true], [-3.0, 3.0]);
+        assert_eq!((b.go, b.steal), ([false, true], [false; 2]), "the others are all far off");
+        let mut b = Ape::new(1);
+        b.plan(&to, [false, true], [0.0; 2]);
+        assert_eq!(b.go, [false; 2], "a side that isn't behind doesn't");
     }
 }

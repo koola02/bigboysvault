@@ -331,6 +331,7 @@ impl War {
     }
     /// Do either side's AI players go for him now? A tower is in danger with an enemy right by it, or four of their creeps. `hp`: how much health somebody has left.
     pub fn plan_ape(&mut self, all: &[One], hp: &dyn Fn(u32) -> f64) {
+        let gaps = self.gaps();
         let Some(a) = &mut self.ape else { return };
         let danger = [0usize, 1].map(|s| {
             (0..4).filter(|i| self.towers[s][*i] > 0.0).any(|i| {
@@ -338,7 +339,7 @@ impl War {
             })
         });
         let l: Vec<crate::draft_ape::Fighter> = all.iter().map(|o| crate::draft_ape::Fighter { k: o.k, side: o.side, x: o.x, y: o.y, hp: if o.alive { hp(o.k) } else { 0.0 }, level: f64::from(self.levels.level(o.k)) }).collect();
-        a.plan(&l, danger);
+        a.plan(&l, danger, gaps);
     }
     /// `by` strikes the Ape Titan. The last blow wins him: gold and XP for that whole side, more XP if it is behind, and his blessing for all of them who stand, and for their creeps.
     pub fn strike_ape(&mut self, by: &One, d: f64) {
@@ -591,7 +592,7 @@ impl War {
         }
     }
     /// How many levels each side is behind the other (less than 0: ahead).
-    fn gaps(&self) -> [f64; 2] {
+    pub fn gaps(&self) -> [f64; 2] {
         let of = |t: u8| {
             let l: Vec<f64> = self.who.iter().filter(|w| w.1 == t).map(|w| f64::from(self.levels.level(w.0))).collect();
             (!l.is_empty()).then(|| l.iter().sum::<f64>() / l.len() as f64)

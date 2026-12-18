@@ -848,11 +848,13 @@ impl Stage {
             }
         }
         let late = self.wars.get(room).map_or(1.0, |w| draft_bot::late(w.levels.secs(now)));
+        let gaps = self.wars.get(room).map_or([0.0; 2], War::gaps);
         for p in self.players.values_mut().filter(|p| p.s.r == room) {
             let (mend, chill, cold, cover) = (p.mend, p.chill, p.cold, p.cover);
             let own = p.bot.is_some();
             let Some(b) = p.bot.as_mut().or(p.stand.as_mut()) else { continue };
             let fight = fight && !b.asleep;
+            b.late = gaps[usize::from(side_of(p.k).min(1))] >= 0.3;
             let (bag, gifts) = bags.get(&p.k).copied().unwrap_or_default();
             if own {
                 p.at = now;
@@ -2381,17 +2383,26 @@ mod tests {
         (None, falls)
     }
 
+    /// Numbers to try: APE_SET="ape.health=2000,ape.more=350".
+    fn ape_set() {
+        for (k, v) in std::env::var("APE_SET").unwrap_or_default().split(',').filter_map(|s| s.split_once('=')) {
+            crate::draft_tune::put(k, v.parse().unwrap());
+        }
+    }
+
     /// How long he takes them: `cargo test --release how_long_the_ape_takes -- --ignored --nocapture`.
     #[test]
     #[ignore]
     fn how_long_the_ape_takes() {
+        ape_set();
         let some = |key: &str, own: &[u64]| std::env::var(key).map_or(own.to_vec(), |v| v.split(',').filter_map(|x| x.parse().ok()).collect());
+        let many = some("APE_FIGHTS", &[16])[0] as u32;
         for minute in some("APE_MINUTES", &[1, 5, 10, 15, 20]) {
             for n in some("APE_HEROES", &[1, 2, 3, 5]).into_iter().map(|n| n as u32) {
-                let l: Vec<(Option<f64>, u32)> = std::thread::scope(|s| (0..8).map(|seed| s.spawn(move || ape_fight(n, minute, seed))).collect::<Vec<_>>().into_iter().map(|h| h.join().unwrap()).collect());
+                let l: Vec<(Option<f64>, u32)> = std::thread::scope(|s| (0..8).map(|part| s.spawn(move || (0..many / 8).map(|i| ape_fight(n, minute, part + 8 * i)).collect::<Vec<_>>())).collect::<Vec<_>>().into_iter().flat_map(|h| h.join().unwrap()).collect());
                 let mut t: Vec<f64> = l.iter().filter_map(|x| x.0).collect();
                 t.sort_by(f64::total_cmp);
-                println!("minute {minute}, {n}: {} of 8 won, {:.0?} s (middle {:.0}), {:.1} falls", t.len(), t, t.get(t.len() / 2).copied().unwrap_or(f64::NAN), f64::from(l.iter().map(|x| x.1).sum::<u32>()) / 8.0);
+                println!("minute {minute}, {n}: {} of {} won, middle {:.0} s, from {:.0} to {:.0}, {:.1} falls", t.len(), l.len(), t.get(t.len() / 2).copied().unwrap_or(f64::NAN), t.first().copied().unwrap_or(f64::NAN), t.last().copied().unwrap_or(f64::NAN), f64::from(l.iter().map(|x| x.1).sum::<u32>()) / l.len() as f64);
             }
         }
     }
@@ -2400,6 +2411,7 @@ mod tests {
     #[test]
     #[ignore]
     fn how_the_ape_decides() {
+        ape_set();
         draft_ape::ALWAYS.store(true, std::sync::atomic::Ordering::Relaxed);
         let many: u32 = std::env::var("APE_BATTLES").ok().and_then(|s| s.parse().ok()).unwrap_or(40);
         let l: Vec<&str> = draft_bot::cast().collect();
