@@ -2715,7 +2715,8 @@ mod tests {
         lock(&c, id, 48).unwrap();
         let m = get(&c, id).unwrap().unwrap();
         assert!(m.locked());
-        assert_eq!(m.lock_left(), "2 days");
+        // (a second may have gone by since: then it is said in hours)
+        assert!(["2 days", "48 hours"].contains(&m.lock_left().as_str()), "{}", m.lock_left());
         assert!(from_session(&c, &raw).unwrap().is_some());
         assert!(public_vouch(&c, v).unwrap().is_some());
         unlock(&c, id).unwrap();
