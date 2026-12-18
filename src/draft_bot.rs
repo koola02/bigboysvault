@@ -165,10 +165,6 @@ const KITS: [Kit; 8] = [
 fn kit(id: &str) -> &'static Kit {
     KITS.iter().find(|k| k.id == id).unwrap_or(&KITS[0])
 }
-/// Does it live by its basic attacks? Then it upgrades those before its second.
-pub fn basics(id: &str) -> bool {
-    matches!(id, "kaede" | "russguy" | "taurion")
-}
 /// Who an AI can be.
 pub fn cast() -> impl Iterator<Item = &'static str> {
     KITS.iter().map(|k| k.id)
@@ -317,7 +313,7 @@ pub struct Scene<'a> {
     /// Its level's: how much every stat of its is above or below its own (src/draft_level.rs: the first level is three below).
     pub plus: f64,
     /// How often its attacks have been upgraded (no battle with levels: nothing is said).
-    pub ranks: Option<[u8; 3]>,
+    pub ranks: Option<crate::draft_level::Ranks>,
     /// What it carries, and what that does besides.
     pub bag: Stats,
     pub gifts: Gifts,
@@ -1177,7 +1173,7 @@ impl Brain {
         let cool = |kind: u8| s.ranks.map_or(1.0, |r| crate::draft_kits::sooner(kit.id, kind, r));
         let (again, reload) = (again * cool(1), reload * cool(2));
         // (its super is still locked)
-        if s.ranks.is_some_and(|r| r[2] == 0) {
+        if s.ranks.is_some_and(|r| r[2] < 1.0) {
             self.sup = self.sup.max(t + 0.5);
         }
         if let Some(all) = self.called.filter(|_| self.shades.is_empty()) {

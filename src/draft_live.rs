@@ -817,7 +817,7 @@ impl Stage {
         let (mut did, mut dark_beaten) = (Vec::new(), Vec::new());
         // (they shop as they go, and what they carry counts for them as for everybody)
         let mut bags: HashMap<u32, (crate::draft_shop::Stats, draft_bot::Gifts)> = HashMap::new();
-        let mut ranks: HashMap<u32, [u8; 3]> = HashMap::new();
+        let mut ranks: HashMap<u32, crate::draft_level::Ranks> = HashMap::new();
         let names: Vec<(u32, String)> = self.players.values().filter(|p| p.s.r == room && p.mind().is_some_and(|b| !b.asleep)).map(|p| (p.k, p.s.c.clone())).collect();
         // how much of the harm each side does is magic
         let magic = [0u8, 1].map(|s| {
@@ -827,7 +827,7 @@ impl Stage {
         if let Some(w) = self.wars.get_mut(room).filter(|_| fight) {
             for (k, c) in &names {
                 w.shop.spend(*k, c, if sides { magic[1 - usize::from(side_of(*k).min(1))] } else { 0.5 });
-                w.levels.choose(*k, draft_bot::basics(c));
+                w.levels.choose(*k);
                 w.shop.ranks = w.levels.ranks();
                 ranks.insert(*k, w.shop.ranks.get(k).copied().unwrap_or_default());
                 let at = all.iter().find(|o| o.k == *k).map_or((0.0, 0.0), |o| (o.x, o.y));

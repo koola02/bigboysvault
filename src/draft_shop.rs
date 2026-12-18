@@ -250,7 +250,7 @@ pub struct Shop {
     at: Option<Instant>,
     dice: u64,
     /// How often each player's attacks have been upgraded (src/draft_level.rs), for what their blows come to.
-    pub ranks: HashMap<u32, [u8; 3]>,
+    pub ranks: HashMap<u32, crate::draft_level::Ranks>,
     /// Streaks that were ended: their number, by whom, whose, for how much.
     downs: VecDeque<(u32, u32, u32, u32)>,
 }

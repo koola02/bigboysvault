@@ -5,7 +5,11 @@
 //!
 //! (the owner, 15 Dec 2026) "Attacks upgrade do not unlock based on the match clock, they unlock strictly through your Hero Level (earned by gaining EXP from minions, jungle creeps, kills/assists, and objectives), which
 //! caps at Level 15. Each hero has 15 total attack points (1 point per hero level) distributed across three active abilities ... level 1 - only 2nd skill is automatically available. Super locked. Level 2 - can upgrade 2nd
-//! skill. Level 3 - player can choose to upgrade 2nd or unlock super. Level 4 - choose attack to upgrade". So the five minutes give no level any more (the admins can have them back), and every level is a point.
+//! skill. Level 3 - player can choose to upgrade 2nd or unlock super. Level 4 - choose attack to upgrade". So the five minutes give no level any more (the admins can have them back).
+//!
+//! (the owner, 19 Dec 2026) "during level ups there should be no need to level up basic attack obviously, it grows automatically (do this perfectly and balanced) while leveling up because only skills are supposed to have manual
+//! levelling": the basic attack's six upgrades are spread evenly over the fifteen levels, a little with each one; the points are the two skills' alone, nine of them: one at the start (the second attack), at level 2 and at every odd
+//! level after it. Both together are as many at every level as there were before, to within half a one, and the same at the fifteenth.
 //!
 //! The server keeps them, one for everybody in a battle, for as long as that battle's war (src/draft_war.rs) lasts. What a level
 //! does to the stats is the page's: static/draft-level.js.
@@ -17,11 +21,11 @@ use std::time::{Duration, Instant};
 
 /// Minutes after which everybody has a level for nothing: 0, never.
 const MARK: f64 = 0.0;
-/// The highest level; how often each attack can be upgraded: the basic one, the second (its first is had from the start), the super (its first unlocks it). Together they are the highest level's points.
+/// The highest level; how often each attack can be upgraded: the basic one (by itself, `basic_at`), the second (its first is had from the start), the super (its first unlocks it). Together they are as many as there are levels.
 pub const MOST: u32 = 15;
 pub const RANKS: [u8; 3] = [6, 6, 3];
-/// From which level the basic attack can be upgraded, and the super be had; and how many levels lie between that and each further one of the super's.
-const BASIC_AT: f64 = 4.0;
+pub type Ranks = [f64; 3];
+/// From which level the super can be had, and how many levels lie between that and each further one of the super's.
 const SUPER_AT: f64 = 3.0;
 const SUPER_MORE: f64 = 4.0;
 /// XP for level 2, and how much more for each next one (measured in battles of AI players: the super at 3 to 6 minutes for nearly everybody, the fifteenth level after 15 to 18 for the best).
@@ -51,10 +55,19 @@ pub fn most() -> u32 {
     within("rule.levelmost", f64::from(MOST), 1.0, 100.0) as u32
 }
 
+/// How far the basic attack has grown by itself at this level, in its upgrades: 0 at the first, all six at the fifteenth.
+pub fn basic_at(level: u32) -> f64 {
+    f64::from(RANKS[0]) * f64::from(level.clamp(1, MOST) - 1) / f64::from(MOST - 1)
+}
+/// How many points there have been for the two skills by this level: the one that is the second attack itself, one at level 2, one at every odd level.
+pub fn points(level: u32) -> u32 {
+    1 + u32::from(level >= 2) + level.saturating_sub(1) / 2
+}
+
 struct Lv {
     level: u32,
-    /// How often each attack has been upgraded: basic, second, super.
-    ranks: [u8; 3],
+    /// How often the second attack and the super have been upgraded.
+    ranks: [u8; 2],
     into: f64,
     since: Instant,
     marks: u32,
@@ -100,7 +113,7 @@ impl Levels {
             self.seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.subsec_nanos() ^ d.as_secs() as u32) % 1_000_000 + 1;
         }
         for k in there {
-            let l = self.of.entry(k).or_insert_with(|| Lv { level: 1, ranks: [0, 1, u8::from(within("rule.superopen", 0.0, 0.0, 1.0) >= 0.5)], into: 0.0, since: now, marks: 0, gains: VecDeque::new() });
+            let l = self.of.entry(k).or_insert_with(|| Lv { level: 1, ranks: [1, u8::from(within("rule.superopen", 0.0, 0.0, 1.0) >= 0.5)], into: 0.0, since: now, marks: 0, gains: VecDeque::new() });
             let mark = within("rule.mark", MARK, 0.0, 600.0) * 60.0;
             let due = if mark < 1.0 { l.marks } else { (now.saturating_duration_since(l.since).as_secs_f64() / mark) as u32 };
             if l.marks < due {
@@ -160,33 +173,33 @@ impl Levels {
         }
     }
 
-    /// Can this attack (0 basic, 1 second, 2 super) be upgraded now?
+    /// Can this attack (1 second, 2 super) be upgraded now? (0, the basic one: never by hand)
     fn may(l: &Lv, i: usize) -> bool {
         let spent: u32 = l.ranks.iter().map(|r| u32::from(*r)).sum();
         let at = match i {
-            0 => within("rule.basicat", BASIC_AT, 1.0, 100.0),
-            2 => within("rule.superat", SUPER_AT, 1.0, 100.0) + within("rule.supermore", SUPER_MORE, 0.0, 100.0) * f64::from(l.ranks[2]),
-            _ => 1.0,
+            1 => 1.0,
+            2 => within("rule.superat", SUPER_AT, 1.0, 100.0) + within("rule.supermore", SUPER_MORE, 0.0, 100.0) * f64::from(l.ranks[1]),
+            _ => return false,
         };
-        spent < l.level && l.ranks[i] < RANKS[i] && f64::from(l.level) >= at
+        spent < points(l.level) && l.ranks[i - 1] < RANKS[i] && f64::from(l.level) >= at
     }
-    /// A point of theirs for one of their attacks, which is to be at `to` then: asked twice, it is done once.
+    /// A point of theirs for one of their skills, which is to be at `to` then: asked twice, it is done once.
     pub fn raise(&mut self, k: u32, i: usize, to: u8) {
-        if let Some(l) = self.of.get_mut(&k).filter(|l| i < 3 && l.ranks[i] + 1 == to && Self::may(l, i)) {
-            l.ranks[i] = to;
+        if let Some(l) = self.of.get_mut(&k).filter(|l| (1..3).contains(&i) && l.ranks[i - 1] + 1 == to && Self::may(l, i)) {
+            l.ranks[i - 1] = to;
         }
     }
-    /// An AI player spends its own: the super whenever it can, then its second attack, the basic one after that; who lives by basic attacks, those before the second.
-    pub fn choose(&mut self, k: u32, basics: bool) {
-        let order = if basics { [2, 0, 1] } else { [2, 1, 0] };
+    /// An AI player spends its own: the super whenever it can, then its second attack.
+    pub fn choose(&mut self, k: u32) {
         if let Some(l) = self.of.get_mut(&k) {
-            while let Some(i) = order.into_iter().find(|i| Self::may(l, *i)) {
-                l.ranks[i] += 1;
+            while let Some(i) = [2, 1].into_iter().find(|i| Self::may(l, *i)) {
+                l.ranks[i - 1] += 1;
             }
         }
     }
-    pub fn ranks(&self) -> HashMap<u32, [u8; 3]> {
-        self.of.iter().map(|(k, l)| (*k, l.ranks)).collect()
+    /// How often each attack of theirs has been upgraded: the basic one by itself (a part of an upgrade counts as that part), the second, the super.
+    pub fn ranks(&self) -> HashMap<u32, Ranks> {
+        self.of.iter().map(|(k, l)| (*k, [basic_at(l.level), f64::from(l.ranks[0]), f64::from(l.ranks[1])])).collect()
     }
 
     /// How many seconds the battle has gone on.
@@ -201,7 +214,7 @@ impl Levels {
     /// For the page of `me`: everybody's level (who, level, how far into it, how much it takes: 0 at the highest, and how often each attack has been upgraded), and what has given this player something lately.
     /// `now`: and how many seconds the battle has gone on, and its number: the titans grow, come back and live by them (static/draft-titans.js).
     pub fn told(&self, there: impl Iterator<Item = u32>, me: u32, now: Instant) -> Value {
-        let all: Vec<Value> = there.filter_map(|k| self.of.get(&k).map(|l| json!([k, l.level, l.into.round(), if l.level >= most() { 0.0 } else { need(l.level) }, l.ranks[0], l.ranks[1], l.ranks[2]]))).collect();
+        let all: Vec<Value> = there.filter_map(|k| self.of.get(&k).map(|l| json!([k, l.level, l.into.round(), if l.level >= most() { 0.0 } else { need(l.level) }, (basic_at(l.level) * 1000.0).round() / 1000.0, l.ranks[0], l.ranks[1]]))).collect();
         json!({ "t": self.secs(now), "seed": self.seed, "all": all, "gains": self.of.get(&me).map(|l| l.gains.clone()).unwrap_or_default() })
     }
 }
@@ -226,7 +239,7 @@ mod tests {
         l.creep(1, 79.0);
         assert_eq!(l.level(1), 1);
         l.creep(1, 11.0);
-        assert_eq!(l.told([1].into_iter(), 1, t)["all"][0], json!([1, 2, 10.0, 130.0, 0, 1, 0]), "what is over counts for the next one");
+        assert_eq!(l.told([1].into_iter(), 1, t)["all"][0], json!([1, 2, 10.0, 130.0, 0.429, 1, 0]), "what is over counts for the next one");
         // all of it: 5670 to the fifteenth, and no further
         assert_eq!((1..MOST).map(need).sum::<f64>(), 5670.0);
         l.creep(1, 5579.0);
@@ -234,45 +247,53 @@ mod tests {
         l.creep(1, 1.0);
         assert_eq!(l.level(1), 15);
         l.creep(1, 5000.0);
-        assert_eq!(l.told([1].into_iter(), 1, t)["all"][0], json!([1, 15, 0.0, 0.0, 0, 1, 0]));
+        assert_eq!(l.told([1].into_iter(), 1, t)["all"][0], json!([1, 15, 0.0, 0.0, 6.0, 1, 0]));
         let j = l.told([1].into_iter(), 1, t + Duration::from_secs(12000));
         assert!(j["t"].as_u64() == Some(12000) && j["seed"].as_u64().is_some_and(|s| s > 0));
     }
 
     #[test]
-    fn every_level_is_a_point_for_one_of_three_attacks() {
+    fn the_basic_attack_grows_by_itself_and_the_points_are_the_skills() {
         let (mut l, t) = (Levels::default(), Instant::now());
         at(&mut l, t, 0);
-        let mut to = |l: &mut Levels, level: u32| while l.level(1) < level {
+        let to = |l: &mut Levels, level: u32| while l.level(1) < level {
             l.creep(1, 10.0);
         };
         let can = |l: &Levels| [0, 1, 2].map(|i| Levels::may(&l.of[&1], i));
+        let skills = |l: &Levels| (l.ranks()[&1][1], l.ranks()[&1][2]);
         // level 1: the second attack is there, the super isn't, and there is nothing to spend
-        assert_eq!((l.ranks()[&1], can(&l)), ([0, 1, 0], [false; 3]));
+        assert_eq!((l.ranks()[&1], can(&l)), ([0.0, 1.0, 0.0], [false; 3]));
         l.raise(1, 1, 2);
-        assert_eq!(l.ranks()[&1], [0, 1, 0]);
-        // 2: the second only. 3: that or the super. 4: the second or the basic one (the super again at 7)
+        assert_eq!(skills(&l), (1.0, 0.0));
+        // 2: the second only. 3: that or the super. 4: nothing new but a stronger basic attack. 5: the second (the super again at 7)
         to(&mut l, 2);
         assert_eq!(can(&l), [false, true, false]);
+        l.raise(1, 0, 1);
         l.raise(1, 2, 1);
         l.raise(1, 1, 2);
         l.raise(1, 1, 2);
-        assert_eq!((l.ranks()[&1], can(&l)), ([0, 2, 0], [false; 3]), "asked twice, done once");
+        assert_eq!((skills(&l), can(&l)), ((2.0, 0.0), [false; 3]), "asked twice, done once; the basic one and a locked super not at all");
         to(&mut l, 3);
         assert_eq!(can(&l), [false, true, true]);
         l.raise(1, 2, 1);
         to(&mut l, 4);
-        assert_eq!((l.ranks()[&1], can(&l)), ([0, 2, 1], [true, true, false]));
+        assert_eq!((skills(&l), can(&l)), ((2.0, 1.0), [false; 3]));
         // what isn't spent is kept
         to(&mut l, 7);
-        assert_eq!(can(&l), [true; 3]);
+        assert_eq!(can(&l), [false, true, true]);
         // an AI player spends what it has at once; at the end everybody has everything
-        l.choose(1, false);
-        assert_eq!(l.ranks()[&1], [0, 5, 2]);
+        l.choose(1);
+        assert_eq!(skills(&l), (3.0, 2.0));
         to(&mut l, 15);
-        l.choose(1, true);
-        assert_eq!((l.ranks()[&1], can(&l)), (RANKS, [false; 3]));
-        assert_eq!(RANKS.iter().map(|r| u32::from(*r)).sum::<u32>(), MOST);
+        l.choose(1);
+        assert_eq!((l.ranks()[&1], can(&l)), (RANKS.map(f64::from), [false; 3]));
+        // as much as before at every level (one for each of them), to within half of one, and all of it at the fifteenth
+        for level in 1..=MOST {
+            let all = basic_at(level) + f64::from(points(level));
+            assert!((all - f64::from(level)).abs() <= 0.58, "{level}: {all}");
+            assert!(level == 1 || basic_at(level) > basic_at(level - 1));
+        }
+        assert_eq!((points(MOST), RANKS[1] + RANKS[2], basic_at(MOST), basic_at(40)), (9, 9, 6.0, 6.0));
     }
 
     #[test]
