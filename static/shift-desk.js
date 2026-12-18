@@ -41,6 +41,24 @@
     const h = hours(s), t = key(s); if (h) return h[0] >= 720 ? 'PM' : 'AM';
     return /^(gy|pm|night|graveyard|ns)( shift)?$/.test(t) ? 'PM' : /^(am|day|morning|ds)( shift)?$/.test(t) ? 'AM' : '';
   }
+  /* "Oak, Ash - PM - Sun to Wed": days, hours and AM or PM written beside a name, on either side of it. What is left is the name. */
+  const WD = '(?:sun(?:day)?|mon(?:day)?|tue(?:s|sday)?|wed(?:nesday)?|thu(?:rs?|rsday)?|fri(?:day)?|sat(?:urday)?)', IN_DAYS = new RegExp(`\\b${WD}\\s*(?:-|–|—|to|until)\\s*${WD}\\b`, 'i'), IN_TIME = /\b\d{1,2}(?::\d\d)?\s*(?:[ap]m)?\s*(?:-|–|—|to)\s*\d{1,2}(?::\d\d)?\s*(?:[ap]m)?(?![\w])/i, IN_HALF = /(^|[-–—|(,/:]\s*)(am|pm|gy)(?=\s*(?:$|[-–—|),/:]))|\s(AM|PM|GY)(?=\s|$)/i;
+  function unpack(cell) {
+    const out = { name: squash(cell), days: 0, shift: '', span: null }, take = (re) => { const m = re.exec(out.name); if (m) out.name = squash(`${out.name.slice(0, m.index)} - ${out.name.slice(m.index + m[0].length)}`); return m; };
+    let m = take(IN_DAYS); if (m) out.days = days(m[0]); m = take(IN_TIME); if (m) { out.span = hours(m[0]); out.shift = shift(m[0]); }
+    m = IN_HALF.exec(out.name); if (m && (m[2] || m[3] === m[3].toUpperCase())) { take(IN_HALF); out.shift = shift(m[2] || m[3]) || out.shift; }
+    out.found = !!(out.days || out.shift); out.name = out.found ? squash(out.name.replace(/\(\s*\)/g, ' ').replace(/(?:\s+[-–—|/:(),]+)+(?=\s|$)/g, ' ').replace(/^[\s\-–—|/:,]+|[\s\-–—|/:,]+$/g, '')) : squash(cell); return out;
+  }
+  /* People whose days or shift had been taken for a part of their name: put right, and into whoever is there already under the name itself. */
+  function mend(list) {
+    const out = [], by = new Map(); let mended = 0;
+    for (const p of [...list].sort((a, b) => unpack(a.name).found - unpack(b.name).found)) {
+      const u = unpack(p.name); if (!u.found || !u.name) { out.push({ ...p }); by.set(key(p.name), out[out.length - 1]); continue; }
+      let q = by.get(key(u.name)); if (!q) { q = { ...p, name: u.name }; out.push(q); by.set(key(u.name), q); }
+      for (const k of ['days', 'shift']) if (!q[k]) q[k] = p[k] || u[k]; for (const k of ['alias', 'team']) if (!q[k]) q[k] = p[k]; mended++;
+    }
+    return { people: out, mended };
+  }
   const PERSON = /\b(names?|agents?|analysts?)\b/i, TEAM = /\b(leads?|leaders?|tl|team)\b/i, ALIAS = /\b(sf|alias|nick\w*|display|system)\b/i;
   const MAIL = /\S+@\S+/g, COMMA = /^([^,]+), (?!(?:jr|sr|ii|iii|iv)\b)([^,]+)$/i;
   /* One list. Each column is known by what is in it, whatever it is called; its heading only tells the names apart. */
@@ -66,19 +84,19 @@
         if (few && col.team < 0) col.team = i; else if (!few && col.alias < 0) col.alias = i;
       }
     } else if (col.name < 0) [col.name, col.alias] = [col.alias, -1];
-    const at = (r, k) => (col[k] < 0 ? '' : r[col[k]] || ''), turned = rows.filter((r) => COMMA.test(at(r, 'name'))).length > rows.length / 2, people = [];
+    const at = (r, k) => (col[k] < 0 ? '' : r[col[k]] || ''), beside = new Map(rows.map((r) => [r, unpack(at(r, 'name'))])), turned = rows.filter((r) => COMMA.test(beside.get(r).name)).length > rows.length / 2, people = [];
     for (const r of rows) {
       // ("Oak, Ash": the family name first)
-      const name = turned ? at(r, 'name').replace(COMMA, '$2 $1') : at(r, 'name');
+      const u = beside.get(r), name = turned ? u.name.replace(COMMA, '$2 $1') : u.name;
       if (!name) { odd.push(`A row without a name: ${r.filter(Boolean).join(', ').slice(0, 60)}`); continue; }
-      const p = { name, alias: at(r, 'alias'), team: at(r, 'team'), days: days(at(r, 'days')), shift: shift(at(r, 'shift')), span: hours(at(r, 'shift')) };
+      const p = { name, alias: at(r, 'alias'), team: at(r, 'team'), days: days(at(r, 'days')) || u.days, shift: shift(at(r, 'shift')) || u.shift, span: hours(at(r, 'shift')) || u.span };
       if (key(p.alias) === key(name)) p.alias = '';
       const unclear = (k) => { const t = at(r, k); return t ? ` (${t})` : ''; };
       if (col.days >= 0 && !p.days) odd.push(`${name}: days not clear${unclear('days')}`);
       if (col.shift >= 0 && !p.shift) odd.push(`${name}: hours not clear${unclear('shift')}`);
       people.push(p);
     }
-    return { people, odd, has: Object.keys(col).filter((k) => col[k] >= 0) };
+    return { people, odd, has: Object.keys(col).filter((k) => col[k] >= 0 || (k === 'days' || k === 'shift' ? people.some((p) => p[k]) : false)) };
   }
   /* All that was copied. A line of its own that says "Shift Leads" or "Agents" tells who comes under it; before any, they are what `lead` says. */
   const PART = /^\W*(?:(shift leads?|sls?)|agents?)(?:\W|\b(?:team|e-?mails?|names?|leads?|leaders?|list|shifts?|schedules?|days|hours)\b)*$/i;
@@ -118,7 +136,7 @@
     if (m >= am.from && m < pm.from) return { day: t.getUTCDay(), shift: 'AM', date: t }; if (m >= pm.from) return { day: t.getUTCDay(), shift: 'PM', date: t };
     return { day: (t.getUTCDay() + 6) % 7, shift: 'PM', date: new Date(t.getTime() - 864e5) };
   }
-  window.shiftDesk = { read, merge, days, hours, shift, spell, nowIs };      // (for the checks: tests/browser/shift-desk.mjs)
+  window.shiftDesk = { read, merge, mend, unpack, days, hours, shift, spell, nowIs };      // (for the checks: tests/browser/shift-desk.mjs)
 
   // ---------------------------------------------------------------- the page
   const root = $('shiftDesk'); if (!root) return;
@@ -248,9 +266,10 @@
     box.append(top, sub, group('Day', week((i) => i === v.day, (i) => set('day', i))), group('Shift', picks([['AM', 'AM'], ['PM', 'PM']], (x) => x === v.shift, (x) => set('shift', x))), back, l.length ? cards : el('p', 'sd-none', 'Nobody is scheduled.')); body.append(box);
     drawDays(now.day);
     // the schedules and the teams, each with how many
+    const pair = el('div', 'sd-duo'); body.append(pair);
     const table = (title, first, rows) => {
       const b = el('div', 'sd-box'), t = el('table', 'sd-days sd-sum'), hd = el('thead'), hr = el('tr'), tb = el('tbody'); [first, 'AM', 'PM', 'Total'].forEach((x) => { const h = el('th', '', x); h.scope = 'col'; hr.append(h); }); hd.append(hr);
-      rows.forEach(([name, list, go]) => { const r = el('tr'), h = el('th'); h.scope = 'row'; if (go) { const x = el('button', 'sd-link', name); x.type = 'button'; x.onclick = go; h.append(x); } else h.textContent = name; r.append(h, ...[list.filter((p) => p.shift === 'AM').length, list.filter((p) => p.shift === 'PM').length, list.length].map((n) => el('td', '', String(n)))); tb.append(r); }); t.append(hd, tb); b.append(el('h2', 'h2', title), t); body.append(b);
+      rows.forEach(([name, list, go]) => { const r = el('tr'), h = el('th'); h.scope = 'row'; if (go) { const x = el('button', 'sd-link', name); x.type = 'button'; x.onclick = go; h.append(x); } else h.textContent = name; r.append(h, ...[list.filter((p) => p.shift === 'AM').length, list.filter((p) => p.shift === 'PM').length, list.length].map((n) => el('td', '', String(n)))); tb.append(r); }); t.append(hd, tb); b.append(el('h2', 'h2', title), t); pair.append(b);
     };
     table('Agents By Schedule', 'Days', [...new Set(agents.map((p) => p.days))].sort((x, y) => startOf(x) - startOf(y) || x - y).map((d) => [spell(d), agents.filter((p) => p.days === d)]));
     table('Agents By Team Leader', 'Team', teams.map((t) => [t, agents.filter((p) => (p.team || 'No Team Yet') === t), t === 'No Team Yet' ? null : () => open({ team: [t] })]));
@@ -337,5 +356,7 @@
   }
   document.querySelectorAll('.sd-tabs [data-tab]').forEach((b) => { b.onclick = async () => { if (!desk || !await flush()) return; tab = b.dataset.tab; draw(); }; });
   addEventListener('beforeunload', (e) => { if (desk && unsaved()) { flush(); e.preventDefault(); } });
-  ask(DATA).then((j) => { ({ rev, desk } = j); undo.hidden = !j.undo; draw(); }).catch((e) => { body.replaceChildren(el('p', 'me-empty', e.message)); });
+  ask(DATA).then(async (j) => {
+    ({ rev, desk } = j); undo.hidden = !j.undo; const m = mend(desk.people); if (m.mended && await keep({ people: m.people })) toast(`${many(m.mended, 'name')} put right: the days and shift are in their own columns now.`); draw();
+  }).catch((e) => { body.replaceChildren(el('p', 'me-empty', e.message)); });
 })();

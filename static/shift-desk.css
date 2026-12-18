@@ -120,3 +120,44 @@
   .sd-sheet { padding: 0; place-items: end center; }
   .sd-in { width: 100%; max-height: 94dvh; padding-bottom: calc(16px + env(safe-area-inset-bottom)); border-radius: var(--r) var(--r) 0 0; }
 }
+
+/* On a laptop (the owner, 18 Dec 2026: "make the text smaller and compress the columns and rows"): as many people in sight as possible. */
+@media (min-width: 700px) {
+  .sd, #sdBody { gap: 8px; }
+  .sd-top { min-height: 32px; }
+  .sd-tabs .chip { min-height: 32px; font-size: .8125rem; }
+  .sd-box { gap: 8px; padding: 10px 12px; }
+  #sdBody .h2 { font-size: .9375rem; }
+  #sdBody > .sd-box > .sd-acts .btn { flex: 0 0 auto; min-height: 32px; padding: 0 14px; font-size: .8125rem; }
+  .sd-side { min-height: 34px; padding: 0 14px; font-size: .875rem; }
+  .sd-find > input[type="search"] { max-width: 340px; min-height: 34px; height: 34px; font-size: .8125rem; }
+  .sd-fold > .btn { min-height: 34px; min-width: 104px; font-size: .8125rem; }
+  .sd-filters { right: auto; left: 0; gap: 8px; padding: 12px; }
+  .sd-filter { grid-template-columns: 84px minmax(0, 1fr); }
+  .sd-filter > span { font-size: .8125rem; }
+  .sd-filter .chip, .sd-chosen .chip { min-height: 28px; padding: 0 10px; font-size: .8125rem; }
+  #sdBody .sd-table { width: max-content; max-width: 100%; justify-self: start; }
+  .sd-table { font-size: .8125rem; line-height: 1.2; }
+  .sd-table th button { min-height: 30px; padding: 0 14px 0 8px; font-size: .75rem; }
+  .sd-table td { padding: 2px 22px 2px 8px; white-space: nowrap; }
+  .sd-table td:last-child { padding-right: 4px; }
+  .sd-table .btn { min-height: 24px; padding: 0 10px; font-size: .75rem; }
+  .sd-table .sd-s, .sd-table .sd-tag { display: inline-block; padding: 3px 8px; font-size: .6875rem; }
+  .sd-p small { display: inline; margin-left: 6px; font-size: .6875rem; }
+  .sd-days { font-size: .8125rem; }
+  .sd-days th, .sd-days td { padding: 3px 0; font-size: .8125rem; }
+  .sd-days thead th { font-size: .75rem; }
+  .sd-days:not(.sd-sum) { max-width: 620px; }
+  .sd-days:not(.sd-sum) th:first-child { width: 92px; }
+  .sd-link { min-height: 22px; }
+  .sd-duo { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: 8px; }
+  .sd-tiles { gap: 8px; }
+  .sd-tile { display: flex; align-items: baseline; justify-content: center; gap: 8px; padding: 9px; }
+  .sd-tile b { font-size: 1.25rem; }
+  .sd-tile span { font-size: .8125rem; }
+  #sdBody .sd-pick .chip { min-height: 30px; font-size: .8125rem; }
+  .sd-teams { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+  .sd-team { padding: 7px 9px; font-size: .8125rem; }
+  .sd-team ul { gap: 1px; margin-top: 4px; font-size: .8125rem; line-height: 1.3; }
+  .sd-todo .btn { min-height: 30px; }
+}
