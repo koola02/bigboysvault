@@ -3,10 +3,12 @@
  * It can only see and change the Sheet it is in.
  * @OnlyCurrentDoc
  */
+const PEOPLE = ['Full Name', 'Role', 'SF Name', 'Email', 'Shift', 'AM/PM', 'Schedule', 'Team', 'Task', 'Slack Name', 'Status'];
+// how the lists come out of the website (and how their first tabs were)
 const AGENTS = ['Full Name', 'SF Name', 'Email', 'Shift', 'AM/PM', 'Schedule', 'Lead', 'Task', 'Slack Name', 'Status'];
 const LEADS = ['Full Name', 'Email', 'Shift', 'AM/PM', 'Schedule', 'Team', 'Slack Name', 'Status'];
 const DAYS = ['Sun - Wed', 'Mon - Thu', 'Tue - Fri', 'Wed - Sat', 'Thu - Sun', 'Fri - Mon', 'Sat - Tue'];
-const CHOICES = { 'Shift': DAYS, 'AM/PM': ['AM', 'PM'], 'Task': ['Multi Queue', 'Live Chat', 'FPOC'], 'Status': ['Active', 'Inactive'] };
+const CHOICES = { 'Role': ['Agent', 'Shift Lead'], 'Shift': DAYS, 'AM/PM': ['AM', 'PM'], 'Task': ['Multi Queue', 'Live Chat', 'FPOC'], 'Status': ['Active', 'Inactive'] };
 
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Shift Desk').addItem('Open Shift Desk', 'openShiftDesk').addSeparator().addItem('Bring In My Lists', 'openBringIn').addToUi();
@@ -40,51 +42,82 @@ function openBringIn() {
   SpreadsheetApp.getUi().showModalDialog(page, 'Bring In My Lists');
 }
 
-/* What was copied in Shift Desk becomes the tabs. Lists that are there already are only replaced when that was asked for. */
+/* What was copied in Shift Desk becomes the Sources tab. Lists that are there already are only replaced when that was asked for. */
 function bringIn(text, sure) {
   let all = null;
   try { all = JSON.parse(text); } catch (e) { all = null; }
   if (!all || all.kind !== 'shift-desk' || !all.agents || !all.agents.length) throw new Error('These are not your lists. In Shift Desk, click Copy My Lists, then paste here again.');
-  const book = SpreadsheetApp.getActive(), old = book.getSheetByName('Agents');
-  if (!sure && old && old.getLastRow() > 1) return { ask: true, say: 'You already have ' + (old.getLastRow() - 1) + ' agents here. This replaces all the lists in this Sheet.' };
-  table(book, 'Agents', AGENTS, all.agents);
-  liveChat(book);
-  table(book, 'Shift Leads', LEADS, all.leads);
-  table(book, 'Settings', ['Name', 'Value'], all.settings);
-  if (all.original.length) table(book, 'Original List', null, all.original);
-  book.setActiveSheet(book.getSheetByName('Agents'));
-  return { ask: false, say: 'Done: ' + all.agents.length + ' agents and ' + all.leads.length + ' Shift Leads. You can close this.' };
+  const book = SpreadsheetApp.getActive(), old = book.getSheetByName('Sources') ? inSources(book).people.length : rowsOf(book, 'Agents').length;
+  if (!sure && old) return { ask: true, say: 'You already have ' + old + ' people here. This replaces all the lists in this Sheet.' };
+  const named = (heads, l) => l.map((x) => { const o = {}; heads.forEach((h, i) => { o[h] = x[i]; }); return o; });
+  book.setActiveSheet(sources(book, named(AGENTS, all.agents), named(LEADS, all.leads), all.settings, all.original));
+  return { ask: false, say: 'Done: ' + all.agents.length + ' agents and ' + all.leads.length + ' Shift Leads, in the Sources tab. You can close this.' };
 }
 
-/* One tab: a heading that stays in sight, small rows, a filter on every column, and a list to choose from where there are only a few choices. */
-function table(book, name, heads, rows) {
-  const sheet = book.getSheetByName(name) || book.insertSheet(name, book.getNumSheets());
+/* A tab, each row by its headings, so the columns may stand in any order. */
+function rowsOf(book, name) { const s = book.getSheetByName(name); return s && s.getLastRow() > 1 ? byHeads(s.getDataRange().getDisplayValues()) : []; }
+function byHeads(l) { return l.slice(1).map((x) => { const o = {}; l[0].forEach((h, i) => { if (String(h).trim()) o[String(h).trim()] = x[i]; }); return o; }); }
+
+/* One tab for everything: the people, under them the settings, under those the list they were first given. Under, not
+   beside: a row that is filtered away or deleted is only ever that person's. */
+const ROOM = 20;      // empty rows for new people
+function sources(book, agents, leads, settings, original) {
+  const own = agents.concat(leads), known = PEOPLE.concat('Lead'), more = []; own.forEach((x) => Object.keys(x).forEach((h) => { if (!known.includes(h) && !more.includes(h)) more.push(h); }));
+  const heads = PEOPLE.concat(more), row = (x, role) => heads.map((h) => (h === 'Role' ? role : h === 'Team' ? x.Team || x.Lead : x[h])), people = agents.map((x) => row(x, 'Agent')).concat(leads.map((x) => row(x, 'Shift Lead')));
+  const top = people.length + ROOM + 2, end = top + settings.length + 2, l = [heads].concat(people, Array.from({ length: ROOM }, () => []), [['Settings', 'Value']], settings, original.length ? [[], ['Original List']].concat(original) : []);
+  const wide = Math.max(...l.map((x) => x.length)), all = l.map((x) => Array.from({ length: wide }, (_, i) => plain(x[i])));
+  // made under another name: half a tab is never taken for the real one
+  const there = book.getSheetByName('Sources'), sheet = there || book.getSheetByName('Sources (Making)') || book.insertSheet('Sources (Making)', 0);
   if (sheet.getFilter()) sheet.getFilter().remove();
+  if (sheet.getMaxRows() < all.length) sheet.insertRowsAfter(sheet.getMaxRows(), all.length - sheet.getMaxRows());
+  if (sheet.getMaxColumns() < wide) sheet.insertColumnsAfter(sheet.getMaxColumns(), wide - sheet.getMaxColumns());
   sheet.clear(); sheet.getRange(1, 1, sheet.getMaxRows(), sheet.getMaxColumns()).clearDataValidations();
-  const wide = Math.max(...(heads ? [heads] : []).concat(rows).map((x) => x.length)), all = (heads ? [heads] : []).concat(rows).map((x) => Array.from({ length: wide }, (_, i) => plain(x[i])));
-  const room = sheet.getRange(1, 1, all.length, wide);
-  room.setNumberFormat('@').setValues(all).setFontSize(9).setVerticalAlignment('middle').setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP);
-  if (heads) {
-    sheet.getRange(1, 1, 1, wide).setFontWeight('bold').setBackground('#1f2a4d').setFontColor('#ffffff'); sheet.setFrozenRows(1);
-    if (rows.length) heads.forEach((h, i) => { if (CHOICES[h]) sheet.getRange(2, i + 1, rows.length, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(CHOICES[h], true).setAllowInvalid(true).build()); });
-    if (rows.length && name !== 'Settings') room.createFilter();
-  }
-  if (name === 'Settings') { sheet.setColumnWidth(1, 200); sheet.setColumnWidth(2, 620); sheet.getRange(1, 2, all.length, 1).setWrapStrategy(SpreadsheetApp.WrapStrategy.WRAP); } else { sheet.setRowHeightsForced(1, all.length, 18); sheet.autoResizeColumns(1, wide); }
+  sheet.getRange(1, 1, all.length, wide).setNumberFormat('@').setValues(all).setFontSize(9).setVerticalAlignment('middle').setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP);
+  sheet.setRowHeightsForced(1, all.length, 18); heads.forEach((_, i) => sheet.setColumnWidth(i + 1, [170, 75, 170, 210, 75, 55, 80, 70, 80, 110, 60][i] || 100));
+  [1, top].concat(original.length ? [end] : []).forEach((r) => sheet.getRange(r, 1, 1, heads.length).setFontWeight('bold').setBackground('#1f2a4d').setFontColor('#ffffff')); sheet.setFrozenRows(1);
+  heads.forEach((h, i) => { if (CHOICES[h]) sheet.getRange(2, i + 1, people.length + ROOM, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(CHOICES[h], true).setAllowInvalid(true).build()); });
+  sheet.getRange(1, 1, people.length + ROOM + 1, heads.length).createFilter();
+  if (settings.length) { sheet.getRange(top + 1, 1, settings.length, 2).setVerticalAlignment('top').setWrapStrategy(SpreadsheetApp.WrapStrategy.OVERFLOW); sheet.autoResizeRows(top + 1, settings.length); }
+  if (!there) sheet.setName('Sources');
+  // the tabs there were before are kept, and say that they are the old ones
+  ['Agents', 'Live Chat', 'Shift Leads', 'Settings', 'Original List'].forEach((n) => { const o = book.getSheetByName(n); if (o && !book.getSheetByName(n + ' (Old)')) o.setName(n + ' (Old)'); });
   return sheet;
 }
 
-/* Those on Live Chat have a tab of their own. It follows the Agents tab by itself. */
-function liveChat(book) {
-  const name = 'Live Chat', sheet = book.getSheetByName(name) || book.insertSheet(name, book.getNumSheets()), last = AGENTS.length;
-  sheet.clear(); sheet.getRange(1, 1, 1, last).setValues([AGENTS]).setFontWeight('bold').setBackground('#1f2a4d').setFontColor('#ffffff'); sheet.setFrozenRows(1);
-  sheet.getRange(2, 1).setFormula('=IFERROR(FILTER(Agents!A2:J, Agents!H2:H="Live Chat"), "Nobody yet")');
-  sheet.getRange(1, 1, 40, last).setFontSize(9); sheet.setRowHeightsForced(1, 40, 18); [170, 170, 210, 75, 55, 80, 70, 80, 110, 60].forEach((w, i) => sheet.setColumnWidth(i + 1, w));
+/* The Sources tab, in its parts. `from` and `to` are the rows of the settings. */
+function inSources(book) {
+  const l = book.getSheetByName('Sources').getDataRange().getDisplayValues(), at = (n) => l.findIndex((x, i) => i && String(x[0]).trim() === n), top = at('Settings'), end = at('Original List');
+  if (top < 0) throw new Error('In the Sources tab, the line that says Settings is missing. Press Ctrl+Z there until it is back, then open Shift Desk again.');
+  return { people: byHeads(l.slice(0, top)).filter((x) => x['Full Name']), settings: l.slice(top + 1, end < 0 ? l.length : end).map((x, i) => [x[0], x[1], top + 2 + i]).filter((x) => x[0]), top: top + 1 };
+}
+
+/* A tab with headings that stay in sight. */
+function table(book, name, heads) {
+  const sheet = book.insertSheet(name, book.getNumSheets());
+  sheet.getRange(1, 1, 1, heads.length).setNumberFormat('@').setValues([heads]).setFontSize(9).setFontWeight('bold').setBackground('#1f2a4d').setFontColor('#ffffff'); sheet.setFrozenRows(1);
+  return sheet;
 }
 
 /* ---- The page. It is sent in one piece with what is in the tabs, and saves by itself. */
 const SHIFTS = [['leaves', 'Leaves'], ['vr', 'VR POC'], ['rdot', 'RDOT'], ['lates', 'Lates'], ['ob', 'OB'], ['huddle', 'Huddle'], ['fyi', 'FYIs'], ['notable', 'Other Issues'], ['backlog', 'Queues Backlog'], ['edit', 'Task Allocation Edits'], ['ends', 'Endorsement Edits'], ['narr', 'Narrative Edits']];
 
+// A first small window measures the screen, then the desk opens in one that fills it: Google puts a window in the
+// middle and lets nobody say where, so as wide as the screen is also as far left as it goes.
 function openShiftDesk() {
+  const page = HtmlService.createHtmlOutput(`
+    <body style="margin:0;background:#0e1630;color:#f4f1ea;font:15px Arial,sans-serif">
+    <p id="wait" style="padding:24px;margin:0">Opening Shift Desk...</p>
+    <script>
+      const wide = window.outerWidth || screen.availWidth, high = window.outerHeight || screen.availHeight;
+      google.script.run
+        .withFailureHandler(function (e) { document.getElementById('wait').textContent = e.message; })
+        .deskWindow(Math.max(700, Math.min(2400, wide - 60)), Math.max(420, Math.min(1500, high - 230)));
+    </script></body>`).setWidth(320).setHeight(80);
+  SpreadsheetApp.getUi().showModelessDialog(page, 'Shift Desk');
+}
+
+// The Sheet can be used while it is open (modeless), and Minimize makes it a small bar.
+function deskWindow(wide, high) {
   const page = HtmlService.createHtmlOutput(`
     <body style="margin:0;background:#0e1630;color:#f4f1ea;font:15px Arial,sans-serif">
     <p id="wait" style="padding:24px">Opening Shift Desk...</p>
@@ -97,8 +130,8 @@ function openShiftDesk() {
         })
         .withFailureHandler(function (e) { document.getElementById('wait').textContent = e.message; })
         .deskParts();
-    </script></body>`).setWidth(1280).setHeight(640);
-  SpreadsheetApp.getUi().showModalDialog(page, 'Shift Desk');
+    </script></body>`).setWidth(wide).setHeight(high);
+  SpreadsheetApp.getUi().showModelessDialog(page, 'Shift Desk');
 }
 
 function deskParts() {
@@ -106,31 +139,36 @@ function deskParts() {
   return { style: BASE_STYLE + DESK_STYLE, code: '(' + deskPage + ')();', start: '(' + sheetStart + ')();', data: JSON.stringify(data), body: '<section class="sd" id="shiftDesk"><div class="sd-top"><span class="sd-state" id="sdState" role="status"></span><button type="button" id="sdUndo" hidden></button></div><div id="sdBody"></div></section>' };
 }
 
-/* What is in the tabs, each row by its headings, so the columns may stand in any order. */
+/* What is in the tabs. The tabs of before become the Sources tab the first time. */
 function readDesk() {
   const book = SpreadsheetApp.getActive(), settings = {}, shifts = {};
-  const rows = (name) => { const s = book.getSheetByName(name); if (!s || s.getLastRow() < 2) return []; const [heads, ...l] = s.getDataRange().getDisplayValues(); return l.map((x) => { const o = {}; heads.forEach((h, i) => { o[String(h).trim()] = x[i]; }); return o; }); };
-  rows('Settings').forEach((x) => { if (x.Name) settings[x.Name] = x.Value; });
-  rows('Shifts').slice(-40).forEach((x) => { if (!x.Shift) return; const o = shifts[x.Shift] = {}; SHIFTS.forEach(([k, h]) => { o[k] = x[h] || ''; }); });
-  return { agents: rows('Agents').filter((x) => x['Full Name']), leads: rows('Shift Leads').filter((x) => x['Full Name']), settings, shifts };
+  if (!book.getSheetByName('Sources')) {
+    const agents = rowsOf(book, 'Agents').filter((x) => x['Full Name']), first = book.getSheetByName('Original List'); if (!agents.length) return { agents, leads: [], settings, shifts };
+    sources(book, agents, rowsOf(book, 'Shift Leads').filter((x) => x['Full Name']), rowsOf(book, 'Settings').filter((x) => x.Name).map((x) => [x.Name, x.Value]), first && first.getLastRow() ? first.getDataRange().getDisplayValues() : []);
+  }
+  const { people, settings: lines } = inSources(book), lead = (x) => /^shift lead$/i.test(String(x.Role || '').trim());
+  lines.forEach(([k, v]) => { settings[k] = v; });
+  rowsOf(book, 'Shifts').slice(-40).forEach((x) => { if (!x.Shift) return; const o = shifts[x.Shift] = {}; SHIFTS.forEach(([k, h]) => { o[k] = x[h] || ''; }); });
+  return { agents: people.filter((x) => !lead(x)), leads: people.filter(lead), settings, shifts };
 }
 
-/* Only what was changed comes here: the row of a shift, and lines of the Settings tab. */
+/* Only what was changed comes here: the row of a shift, and lines of the settings. */
 function saveDesk(text) {
   const { shifts, settings } = JSON.parse(text), book = SpreadsheetApp.getActive(), heads = ['Shift'].concat(SHIFTS.map((x) => x[1]));
   Object.keys(shifts).concat(Object.keys(settings)).forEach((k) => { const v = shifts[k] || { v: settings[k] }; Object.keys(v).forEach((f) => { if (String(v[f]).length > 49000) throw new Error('That is too long for one cell of a Google Sheet. Please make it shorter.'); }); });
   if (Object.keys(shifts).length) {
-    const sheet = book.getSheetByName('Shifts') || table(book, 'Shifts', heads, []), have = sheet.getDataRange().getDisplayValues(), order = have[0].map((h) => String(h).trim());
+    const sheet = book.getSheetByName('Shifts') || table(book, 'Shifts', heads), have = sheet.getDataRange().getDisplayValues(), order = have[0].map((h) => String(h).trim());
     Object.keys(shifts).sort().forEach((id) => {
       let i = have.findIndex((x, n) => n && x[0] === id); if (i < 0) { i = have.length; have.push([id]); }
       const row = order.map((h, c) => { const of = SHIFTS.find((x) => x[1] === h); return plain(h === 'Shift' ? id : of ? shifts[id][of[0]] : have[i][c]); });
       sheet.getRange(i + 1, 1, 1, row.length).setNumberFormat('@').setValues([row]).setFontSize(9).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP); sheet.setRowHeightsForced(i + 1, 1, 18);
     });
   }
-  if (Object.keys(settings).length) {
-    const sheet = book.getSheetByName('Settings') || table(book, 'Settings', ['Name', 'Value'], []), have = sheet.getDataRange().getDisplayValues();
-    Object.keys(settings).forEach((k) => { let i = have.findIndex((x, n) => n && x[0] === k); if (i < 0) { i = have.length; have.push([k]); } sheet.getRange(i + 1, 1, 1, 2).setNumberFormat('@').setValues([[plain(k), plain(settings[k])]]).setFontSize(9); });
-  }
+  Object.keys(settings).forEach((k) => {
+    const sheet = book.getSheetByName('Sources'), now = inSources(book), have = now.settings.find((x) => x[0] === k); let row = have && have[2];
+    if (!row) { const last = now.settings.length ? now.settings[now.settings.length - 1][2] : now.top; sheet.insertRowsAfter(last, 1); row = last + 1; }
+    sheet.getRange(row, 1, 1, 2).setNumberFormat('@').setValues([[plain(k), plain(settings[k])]]).setFontSize(9); sheet.autoResizeRows(row, 1);
+  });
   return true;
 }
 
@@ -143,7 +181,7 @@ function sheetStart() {
     const { days, hours: span, shift } = window.shiftDesk, S = d.settings;
     const one = (x, lead, id) => {
       const half = key(x['AM/PM']) === 'am' ? 'AM' : key(x['AM/PM']) === 'pm' ? 'PM' : shift(x.Schedule || ''), h = span(x.Schedule || ''), of = hours.find((y) => y.lead === lead && y.pm === (half === 'PM')), own = h && (h[0] !== of.from || h[1] !== of.to), name = x['Full Name'].trim(), sf = (x['SF Name'] || '').trim();
-      return { id, name, alias: key(sf) === key(name) ? '' : sf, lead, task: lead ? '' : { 'live chat': 'chat', fpoc: 'fpoc' }[key(x.Task)] || '', tag: (x['Slack Name'] || '').trim().replace(/^@/, ''), days: /^every ?day$/i.test((x.Shift || '').trim()) ? 127 : days(x.Shift || ''), shift: half, team: (x[lead ? 'Team' : 'Lead'] || '').trim(), off: key(x.Status) === 'inactive', from: own ? h[0] : null, to: own ? h[1] : null };
+      return { id, name, alias: key(sf) === key(name) ? '' : sf, lead, task: lead ? '' : { 'live chat': 'chat', fpoc: 'fpoc' }[key(x.Task)] || '', tag: (x['Slack Name'] || '').trim().replace(/^@/, ''), days: /^every ?day$/i.test((x.Shift || '').trim()) ? 127 : days(x.Shift || ''), shift: half, team: (x.Team || '').trim(), off: key(x.Status) === 'inactive', from: own ? h[0] : null, to: own ? h[1] : null };
     };
     const people = [...d.agents.map((x, i) => one(x, false, i + 1)), ...d.leads.map((x, i) => one(x, true, 10001 + i))], me = people.find((p) => p.lead && key(p.name) === key(S['My Name'])), messages = [];
     for (let i = 1; S[`Message ${i} Name`] || S[`Message ${i} Text`]; i++) messages.push({ id: i, name: S[`Message ${i} Name`] || `Message ${i}`, top: S[`Message ${i} Text`] || '', tasks: /^from/i.test(S[`Message ${i} Report Under It`] || '') });
@@ -163,6 +201,12 @@ function sheetStart() {
     last = desk; return { rev: what.rev + 1, desk, undo: false };
   };
   window.bbvToast = (msg, bad) => { let t = document.querySelector('.cart-toast'); if (!t) { t = document.createElement('div'); t.className = 'cart-toast'; t.setAttribute('role', 'status'); document.body.append(t); } t.textContent = msg; t.classList.toggle('bad', !!bad); t.classList.add('on'); clearTimeout(window.bbvToast.t); window.bbvToast.t = setTimeout(() => t.classList.remove('on'), 3200); };
+  // Minimize: the window becomes a small bar over the desk, which stays as it is underneath (as wide as it was, so
+  // nothing in it moves), and the button on the bar brings it back
+  const host = google.script.host, down = document.createElement('button'), bar = document.createElement('div'), up = document.createElement('button'); let was = null;
+  down.type = up.type = 'button'; down.className = 'btn ghost sm desk-down'; down.textContent = 'Minimize'; bar.className = 'desk-bar'; bar.hidden = true; up.className = 'btn sm'; up.textContent = 'Open Shift Desk'; bar.append(up); document.body.append(down, bar);
+  down.onclick = () => { was = { w: innerWidth, h: innerHeight, y: scrollY }; document.body.style.width = `${document.body.clientWidth}px`; document.documentElement.classList.add('desk-small'); bar.hidden = false; host.setHeight(52); host.setWidth(240); up.focus(); if (host.editor) host.editor.focus(); };
+  up.onclick = () => { host.setWidth(was.w); host.setHeight(was.h); const back = () => { if (innerWidth < was.w - 20 && tries++ < 40) return setTimeout(back, 25); document.documentElement.classList.remove('desk-small'); document.body.style.width = ''; bar.hidden = true; scrollTo(0, was.y); down.focus({ preventScroll: true }); }; let tries = 0; back(); };
   // a window in a Sheet may not write to the clipboard by itself: the older way is let through
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => { const a = document.createElement('textarea'), y = scrollY; a.value = text; a.style.cssText = 'position:fixed;top:0;left:0;opacity:0'; document.body.append(a); a.select(); const ok = document.execCommand('copy'); a.remove(); scrollTo(0, y); if (!ok) throw new Error('no'); } } });
 }
@@ -181,7 +225,8 @@ input[type="text"], select, textarea { padding: 8px 12px; border: 1px solid var(
 input::placeholder, textarea::placeholder { color: #a2adc6; } input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
 .chip { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border: 0; border-radius: var(--pill); background: var(--surface-3); color: var(--text); font: 600 .875rem/1 var(--font); }
 .cart-toast { position: fixed; z-index: 999; left: 50%; bottom: 24px; padding: 12px 16px; border-radius: var(--r-sm); background: #f4f1ea; color: #14203f; font-weight: 600; opacity: 0; translate: -50% 10px; transition: opacity .15s, translate .15s; pointer-events: none; } .cart-toast.on { opacity: 1; translate: -50% 0; } .cart-toast.bad { background: #ffd8d2; }
-.sd { padding: 10px 12px 16px; } .sd-top { position: absolute; z-index: 2; top: 18px; right: 26px; pointer-events: none; } .me-empty { padding: 12px; }
+.sd { padding: 10px 12px 16px; } .sd-top { position: absolute; z-index: 2; top: 14px; right: 124px; pointer-events: none; } .desk-down { position: absolute; z-index: 2; top: 15px; right: 22px; }
+.desk-bar { position: fixed; z-index: 9999; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--bg); } .desk-bar[hidden] { display: none; } html.desk-small { overflow: hidden; } .me-empty { padding: 12px; }
 `;
 
 /*:DESK:*/
