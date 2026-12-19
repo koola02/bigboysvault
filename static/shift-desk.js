@@ -237,6 +237,12 @@
   }
   // The report from the tasks on.
   const tasksOf = (t) => { const i = t.search(/^[ \t]*multi queue task\b/im), hc = /^[ \t]*total hc\b.*\n+/im.exec(t); return i >= 0 ? t.slice(i) : hc ? t.slice(hc.index + hc[0].length) : t; };
+  /* "Full Name - 2 mins (Team Red)": somebody's line with their team at the end, from the team list, or as it was typed. */
+  const WITH_TEAM = /\s*\(\s*team\b[^)]*\)/i, SUDDEN = /\b[se]l(?:[12]h)?\b/i;      // (the leaves nobody planned: SL and EL)
+  function withTeam(y) {
+    const own = WITH_TEAM.exec(y.beside), t = own ? squash(own[0]) : y.p && y.p.team && !y.p.lead ? `(${/^team\b/i.test(y.p.team) ? '' : 'Team '}${y.p.team})` : '', rest = y.beside.replace(WITH_TEAM, '').trimEnd().replace(/^\s*(?=\d)/, ' - ');
+    return `${y.name}${rest}${t && ` ${t}`}`;
+  }
   const RULE = '-----------------------------------';
   /* What was typed under a heading the report has itself: without that heading. */
   const under = (t, ...heads) => { const l = String(t || '').replace(/[ \t]+$/gm, '').split('\n'); while (l.length && (!l[0].trim() || heads.some((h) => h.test(l[0].trim())))) l.shift(); return l.join('\n').trimEnd(); };
@@ -270,14 +276,14 @@
   }
   /* The endorsement: the shift in a few lines, who was away, late or too long on a break, and what was typed in; then the tasks and the queues. `x`: the report. */
   function endorse(d, v, typed, x) {
-    const list = (n, l) => [n, ...(l.length ? l : ['None']).map((t) => `• ${t}`)], team = (y) => `${y.name}${y.p && y.p.team && !y.p.lead && !/\bteam\b/i.test(y.beside) ? ` (Team ${y.p.team})` : ''}${y.beside}`, all = d.people.filter((p) => !p.off), lates = names(all, typed.lates), ob = names(all, typed.ob);
+    const list = (n, l) => [n, ...(l.length ? l : ['None']).map((t) => `• ${t}`)], all = d.people.filter((p) => !p.off), lates = names(all, typed.lates), ob = names(all, typed.ob);
     const mins = (y) => { const t = y.beside.replace(/\([^)]*\)/g, ' '), h = /(\d+)\s*h/i.exec(t), m = /(\d+)\s*m/i.exec(t) || (!h && /(\d+)/.exec(t)); return (h ? +h[1] * 60 : 0) + (m ? +m[1] : 0); }, lost = ob.reduce((a, y) => a + mins(y), 0);
     const kinds = new Map(); x.leaves.forEach((y) => { const m = new RegExp(`\\b${LEAVE}(?:[12]h)?\\b`, 'i').exec(y.beside), k = m ? m[0] : 'Other'; kinds.set(k, (kinds.get(k) || 0) + 1); });
     const some = (n, more) => (n ? `${n}${more ? ` (${more})` : ''}` : 'None'), huddle = under(typed.huddle, /^updates (?:and|&) activities:?$/i, /^huddle:?$/i), fyi = under(typed.fyi, /^\W*fyis?( on sls?( end)?)?:?\W*$/i), backlog = tidy(typed.backlog), piece = (n, t) => (t.trim() ? [RULE, n, '', t] : []);
     const tasks = [`Multi Queue: ${x.n.multi}`, x.n.vr && `VR POC: ${x.n.vr}`, `Live Chat: ${x.n.chat}`, x.n.rdot && `RDOT: ${x.n.rdot}`].filter(Boolean).join(' | ');
-    const auto = ['ENDORSEMENT REPORT', x.title, '', `SLs on shift: ${x.leads.join(', ') || 'NA'}`, `FPOC: ${x.fpoc.join(', ') || 'NA'}`, RULE, 'SHIFT SUMMARY', '', `• Total headcount: ${x.total}`, `• ${tasks}`, `• Leaves: ${some(x.leaves.length, [...kinds].map(([k, n]) => `${n} ${k}`).join(', '))}`, `• Late logins: ${some(lates.length)}`, `• Overbreaks: ${some(ob.length, `${lost} mins lost in total`)}`,
-      RULE, 'ATTENDANCE', '', ...list('Planned/Unplanned Leaves', x.leaves.map((y) => y.line)), '', ...list('Late Logins', lates.map(team)), '', ...list('Overbreaks', ob.map(team)), ...piece('HUDDLE UPDATES & ACTIVITIES', huddle), ...piece('FYIs ON SLs END', fyi), ...piece('OTHER ISSUES/NOTABLES', under(typed.notable, /^other issues\W*notables?:?$/i)), ...piece('TASK ALLOCATION', tasksOf(x.text)), ...piece('QUEUES BACKLOG SUMMARY', backlog)].join('\n'), w = typed.ends ? weave(typed.ends, auto) : { text: auto, left: [] };
     const pm = v.shift === 'PM', of = d.hours.find((h) => !h.lead && h.pm === pm), late = lates.reduce((a, y) => a + lateBy(y, y.p && y.p.from != null ? y.p.from : of ? of.from : pm ? 1200 : 480), 0);
+    const auto = ['ENDORSEMENT REPORT', x.title, '', `SLs on shift: ${x.leads.join(', ') || 'NA'}`, `FPOC: ${x.fpoc.join(', ') || 'NA'}`, RULE, 'SHIFT SUMMARY', '', `• Total headcount: ${x.total}`, `• ${tasks}`, `• Leaves: ${some(x.leaves.length, [...kinds].map(([k, n]) => `${n} ${k}`).join(', '))}`, `• Late logins: ${some(lates.length, `${late} mins`)}`, `• Overbreaks: ${some(ob.length, `${lost} mins`)}`, `• Total lost hours: ${late + lost} mins`,
+      RULE, 'ATTENDANCE', '', ...list('Planned/Unplanned Leaves', x.leaves.map((y) => y.line)), '', ...list('Late Logins', lates.map(withTeam)), '', ...list('Overbreaks', ob.map(withTeam)), ...piece('HUDDLE UPDATES & ACTIVITIES', huddle), ...piece('FYIs ON SLs END', fyi), ...piece('OTHER ISSUES/NOTABLES', under(typed.notable, /^other issues\W*notables?:?$/i)), ...piece('TASK ALLOCATION', tasksOf(x.text)), ...piece('QUEUES BACKLOG SUMMARY', backlog)].join('\n'), w = typed.ends ? weave(typed.ends, auto) : { text: auto, left: [] };
     const tale = narrate((d.starts && d.starts.narrative) || '', { chat: x.n.chat, leaves: x.leaves.length, kinds: [...kinds].map(([k, n]) => `${n} ${k}`).join(', '), lates: lates.length, ob: ob.length, lost: lost + late, pm: v.shift }), narr = { auto: tale, ...(typed.narr ? renew(typed.narr, tale) : { text: tale, left: [] }) };
     return { ...w, auto, narr, late, count: { lates: lates.length, ob: ob.length }, lost, odd: { lates: lates.filter((y) => !y.p).map((y) => y.name), ob: ob.filter((y) => !y.p).map((y) => y.name) } };
   }
@@ -289,7 +295,7 @@
   /* The report: who has a shift that day, agents by what they do, and what was typed in by hand. Those on leave are out of the rest, but for half a day; the VR POCs are out of the
      queues; those on rest day overtime are added. What is left blank isn't in it. The PM shift is the GY shift in it. `odd`: what to look at again. */
   function report(d, { date, shift: half }, typed = {}) {
-    const day = new Date(`${date}T00:00:00Z`), team = d.people.filter((p) => !p.off), due = team.filter((p) => p.shift === half && p.days & (1 << day.getUTCDay())), [leaves, vr, rdot] = ['leaves', 'vr', 'rdot'].map((k) => names(team, typed[k]));
+    const day = new Date(`${date}T00:00:00Z`), team = d.people.filter((p) => !p.off), due = team.filter((p) => p.shift === half && p.days & (1 << day.getUTCDay())), [leaves, vr, rdot] = ['leaves', 'vr', 'rdot'].map((k) => names(team, typed[k]).map((x) => (k === 'leaves' && SUDDEN.test(x.beside) ? { ...x, line: withTeam(x) } : x)));
     const away = new Set(leaves.filter((x) => !x.half).map((x) => x.p)), on = due.filter((p) => !away.has(p)), agents = on.filter((p) => !p.lead).sort((a, b) => a.name.localeCompare(b.name)), poc = new Set(vr.map((x) => x.p)), by = (t) => agents.filter((p) => (p.task || '') === t).map((p) => p.name);
     const bosses = on.filter((p) => p.lead).sort((a, b) => (b.id === d.me) - (a.id === d.me) || a.name.localeCompare(b.name)), leads = bosses.map((p) => p.name.split(' ')[0]), fpoc = by('fpoc'), multi = agents.filter((p) => !p.task && !poc.has(p)).map((p) => p.name), chat = by('chat'), more = rdot.filter((x) => !x.p || !on.includes(x.p));
     const some = (name, l) => (l.length ? ['', `${name}: ${l.length}`, ...l.map((x) => x.line || x)] : []), total = agents.length + more.filter((x) => !x.p || !x.p.lead).length;
@@ -312,7 +318,7 @@
     made.message = (m) => [m.top.replace(/\[(evening|gy|pm|sls|poc)\]/gi, (_, k) => blanks[k.toLowerCase()]).replace(/[ \t]+$/gm, '').trimEnd(), '', m.tasks ? tasksOf(made.text) : made.text].join('\n').trimStart(); made.settle = (before, after) => recount(before, after, at);
     return made;
   }
-  window.shiftDesk = { report, endorse, weave, renew, narrate, lateBy, tidy, shiftFor, names, find, read, merge, mend, unpack, days, hours, shift, spell, nowIs };      // (for the checks: tests/browser/shift-desk.mjs)
+  window.shiftDesk = { report, endorse, withTeam, weave, renew, narrate, lateBy, tidy, shiftFor, names, find, read, merge, mend, unpack, days, hours, shift, spell, nowIs };      // (for the checks: tests/browser/shift-desk.mjs)
 
   // ---------------------------------------------------------------- the page
   const root = $('shiftDesk'); if (!root) return;
@@ -335,7 +341,8 @@
     if (busy) return false; busy = true; say(doing);
     try { const j = await ask(url, what); ({ rev, desk } = j); undo.hidden = !j.undo; say(done); return true; } catch (e) { say(not, true); toast(e.message, true); return false; } finally { busy = false; }
   }
-  const keep = (change) => send(DATA, { rev, desk: { ...desk, ...change } }, 'Saving…', 'Saved', 'Not Saved');
+  // (what was typed while it was being saved is saved next: not "Saved" yet)
+  const keep = async (change) => { const ok = await send(DATA, { rev, desk: { ...desk, ...change } }, 'Saving…', 'Saved', 'Not Saved'); if (ok && unkept()) say('Typing…'); return ok; };
   undo.onclick = async () => { if (await send('/me/shift-desk/undo', { rev }, 'Going back…', 'Last Change Undone', 'Not Undone')) { typed = null; draw(); } };
 
   const text = (v, ph = '') => { const i = el('input'); i.type = 'text'; i.value = v || ''; i.placeholder = ph; i.maxLength = 80; i.autocomplete = 'off'; return i; };
@@ -480,7 +487,7 @@
     else {
       const c = el('div', 'sd-work'), l = el('div', 'sd-col'), m = el('div', 'sd-col'), two = el('div', 'sd-line2');
       l.append(hand('Task Allocation', 'edit', (x) => x), line('leaves', 'Planned/Unplanned Leaves', 'One name on each line:\nFull Name - VL\nHalf day: add 1H or 2H, like VL1H'), line('vr', 'VR POC', 'One name on each line'), line('rdot', 'RDOT', 'One name on each line. Added to the Total HC.'));
-      two.append(log('lates', 'Lates', 'One name on each line:\nFull Name - 8:15 PM', (_, e) => n(e.count.lates)), log('ob', 'OB', 'One name on each line:\nFull Name - 9 mins', (_, e) => (e.count.ob ? ` (${e.count.ob}, ${e.lost} mins)` : '')));
+      two.append(log('lates', 'Lates', 'One name on each line:\nFull Name - 15 mins', (_, e) => (e.count.lates ? ` (${e.count.lates}, ${e.late} mins)` : '')), log('ob', 'OB', 'One name on each line:\nFull Name - 9 mins', (_, e) => (e.count.ob ? ` (${e.count.ob}, ${e.lost} mins)` : '')));
       m.append(two, box('huddle', 'Huddle Updates & Activities', 'Type Or Paste Here', ''), box('fyi', 'FYIs On SLs End', 'Type Or Paste Here', ''), box('notable', 'Other Issues/Notables', 'Type Or Paste Here', ''), box('backlog', 'Queues Backlog Summary', 'Type Or Paste Here', ''), hand('EOS Attendance Narrative', 'narr', (_, e) => e.narr, btn('Edit Wording', 'ghost sm', async () => { if (await flush()) narrative(); }))); c.append(l, m, hand('Endorsement Report', 'ends', (_, e) => e)); body.append(c);
     }
     show();
