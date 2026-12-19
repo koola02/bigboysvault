@@ -190,13 +190,13 @@
     const list = (n, l) => [n, ...(l.length ? l : ['None']).map((t) => `• ${t}`)], all = d.people.filter((p) => !p.off), lates = names(all, typed.lates), ob = names(all, typed.ob);
     const mins = (y) => { const t = y.beside.replace(/\([^)]*\)/g, ' '), h = /(\d+)\s*h/i.exec(t), m = /(\d+)\s*m/i.exec(t) || (!h && /(\d+)/.exec(t)); return (h ? +h[1] * 60 : 0) + (m ? +m[1] : 0); }, lost = ob.reduce((a, y) => a + mins(y), 0);
     const kinds = new Map(); x.leaves.forEach((y) => { const m = new RegExp(`\\b${LEAVE}(?:[12]h)?\\b`, 'i').exec(y.beside), k = m ? m[0] : 'Other'; kinds.set(k, (kinds.get(k) || 0) + 1); });
-    const huddle = under(typed.huddle, /^updates (?:and|&) activities:?$/i, /^huddle:?$/i), fyi = under(typed.fyi, /^\W*fyis?( on sls?( end)?)?:?\W*$/i), backlog = tidy(typed.backlog), piece = (n, t) => (t.trim() ? [RULE, n, '', t] : []);
+    const huddle = under(typed.huddle, /^updates (?:and|&) activities:?$/i, /^huddle:?$/i), fyi = under(typed.fyi, /^\W*fyis?( on sls?( end)?)?:?\W*$/i), backlog = tidy(typed.backlog), notable = under(typed.notable, /^other issues\W*notables?:?$/i), piece = (n, t) => (t.trim() ? [RULE, n, '', t] : []);
     const tasks = [`Multi Queue: ${x.n.multi}`, x.n.vr && `VR POC: ${x.n.vr}`, `Live Chat: ${x.n.chat}`, x.n.rdot && `RDOT: ${x.n.rdot}`].filter(Boolean).join(' | ');
     const pm = v.shift === 'PM', of = d.hours.find((h) => !h.lead && h.pm === pm), late = lates.reduce((a, y) => a + lateBy(y, y.p && y.p.from != null ? y.p.from : of ? of.from : pm ? 1200 : 480), 0);
     const tale = narrate((d.starts && d.starts.narrative) || '', { chat: x.n.chat, leaves: x.leaves.length, kinds: [...kinds].map(([k, n]) => `${n} ${k}`).join(', '), lates: lates.length, ob: ob.length, lost: lost + late, pm: v.shift }), narr = { auto: tale, ...(typed.narr ? renew(typed.narr, tale) : { text: tale, left: [] }) };
     const auto = ['ENDORSEMENT REPORT', x.title, '', `SLs on shift: ${x.leads.join(', ') || 'NA'}`, `FPOC: ${x.fpoc.join(', ') || 'NA'}`, ...(x.poc.length ? [`POC: ${x.poc.join(', ')}`] : []), `Total headcount: ${x.total}`, tasks, RULE, ...narr.text.split('\n'),
-      RULE, 'ATTENDANCE', '', ...list('Planned/Unplanned Leaves', x.leaves.map((y) => y.line)), '', ...list('Late Logins', lates.map(withTeam)), '', ...list('Overbreaks', ob.map(withTeam)), ...piece('HUDDLE UPDATES & ACTIVITIES', huddle), ...piece('FYIs ON SLs END', fyi.trim() ? fyi : '• None'), ...piece('OTHER ISSUES/NOTABLES', under(typed.notable, /^other issues\W*notables?:?$/i)), ...piece('TASK ALLOCATION', tasksOf(x.text)), ...piece('QUEUES BACKLOG SUMMARY', backlog || '• None')].join('\n'), w = typed.ends ? weave(typed.ends, auto) : { text: auto, left: [] };
-    return { ...w, auto, narr, late, count: { lates: lates.length, ob: ob.length }, lost, odd: { lates: lates.filter((y) => !y.p).map((y) => y.name), ob: ob.filter((y) => !y.p).map((y) => y.name) } };
+      RULE, 'ATTENDANCE', '', ...list('Planned/Unplanned Leaves', x.leaves.map((y) => y.line)), '', ...list('Late Logins', lates.map(withTeam)), '', ...list('Overbreaks', ob.map(withTeam)), ...piece('HUDDLE UPDATES & ACTIVITIES', huddle), ...piece('FYIs ON SLs END', fyi.trim() ? fyi : '• None'), ...piece('OTHER ISSUES/NOTABLES', notable), ...piece('TASK ALLOCATION', tasksOf(x.text)), ...piece('QUEUES BACKLOG SUMMARY', backlog || '• None')].join('\n'), w = typed.ends ? weave(typed.ends, auto) : { text: auto, left: [] };
+    return { ...w, auto, narr, late, parts: { huddle, fyi, notable, backlog: typed.backlog || '', lates: lates.map(withTeam), ob: ob.map(withTeam) }, count: { lates: lates.length, ob: ob.length }, lost, odd: { lates: lates.filter((y) => !y.p).map((y) => y.name), ob: ob.filter((y) => !y.p).map((y) => y.name) } };
   }
   /* Which shift somebody's report is for, at a moment: their own (AM or PM), and for the PM shift until noon the one that began yesterday. */
   function shiftFor(half, when = new Date()) {
@@ -215,7 +215,7 @@
     const title = `${day.toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })} | ${half === 'PM' ? 'GY' : 'AM'} Shift`, text = [title, '', `SLs on shift: ${leads.join(' ') || 'NA'}`, '', `FPOC: ${fpoc.join(', ') || 'NA'}`, ...(forDay.length ? [`POC: ${forDay.map((x) => x.line).join(', ')}`] : []), ...some('Planned/Unplanned Leaves', leaves), '', `Total HC: ${total}`, '', `MULTI QUEUE TASK: ${multi.length}`, ...multi, ...some('VR POC', vr), '', `LIVE CHAT RV: ${chat.length}`, ...chat, ...some('RDOT', rdot)].join('\n');
     const tell = (l, f, why) => { const x = l.filter(f).map((y) => y.name); return x.length ? [`${why}: ${x.join(', ')}`] : []; }, strange = (l) => tell(l, (x) => !x.p, 'Not on your team list'), extra = new Set(more.map((x) => x.p));
     const odd = { poc: [...strange(forDay), ...tell(forDay, (x) => x.p && away.has(x.p), 'On leave'), ...tell(forDay, (x) => x.p && !away.has(x.p) && !on.includes(x.p) && !extra.has(x.p), 'No shift that day')], leaves: [...strange(leaves), ...tell(leaves, (x) => x.p && !due.includes(x.p), 'No shift that day anyway')], vr: [...strange(vr), ...tell(vr, (x) => x.p && away.has(x.p), 'On leave'), ...tell(vr, (x) => x.p && !away.has(x.p) && !on.includes(x.p) && !extra.has(x.p), 'No shift that day, so not in the total')], rdot: [...strange(rdot), ...tell(rdot, (x) => x.p && on.includes(x.p), 'Has a shift already, so not counted twice')] };
-    const made = { text, auto: text, title, total, leads, fpoc, poc: forDay.map((x) => x.line), leaves, n: { multi: multi.length, vr: vr.length, chat: chat.length, rdot: rdot.length }, multi, chat, count: { poc: forDay.length, leaves: leaves.length, vr: vr.length, rdot: rdot.length }, odd };
+    const made = { text, auto: text, title, total, leads, fpoc, poc: forDay.map((x) => x.line), leaves, n: { multi: multi.length, vr: vr.length, chat: chat.length, rdot: rdot.length }, multi, chat, vr: vr.map((x) => x.line), rdot: rdot.map((x) => x.line), count: { poc: forDay.length, leaves: leaves.length, vr: vr.length, rdot: rdot.length }, odd };
     const at = { team: new Set(d.people.flatMap((p) => [key(p.name), key(p.alias)]).filter(Boolean)), skip: new Set([...vr.filter((x) => x.p && !away.has(x.p) && !on.includes(x.p) && !extra.has(x.p)), ...more.filter((x) => x.p && x.p.lead)].map((x) => key(x.name))) };
     let sls = [...bosses.filter((p) => p.id !== d.me), ...bosses.filter((p) => p.id === d.me)], pocs = agents.filter((p) => p.task === 'fpoc'), day1 = forDay.map((x) => x.p || { name: x.name });
     // changed by hand: everything that is made from the report is made from that
@@ -223,6 +223,7 @@
       const t = carry(typed.edit, text, at), l = parts(t), own = parts(text), of = (name) => headed(l, name), rest = (name) => { const x = of(name); return x ? x.rest : ''; }, n = (name) => { const x = of(name); return x ? (/^\d+/.test(x.rest) ? parseInt(x.rest, 10) : namesIn(x, at).size) : 0; }, same = (name) => rest(name) === (headed(own, name) || { rest: '' }).rest;
       Object.assign(made, { text: t, title: (l[0].lines.find((x) => x.trim()) || title).trim(), total: of(HC) ? n(HC) : total, leaves: of(AWAY) ? names(team, of(AWAY).lines.join('\n')) : [], n: { multi: n(MULTI), vr: n('vr poc'), chat: n('live chat rv'), rdot: n('rdot') } });
       if (!same(SLS)) { made.leads = rest(SLS).split(/[\s,&]+/).filter((x) => x && !/^(n\/?a|and)$/i.test(x)); sls = made.leads.map((x) => bosses.find((p) => key(p.name.split(' ')[0]) === key(x)) || team.find((p) => p.lead && key(p.name.split(' ')[0]) === key(x)) || { name: x, tag: x }).sort((a, b) => (a.id === d.me) - (b.id === d.me)); }
+      ['chat', 'vr', 'rdot'].forEach((k) => { const h = { chat: 'live chat rv', vr: 'vr poc', rdot: 'rdot' }[k], y = of(h); if (!y) made[k] = []; else if (whole([y]) !== whole([headed(own, h) || { name: h, lines: [] }])) made[k] = names(team, y.lines.join('\n')).map((z) => z.line); });
       if (!same('fpoc')) { made.fpoc = listed(rest('fpoc')); pocs = names(team, made.fpoc.join('\n')).map((x) => x.p || { name: x.name }); }
       if (!same('poc')) { made.poc = listed(rest('poc')); day1 = names(team, made.poc.join('\n')).map((x) => x.p || { name: x.name }); }
     }
@@ -287,6 +288,31 @@
     return [...shifts.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
   }
 
+  // ---------------------------------------------------------------- the slides for the talk with the next shift
+  /* The queues in the backlog, as it is typed: { at: '6:45 AM', rows: [[name, number]], more: the queues that have a start and an end count, by their end count }. */
+  function queuesIn(text) {
+    const out = { at: '', rows: [], more: [] }; let last = null;
+    for (const l of tidy(text).split('\n')) {
+      const t = l.trim(), as = /\bas of\s+(.+?)\s*:?$/i.exec(t), one = /^(?:•\s*)?([^:•]{1,60}):\s*([\d,]*)$/.exec(t), two = /^(?:•\s*)?([^:•]{1,80}):.*\bend(?:ing)? count\s*\(?\s*([\d,]+)/i.exec(t);
+      if (two) { last = [two[1].trim(), two[2].replace(/,/g, '')]; out.more.push(last); } else if (as && !out.at) out.at = as[1]; else if (last && t && !one) last.push(t); else if (one) { last = null; if (one[2] || !/\b(?:status|summary)\b/i.test(one[1])) out.rows.push([squash(one[1]), one[2].replace(/,/g, '')]); }
+    }
+    return out;
+  }
+  /* What each slide says, in the order it is talked about: the queues at the two checks, who was there, who was late, the huddle, the FYIs, the issues. What is empty isn't in it. `x`: the report; `e`: the endorsement;
+     `kept.first`: the numbers of the first check, typed on the slide itself. */
+  function deck(v, x, e, kept = {}) {
+    const list = (l) => l.join('\n'), pm = v.shift === 'PM', said = (n) => `${n} min${n === 1 ? '' : 's'}`, slide = (id, title, parts, fig) => { const l = parts.filter((p) => (p.text || '').trim()).map((p) => ({ num: '', ...p })), f = fig && fig.num ? fig : null; return { id, title, parts: l.length || !f ? l : [{ text: '', ...f }], fig: l.length ? f : null }; };
+    const q = queuesIn(e.parts.backlog), first = kept.first || {}, names = [...new Set([...q.rows.map((r) => r[0]), ...Object.keys(first)])], i = e.parts.huddle.search(/^.*\btopics? discussed\b.*$/im), topics = i < 0 ? '' : e.parts.huddle.slice(i).replace(/^.*\n?/, '').trim(), lost = e.lost + e.late;
+    return [
+      { id: 'queues', title: 'SF Queues Backlog', parts: [], more: q.more.reverse().map((l) => ({ name: l[0], num: l[1], text: l.slice(2).join('\n') })), queues: { at: [`9:00 ${pm ? 'PM' : 'AM'}`, q.at || `6:45 ${pm ? 'AM' : 'PM'}`], rows: names.map((n) => [n, first[n] || '', (q.rows.find((r) => r[0] === n) || [])[1] || '']) } },
+      slide('people', 'Headcount', [{ k: 'sls', name: 'SLs On Shift', text: x.leads.join(', ') }, { k: 'fpoc', name: 'FPOC', list: true, text: list(x.fpoc) }, { k: 'poc', name: 'POC', list: true, text: list(x.poc) }, { k: 'leaves', name: `Leaves (${x.leaves.length})`, list: true, text: list(x.leaves.map((y) => y.line)) }], { k: 'total', name: 'Total HC', num: String(x.total) }),
+      slide('tasks', 'Live Chat And Other Tasks', [{ k: 'chat', name: `Live Chat (${x.n.chat})`, list: true, text: list(x.chat) }, { k: 'vr', name: `VR POC (${x.n.vr})`, list: true, text: list(x.vr) }], { k: 'multi', name: 'Multi Queue', num: x.n.multi ? String(x.n.multi) : '' }),
+      slide('time', 'RDOT, Lates And OB', [{ k: 'rdot', name: `RDOT (${x.n.rdot})`, list: true, text: list(x.rdot) }, { k: 'lates', name: `Lates (${e.count.lates})`, list: true, text: list(e.parts.lates) }, { k: 'ob', name: `OB (${e.count.ob})`, list: true, text: list(e.parts.ob) }], { k: 'lost', name: 'Total Lost', num: lost ? said(lost) : '' }),
+      slide('huddle', 'Huddle Updates', [{ k: 'when', name: 'Huddle Duration', list: true, text: (i < 0 ? e.parts.huddle : e.parts.huddle.slice(0, i)).trim() }, { k: 'topics', name: 'Topics Discussed', text: topics }]),
+      slide('fyi', 'FYIs On SLs End', [{ k: 'fyi', name: '', text: e.parts.fyi }]),
+      slide('notable', 'Other Issues', [{ k: 'notable', name: '', text: e.parts.notable }]),
+    ].filter((s) => s.queues || s.parts.length);
+  }
   // ---------------------------------------------------------------- a list from another file, beside this one
   /* Who is in a pasted list: a name on each line, or rows of a sheet with the name in one of the columns. `like`: how far one name is from another (from the Sheet's code). Nobody is guessed: who is
      only nearly somebody comes out as `maybe`. */
@@ -300,7 +326,7 @@
     }
     return out;
   }
-  window.shiftDesk = { report, pasted, breaks, endorse, withTeam, weave, renew, narrate, lateBy, tidy, shiftFor, names, find, days, hours, shift, spell, nowIs };      // (for the checks: tests/browser/shift-desk.mjs)
+  window.shiftDesk = { report, queuesIn, deck, pasted, breaks, endorse, withTeam, weave, renew, narrate, lateBy, tidy, shiftFor, names, find, days, hours, shift, spell, nowIs };      // (for the checks: tests/browser/shift-desk.mjs)
 
   // ---------------------------------------------------------------- the page
   const root = $('shiftDesk'); if (!root) return;
@@ -313,7 +339,7 @@
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
   const btn = (text, cls, go) => { const b = el('button', `btn ${cls}`.trim(), text); b.type = 'button'; b.dataset.b = text; b.onclick = go; return b; };
   const toast = (t, bad) => { if (window.bbvToast) window.bbvToast(t, bad); };
-  const say = (t, bad) => { state.textContent = t; state.classList.toggle('bad', !!bad); };
+  const say = (t, bad) => { [state, ...document.querySelectorAll('.sl-state')].forEach((x) => { x.textContent = t; x.classList.toggle('bad', !!bad); }); };
   // One thing at a time. False: it didn't work, and the lists are as they were.
   async function send(what, doing, done, not) {
     if (busy) return false; busy = true; say(doing);
@@ -374,6 +400,7 @@
     // two pages of it: the report with all that is typed in for it and during the shift, and the messages that carry it
     const tabs = el('div', 'sd-sides'), id = `${v.date} ${v.shift}`; if (!typed || typed.id !== id) typed = { id, steps: { edit: [], ends: [], narr: [] }, ...BLANK, ...(desk.alloc[id] || {}) }; body.append(tabs);
     [['alloc', 'Task Allocation'], ['send', 'Messages']].forEach(([k, name]) => { const b = el('button', 'sd-side', name); b.type = 'button'; b.dataset.b = name; b.setAttribute('aria-pressed', String(k === view)); b.onclick = async () => { if (!await flush()) return; view = k; draw(); }; tabs.append(b); });
+    const go = btn('Present', 'sm sd-present', async () => { if (!await flush()) return; present({ ...v, title: report(desk, v, typed).title }, () => { const x = report(desk, v, typed); return deck(v, x, endorse(desk, v, now(), x), typed.slides || {}); }); }); tabs.append(go);
     // what is made follows every letter that is typed
     const tell = [], now = () => ({ ...typed, huddle: typed.huddle ?? desk.starts.huddle, notable: typed.notable ?? desk.starts.notable, backlog: typed.backlog ?? desk.starts.backlog }), show = () => { const x = report(desk, v, typed), e = view === 'alloc' ? endorse(desk, v, now(), x) : null; tell.forEach((f) => f(x, e)); };
     const copy = (what) => btn('Copy', 'sm', async () => { try { await navigator.clipboard.writeText(what()); toast('Copied. Paste it in Slack.'); } catch (_) { toast('Select the text and copy it.', true); } });
@@ -408,6 +435,84 @@
       m.append(who, el('div', 'sd-cut'), two, box('huddle', 'Huddle Updates & Activities', 'Type Or Paste Here', ''), box('fyi', 'FYIs On SLs End', 'Type Or Paste Here', ''), box('notable', 'Other Issues/Notables', 'Type Or Paste Here', ''), box('backlog', 'Queues Backlog Summary', 'Type Or Paste Here', ''), hand('EOS Attendance Narrative', 'narr', (_, e) => e.narr, btn('Edit Wording', 'ghost sm', async () => { if (await flush()) narrative(); }))); c.append(l, m, hand('Endorsement Report', 'ends', (_, e) => e)); body.append(c);
     }
     show();
+  }
+  // ---- the slides: over the whole window, one topic on each, and every word on them can be changed. What is changed here is kept for the shift, and the endorsement stays as it is.
+  function present(v, all) {
+    const has = () => typed.slides || {}, put = (change) => { typed.slides = { ...has(), ...change }; say('Typing…'); clearTimeout(late); late = setTimeout(flush, 1200); }, back = document.activeElement, html = document.documentElement;
+    // a text as it was changed, and with what is new in the desk since; a number that is newer in the desk is that one
+    const read = (k, auto, one) => { const c = (has().f || {})[k]; return !c ? auto : c.base === auto ? c.text : one ? auto : weave(c, auto).text; }, write = (k, auto, text) => { const f = { ...(has().f || {}) }; if (text === auto) delete f[k]; else f[k] = { base: auto, text }; put({ f }); };
+    const s = el('div', 'sd sl'), page = el('div', 'sl-page'), bar = el('div', 'sl-bar'), where = el('span', 'sl-n'), skip = btn('Skip This Slide', 'ghost sm', () => { put({ skip: [...(has().skip || []), now.s.id] }); show(at, 1); }), unskip = btn('', 'ghost sm', () => { put({ skip: [] }); show(at); }), reset = btn('Reset This Slide', 'ghost sm', () => { const mine = (k) => k.startsWith(`${now.s.id}.`); put({ f: Object.fromEntries(Object.entries(has().f || {}).filter(([k]) => !mine(k))) }); show(at); });
+    const prev = btn('Back', 'sm', () => show(at - 1, -1)), next = btn('Next', 'sm', () => show(at + 1, 1)), close = btn('Close', 'ghost sm', async () => { document.removeEventListener('keydown', keys); removeEventListener('resize', sized); s.remove(); html.classList.remove('sheet-open'); await flush(); if (back && back.isConnected) back.focus(); }); const dots = el('div', 'sl-dots'); let at = 0, now = null, pages = [], cut = {}, total = null, wide = 0;
+    const area = (cls, value, name, input) => { const a = el('textarea', cls); a.value = value; a.rows = 1; a.spellcheck = false; a.maxLength = 20000; a.setAttribute('aria-label', name); a.oninput = () => { input(a.value); grow(a); }; return a; }, grow = (a) => { if (CSS.supports('field-sizing', 'content')) return; a.style.height = '0'; a.style.height = `${a.scrollHeight}px`; };
+    const unit = () => Math.max(.62, Math.min(1.5, Math.min(page.clientWidth / 1452, page.clientHeight / 742))), size = (n) => { page.style.setProperty('--fs', `${n}px`); page.style.setProperty('--u', unit()); }, over = () => { const b = page.querySelector('.sl-body'); return b.scrollHeight > b.clientHeight + 1; }, bent = () => [...page.querySelectorAll('.sl-list .sl-text')].some((a) => a.scrollHeight > (a.value.split('\n').length + .6) * parseFloat(getComputedStyle(a).lineHeight));
+    /* All the queues together, at the side: how many now, and how many more or less than at the first check when every one has both numbers. */
+    const sum = () => {
+      if (!total) return; const r = [...page.querySelectorAll('.sl-queue')], is = r.filter((x) => x.dataset.is), n = is.reduce((y, x) => y + +x.dataset.is, 0), d = n - r.reduce((y, x) => y + +x.dataset.was, 0), since = (page.querySelector('.sl-q thead input') || { value: '' }).value.replace(/^as of\s*/i, '');
+      total.hidden = !is.length; total.querySelector('.sl-num').textContent = String(n); total.querySelector('.sl-sub').textContent = r.length && is.length === r.length && r.every((x) => x.dataset.was) ? `${d > 0 ? `▲ ${d} more` : d < 0 ? `▼ ${-d} less` : 'The same'} since ${since}` : '';
+    };
+    /* The queues at the two checks beside each other, and under them the two others by their end count. A whole check can be pasted into the first one. */
+    function table(sl) {
+      const { at: times, rows } = sl.queues, t = el('table', 'sl-q'), hd = el('thead'), hr = el('tr'), tb = el('tbody'), first = (n, x) => { const f = { ...(has().first || {}) }; if (x) f[n] = x; else delete f[n]; put({ first: f }); };
+      const took = (text) => { const q = queuesIn(text); if (!q.rows.length) return false; put({ first: { ...(has().first || {}), ...Object.fromEntries(q.rows.filter((r) => r[1])) }, ...(q.at ? { f: { ...(has().f || {}), 'queues.at0': { base: `As Of ${times[0]}`, text: `As Of ${q.at}` } } } : {}) }); show(at); return true; };
+      const box1 = (cls, value, name, input) => { const n = el('input', cls); n.type = 'text'; n.value = value; n.setAttribute('aria-label', name); n.oninput = () => input(n.value); return n; };
+      hr.append(el('th', '', 'Queue')); times.forEach((x, i) => { const c = el('th', `sl-t${i + 1}`), h = `As Of ${x}`, k = `queues.at${i}`; c.append(box1('', read(k, h, true), i ? 'Second Check' : 'First Check', (y) => { write(k, h, y); sum(); })); hr.append(c); }); hr.append(el('th', '', 'Shift Change')); hd.append(hr);
+      rows.forEach(([name, a, b], i) => {
+        const r = el('tr', 'sl-queue'), d = el('td'), dd = el('span', 'sl-d'), cells = [a, read(`queues.${name}`, b, true)].map((x, i) => { const c = el('td'), n = box1('', x, `${name}, ${i ? 'second' : 'first'} check`, (y) => { if (i) write(`queues.${name}`, b, y.trim()); else first(name, y.trim()); diff(); }); n.inputMode = 'numeric'; n.placeholder = '–'; n.onpaste = (e) => { const p = e.clipboardData && e.clipboardData.getData('text'); if (!i && p && took(p)) e.preventDefault(); }; c.append(n); return [c, n]; });
+        const diff = () => { const [p, q] = cells.map((x) => (/^\d[\d,]*$/.test(x[1].value.trim()) ? +x[1].value.replace(/,/g, '') : null)), n = p == null || q == null ? null : q - p; dd.textContent = n == null ? '–' : n > 0 ? `▲ ${n}` : n < 0 ? `▼ ${-n}` : 'Same'; dd.className = `sl-d${n > 0 ? ' up' : n < 0 ? ' down' : n == null ? ' none' : ''}`; r.dataset.was = p ?? ''; r.dataset.is = q ?? ''; sum(); };
+        const h = el('th'); h.append(el('span', 'sl-qn', name)); h.scope = 'row'; d.append(dd); r.style.setProperty('--n', i); r.append(h, ...cells.map((x) => x[0]), d); diff(); tb.append(r);
+      });
+      t.append(hd, tb);
+      const chips = (k, text, name) => { const w = el('div', 'sl-note'), l = read(k, text).split(/\s*\|\s*|\n/).map((x) => x.trim()).filter(Boolean), all = l.map((x, i) => { const n = box1('', x, `${name}, ${x.replace(/:.*/, '')}`, () => write(k, text, all.map((y) => y.value.trim()).filter(Boolean).join(' | '))); n.size = Math.max(4, x.length); return n; }); w.append(...all); return w; };
+      const sups = el('div', 'sl-sups'); sl.more.forEach((x, i) => { const r = el('div', 'sl-sup'), c = el('div', 'sl-circ'), k = `queues.more.${x.name}`, n = box1('sl-big', read(`${k}.n`, x.num, true), x.name, (y) => write(`${k}.n`, x.num, y)); n.inputMode = 'numeric'; c.append(n); r.style.setProperty('--n', rows.length + i); r.append(el('span', 'sl-name', x.name)); if (x.text) r.append(chips(k, x.text, x.name)); r.append(c); sups.append(r); });
+      const box = el('div', 'sl-queues'); if (rows.length) box.append(t);
+      if (rows.length && !rows.some((r) => r[1])) { const p = area('sl-first', '', 'First Check', (x) => { if (x.trim()) took(x); }); p.placeholder = `Paste the ${times[0]} check here, or type its numbers in the table.`; box.append(p); } if (sl.more.length) box.append(sups); return box;
+    }
+    /* One slide as it is seen. All are made alike: at the top its name in a navy tab, the day, and at the right the one number to remember in a circle; under it what there is to say, each thing in a card of its own.
+       `items`: what is on this page, and of a long text which piece (`j`). */
+    function build({ s: sl, items, part = 1, of = 1 }) {
+      const head = el('div', 'sl-head'), tab = el('div', 'sl-tab'), figs = el('div', 'sl-figs'), b = el('div', 'sl-body'), parts = el('div', 'sl-parts'), tk = `${sl.id}.title`, title = area('sl-title', read(tk, sl.title, true), 'Title', (x) => write(tk, sl.title, x.replace(/\s*\n\s*/g, ' '))), big = (name, value, sub) => { const f = el('div', 'sl-fig'), c = el('div', 'sl-circ'); c.append(value); f.append(el('span', 'sl-k', name), c); if (sub) f.append(sub); figs.append(f); return f; };
+      const num = (p) => { const k = `${sl.id}.${p.k}.n`, m = el('input', 'sl-num'); m.type = 'text'; m.value = read(k, p.num, true); m.setAttribute('aria-label', p.name); m.oninput = () => write(k, p.num, m.value); return m; };
+      title.maxLength = 80; tab.append(title); const day = el('p', 'sl-day', v.title.replace(/\s*\|\s*/, '  |  ')); if (of > 1) day.append(el('span', 'sl-of', `  ·  Part ${part} Of ${of}`)); head.append(tab, day, figs); total = sl.queues ? big('All SF Queues', el('output', 'sl-num'), el('span', 'sl-sub')) : null; if (sl.fig) big(sl.fig.name, num(sl.fig));
+      items.forEach(({ p, j }, i) => {
+        if (!p) { parts.append(table(sl)); return; }
+        const k = `${sl.id}.${p.k}`, c = el('div', `sl-part${p.name ? '' : ' sl-alone'}${p.list ? ' sl-list' : ''} sl-p-${p.k}`); c.style.setProperty('--n', i); if (p.name) c.append(el('h3', 'sl-k', p.name));
+        c.append(p.num ? num(p) : area('sl-text', cut[k][j], p.name || sl.title, (x) => { cut[k][j] = x; write(k, p.text, cut[k].join('\n')); })); parts.append(c);
+      });
+      b.append(parts); page.replaceChildren(head, b); sum(); page.querySelectorAll('textarea').forEach(grow); return b;
+    }
+    /* How big the letters are: one of a few sizes, the biggest that fits, with no name broken over two lines if that can be. */
+    const SIZES = [58, 52, 46, 42, 38, 34, 30, 27, 24, 21];
+    function fit(p) {
+      const u = unit(), low = p.s.queues ? 21 : 34; const at1 = (n) => size(Math.round(n * u)), got = (n) => ({ n: Math.round(n * u) }); build(p); for (const n of SIZES) { if (n < low) break; at1(n); if (!over() && !bent()) return got(n); }
+      at1(low); if (over()) { if (p.s.queues || !p.items.every((x) => x.p.list || x.p.k === 'sls')) return null; at1(30); return over() || bent() ? null : got(30); } for (const n of [30, 27]) { at1(n); if (!bent()) return got(n); } return got(low);
+    }
+    function lay() {
+      const out = [], skipped = has().skip || []; cut = {}; page.classList.remove('go');
+      for (const sl of all()) {
+        if (skipped.includes(sl.id)) continue; const key = (p) => `${sl.id}.${p.k}`; sl.parts.forEach((p) => { cut[key(p)] = [p.text ? read(key(p), p.text) : '']; }); const whole = { s: sl, items: [...(sl.queues ? [{ p: null, j: 0 }] : []), ...sl.parts.map((p) => ({ p, j: 0 }))] }, f = fit(whole); if (f) { out.push({ ...whole, ...f }); continue; }
+        // too much for one: at the smallest letters as many cards on each as there is room for, and a long list goes on on the next
+        const some = []; let now1 = []; const room = (items) => fit({ s: sl, items }), next1 = () => { if (now1.length) some.push(now1); now1 = []; };
+        for (const it of whole.items) {
+          if (room([...now1, it])) { now1.push(it); continue; } const l = it.p && it.p.text ? cut[key(it.p)][0].split('\n') : []; if (l.length < 2) { next1(); now1.push(it); continue; }
+          const c = cut[key(it.p)]; c.length = 0; while (l.length) {
+            const j = c.length, put1 = (k) => { c[j] = l.slice(0, k).join('\n'); return room([...now1, { p: it.p, j }]); }; let lo = 1, hi = l.length, n = 0; while (lo <= hi) { const mid = (lo + hi) >> 1; if (put1(mid)) { n = mid; lo = mid + 1; } else hi = mid - 1; }
+            if (now1.length && n < Math.min(2, l.length)) { c.length = j; next1(); continue; } n = Math.max(1, n); c[j] = l.splice(0, n).join('\n'); now1.push({ p: it.p, j }); if (l.length) next1();
+          }
+        }
+        next1(); const u = Math.round((sl.queues ? 21 : 34) * unit()), pagesOf = some.map((items, i) => { const q = { s: sl, items, part: i + 1, of: some.length }; return { ...q, n: u, ...(fit(q) || {}) }; }); if (sl.parts.length === 1 || sl.id === 'huddle') { const n = Math.min(...pagesOf.map((q) => q.n)); pagesOf.forEach((q) => { q.n = n; }); } out.push(...pagesOf);
+      }
+      return out;
+    }
+    const paint = (p) => { build(p); size(p.n); };
+    function show(to, move = 0) {
+      pages = lay(); at = Math.max(0, Math.min(pages.length - 1, to)); now = pages[at]; const gone = (has().skip || []).length;
+      if (now) { paint(now); if (move) page.classList.add('go'); } else page.replaceChildren(el('p', 'sl-none', 'Every slide is skipped.'));
+      dots.replaceChildren(...pages.map((p, i) => { const d = el('button', i === at ? 'on' : i < at ? 'was' : ''); d.type = 'button'; d.title = p.s.title; d.setAttribute('aria-label', `Slide ${i + 1}: ${p.s.title}`); d.onclick = () => show(i, i < at ? -1 : 1); return d; }));
+      where.textContent = now ? `${at + 1} of ${pages.length}` : ''; prev.disabled = at < 1; next.disabled = at >= pages.length - 1; skip.hidden = !now; unskip.hidden = !gone; unskip.textContent = `Show Skipped (${gone})`; reset.hidden = !now;
+    }
+    const sized = () => { clearTimeout(wide); wide = setTimeout(() => { if (s.isConnected && !page.contains(document.activeElement)) show(at); }, 150); }; addEventListener('resize', sized);
+    const keys = (e) => { const inText = /^(input|textarea)$/i.test((document.activeElement || {}).tagName || ''); if (e.key === 'Escape') { if (inText) document.activeElement.blur(); else close.click(); } else if (e.key === 'PageDown' || (!inText && e.key === 'ArrowRight')) { e.preventDefault(); if (at < pages.length - 1) show(at + 1, 1); } else if (e.key === 'PageUp' || (!inText && e.key === 'ArrowLeft')) { e.preventDefault(); if (at) show(at - 1, -1); } };
+    s.setAttribute('role', 'dialog'); s.setAttribute('aria-modal', 'true'); s.setAttribute('aria-label', 'Slides'); s.tabIndex = -1; bar.append(close, skip, unskip, reset, el('span', 'sd-state sl-state'), dots, where, prev, next); s.append(page, bar); document.addEventListener('keydown', keys); html.classList.add('sheet-open'); body.append(s); s.focus(); show(0, 1);
   }
   function drawBoard() {
     const on = desk.people.filter((p) => !p.off), agents = on.filter((p) => !p.lead), leads = on.filter((p) => p.lead), now = nowIs(desk.hours), v = look || { day: now.day, shift: now.shift }, teams = [...new Set(agents.map((p) => p.team || 'No Team Yet'))].sort((a, b) => a.localeCompare(b));
@@ -525,8 +630,8 @@
     const two = el('div', 'ob-two'); two.append(box, check); body.append(two);
   }
   // What is typed in for a shift's report saves itself, a moment after the last letter.
-  let late = 0; const BLANK = { poc: '', leaves: '', vr: '', rdot: '', lates: '', ob: '', fyi: '', huddle: null, backlog: null, notable: null, edit: null, ends: null, narr: null };
-  const pack = (t) => Object.fromEntries(Object.keys(BLANK).map((k) => [k, k === 'edit' || k === 'ends' || k === 'narr' ? (t[k] ? { base: t[k].base, text: t[k].text } : null) : k in desk.starts ? (t[k] == null || t[k] === desk.starts[k] ? null : t[k]) : (t[k] || '').trim() ? t[k] : '']));
+  let late = 0; const BLANK = { poc: '', leaves: '', vr: '', rdot: '', lates: '', ob: '', fyi: '', huddle: null, backlog: null, notable: null, edit: null, ends: null, narr: null, slides: null };
+  const pack = (t) => Object.fromEntries(Object.keys(BLANK).map((k) => [k, k === 'slides' ? t[k] || null : k === 'edit' || k === 'ends' || k === 'narr' ? (t[k] ? { base: t[k].base, text: t[k].text } : null) : k in desk.starts ? (t[k] == null || t[k] === desk.starts[k] ? null : t[k]) : (t[k] || '').trim() ? t[k] : '']));
   const unkept = () => !!typed && JSON.stringify(pack(typed)) !== JSON.stringify(pack(desk.alloc[typed.id] || BLANK));
   async function flush() { clearTimeout(late); while (busy) await new Promise((done) => setTimeout(done, 40)); if (!unkept()) { if (state.textContent === 'Typing…') say('Saved'); return true; } return keep({ alloc: { ...desk.alloc, [typed.id]: pack(typed) } }); }
   // The open filters close by a tap beside them, or Escape. (The path: a tapped choice is drawn anew, and no longer in the page by now.)

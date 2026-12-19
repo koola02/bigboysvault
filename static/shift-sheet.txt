@@ -146,7 +146,7 @@ function table(book, name, heads) {
 /* ---- The page. It is sent in one piece with what is in the tabs, and saves by itself. */
 // The wording of the EOS Attendance Narrative, as the website has it: for a Sheet that has none.
 const WORDING = '';
-const SHIFTS = [['leaves', 'Leaves'], ['vr', 'VR POC'], ['rdot', 'RDOT'], ['lates', 'Lates'], ['ob', 'OB'], ['huddle', 'Huddle'], ['fyi', 'FYIs'], ['notable', 'Other Issues'], ['backlog', 'Queues Backlog'], ['edit', 'Task Allocation Edits'], ['ends', 'Endorsement Edits'], ['narr', 'Narrative Edits'], ['poc', 'POC']];
+const SHIFTS = [['leaves', 'Leaves'], ['vr', 'VR POC'], ['rdot', 'RDOT'], ['lates', 'Lates'], ['ob', 'OB'], ['huddle', 'Huddle'], ['fyi', 'FYIs'], ['notable', 'Other Issues'], ['backlog', 'Queues Backlog'], ['edit', 'Task Allocation Edits'], ['ends', 'Endorsement Edits'], ['narr', 'Narrative Edits'], ['poc', 'POC'], ['slides', 'Slides']];
 
 // A first small window looks at the screen, then the desk opens as big as it was last made there by its corner, or
 // else about as big as the browser. (Google puts a window in the middle and lets nobody say where.)
@@ -241,11 +241,11 @@ function sheetStart() {
     const people = [...d.agents.map((x, i) => one(x, false, i + 1)), ...d.leads.map((x, i) => one(x, true, 10001 + i))], me = people.find((p) => p.lead && key(p.name) === key(S['My Name'])), messages = [];
     for (let i = 1; S[`Message ${i} Name`] || S[`Message ${i} Text`]; i++) messages.push({ id: i, name: S[`Message ${i} Name`] || `Message ${i}`, top: S[`Message ${i} Text`] || '', tasks: /^from/i.test(S[`Message ${i} Report Under It`] || '') });
     const read = (t) => { try { const e = JSON.parse(t); return e && typeof e.text === 'string' && typeof e.base === 'string' ? e : null; } catch (_) { return null; } }, alloc = {};
-    Object.entries(d.shifts).forEach(([id, x]) => { const a = { ...x }; ['huddle', 'notable', 'backlog'].forEach((k) => { a[k] = x[k] === '' ? null : x[k] === EMPTY ? '' : x[k]; }); ['edit', 'ends', 'narr'].forEach((k) => { a[k] = read(x[k]); }); alloc[id] = a; });
+    Object.entries(d.shifts).forEach(([id, x]) => { const a = { ...x }; ['huddle', 'notable', 'backlog'].forEach((k) => { a[k] = x[k] === '' ? null : x[k] === EMPTY ? '' : x[k]; }); ['edit', 'ends', 'narr'].forEach((k) => { a[k] = read(x[k]); }); try { a.slides = JSON.parse(x.slides || 'null'); } catch (_) { a.slides = null; } alloc[id] = a; });
     return { people, queues: [], counts: [], hours, notes: '', boxes: [], me: me ? me.id : 0, alloc, messages, starts: Object.fromEntries(Object.entries(STARTS).map(([k, n]) => [k, S[n] || ''])) };
   }
   // and the other way round
-  const rowOf = (a) => Object.fromEntries(['poc', 'leaves', 'vr', 'rdot', 'lates', 'ob', 'huddle', 'fyi', 'notable', 'backlog', 'edit', 'ends', 'narr'].map((k) => [k, k === 'edit' || k === 'ends' || k === 'narr' ? (a[k] ? JSON.stringify(a[k]) : '') : ['huddle', 'notable', 'backlog'].includes(k) ? (a[k] == null ? '' : a[k] === '' ? EMPTY : a[k]) : a[k] || '']));
+  const rowOf = (a) => Object.fromEntries(['poc', 'leaves', 'vr', 'rdot', 'lates', 'ob', 'huddle', 'fyi', 'notable', 'backlog', 'edit', 'ends', 'narr', 'slides'].map((k) => [k, k === 'slides' || k === 'edit' || k === 'ends' || k === 'narr' ? (a[k] ? JSON.stringify(a[k]) : '') : ['huddle', 'notable', 'backlog'].includes(k) ? (a[k] == null ? '' : a[k] === '' ? EMPTY : a[k]) : a[k] || '']));
   const linesOf = (d) => { const me = d.people.find((p) => p.id === d.me), o = { 'My Name': me ? me.name : '' }; d.messages.forEach((m, i) => { o[`Message ${i + 1} Name`] = m.name; o[`Message ${i + 1} Text`] = m.top; o[`Message ${i + 1} Report Under It`] = m.tasks ? 'From Multi Queue' : 'Whole'; }); Object.entries(STARTS).forEach(([k, n]) => { o[n] = d.starts[k] || ''; }); return o; };
   let last = null;
   window.shiftStore = async (what) => {
