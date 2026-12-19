@@ -64,7 +64,7 @@
     return out;
   }
   /* The report as it was changed by hand. It is read again in its parts: a heading of the report's own ("VR POC: 2"), or any other one typed the same way, and the names under it. */
-  const HEADS = /^(SLs on shift|FPOC|Planned\/Unplanned Leaves|Total HC|MULTI QUEUE TASK|VR POC|LIVE CHAT RV|RDOT)\s*:\s*(.*)$/i, HEAD = /^([a-z][^:]{1,40}):(?:\s+(\d+))?$/i, SLS = 'sls on shift', AWAY = 'planned/unplanned leaves', HC = 'total hc', MULTI = 'multi queue task';
+  const HEADS = /^(SLs on shift|FPOC|POC|Planned\/Unplanned Leaves|Total HC|MULTI QUEUE TASK|VR POC|LIVE CHAT RV|RDOT)\s*:\s*(.*)$/i, HEAD = /^([a-z][^:]{1,40}):(?:\s+(\d+))?$/i, SLS = 'sls on shift', AWAY = 'planned/unplanned leaves', HC = 'total hc', MULTI = 'multi queue task';
   const whose = (l) => key(squash(l).replace(/^(?:[-–—•*★>]|\d{1,3}[.)])\s*/, '').replace(/\s+[-–—(].*$/, '')), listed = (t) => squash(t).split(/\s*,\s*/).filter((x) => x && !/^n\/?a$/i.test(x));
   function parts(text) {
     const out = [{ name: '', lines: [] }];
@@ -78,7 +78,7 @@
     for (const l of x.lines) { const k = whose(l); if (!l.trim()) gap = out.size > 0; else if (k && (at.team.has(k) || (!gap && !/:(\s|$)/.test(l)))) out.add(k); }
     return out;
   }
-  const atWork = (l, at) => new Set(l.flatMap((x) => (['', SLS, AWAY, HC].includes(x.name) ? [] : [...(x.name === 'fpoc' ? listed(x.rest).map(key) : []), ...namesIn(x, at)])).filter((k) => !at.skip.has(k)));
+  const atWork = (l, at) => new Set(l.flatMap((x) => (['', SLS, AWAY, HC, 'poc'].includes(x.name) ? [] : [...(x.name === 'fpoc' ? listed(x.rest).map(key) : []), ...namesIn(x, at)])).filter((k) => !at.skip.has(k)));
   /* The numbers go along with the names that were added or taken out, but for a number that was changed by hand itself. */
   function recount(before, after, at) {
     const a = parts(before), b = parts(after);
@@ -95,6 +95,10 @@
     for (const name of new Set([...b.map((x) => x.name), ...order])) {
       const was = headed(b, name), is = headed(n, name); let mine = headed(t, name);
       if (name === SLS || name === 'fpoc') { if (mine && was && is) { if (mine.head === was.head) mine.head = is.head; else if (name === 'fpoc') { const l = listed(mine.rest), left = l.filter((x) => !gone.has(key(x))); if (left.length < l.length) mine.head = `FPOC: ${left.join(', ') || 'NA'}`; } } continue; }
+      if (name === 'poc') {
+        const f = headed(t, 'fpoc') || headed(t, SLS); if (mine && was && mine.head === was.head) { if (is) mine.head = is.head; else { const i = t.indexOf(mine); t[i - 1].lines.push(...mine.lines); t.splice(i, 1); } }
+        else if (!mine && !was && is && f) t.splice(t.indexOf(f) + 1, 0, { ...is, lines: f.lines.splice(0) }); continue;
+      }
       if (!name || name === HC) continue;
       const old = new Map(was ? was.lines.filter((l) => l.trim()).map((l) => [whose(l), l]) : []), next = new Map(is ? is.lines.filter((l) => l.trim()).map((l) => [whose(l), l]) : []), fresh = [...next.keys()].filter((k) => !old.has(k));
       if (mine) {
@@ -158,7 +162,7 @@
     const STATE = /(on hold|pending|escalated|open|new)\s*[-:]?\s*(\d+)/gi;
     return under(t, /^queues? backlog summary:?$/i).split('\n').filter((l) => l.trim()).map((l) => {
       const x = l.trim().replace(/^-\s+/, ''), of = [...x.matchAll(STATE)]; if (of.length && !x.replace(STATE, '').replace(/[\s|,-]/g, '')) return `   ${of.map((m) => `${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()}: ${m[2]}`).join(' | ')}`;
-      return squash(x).replace(/^\|\s*([^:]+?)\s*:\s*/, '• $1: ');
+      return squash(x).replace(/^\|\s*([^:]+?)\s*:\s*/, '• $1: ').trimEnd();
     }).join('\n').replace(/\n(?=[^•\s])/g, '\n\n');
   }
   /* The attendance in a few sentences. The wording is the trainer's own (`starts.narrative`); in it these are filled in, with "No" for nothing: [Live Chat] [Leaves] [Kinds] [Lates] [OB] [Lost] [PM]. */
@@ -190,8 +194,8 @@
     const tasks = [`Multi Queue: ${x.n.multi}`, x.n.vr && `VR POC: ${x.n.vr}`, `Live Chat: ${x.n.chat}`, x.n.rdot && `RDOT: ${x.n.rdot}`].filter(Boolean).join(' | ');
     const pm = v.shift === 'PM', of = d.hours.find((h) => !h.lead && h.pm === pm), late = lates.reduce((a, y) => a + lateBy(y, y.p && y.p.from != null ? y.p.from : of ? of.from : pm ? 1200 : 480), 0);
     const tale = narrate((d.starts && d.starts.narrative) || '', { chat: x.n.chat, leaves: x.leaves.length, kinds: [...kinds].map(([k, n]) => `${n} ${k}`).join(', '), lates: lates.length, ob: ob.length, lost: lost + late, pm: v.shift }), narr = { auto: tale, ...(typed.narr ? renew(typed.narr, tale) : { text: tale, left: [] }) };
-    const auto = ['ENDORSEMENT REPORT', x.title, '', `SLs on shift: ${x.leads.join(', ') || 'NA'}`, `FPOC: ${x.fpoc.join(', ') || 'NA'}`, `Total headcount: ${x.total}`, tasks, RULE, ...narr.text.split('\n'),
-      RULE, 'ATTENDANCE', '', ...list('Planned/Unplanned Leaves', x.leaves.map((y) => y.line)), '', ...list('Late Logins', lates.map(withTeam)), '', ...list('Overbreaks', ob.map(withTeam)), ...piece('HUDDLE UPDATES & ACTIVITIES', huddle), ...piece('FYIs ON SLs END', fyi), ...piece('OTHER ISSUES/NOTABLES', under(typed.notable, /^other issues\W*notables?:?$/i)), ...piece('TASK ALLOCATION', tasksOf(x.text)), ...piece('QUEUES BACKLOG SUMMARY', backlog)].join('\n'), w = typed.ends ? weave(typed.ends, auto) : { text: auto, left: [] };
+    const auto = ['ENDORSEMENT REPORT', x.title, '', `SLs on shift: ${x.leads.join(', ') || 'NA'}`, `FPOC: ${x.fpoc.join(', ') || 'NA'}`, ...(x.poc.length ? [`POC: ${x.poc.join(', ')}`] : []), `Total headcount: ${x.total}`, tasks, RULE, ...narr.text.split('\n'),
+      RULE, 'ATTENDANCE', '', ...list('Planned/Unplanned Leaves', x.leaves.map((y) => y.line)), '', ...list('Late Logins', lates.map(withTeam)), '', ...list('Overbreaks', ob.map(withTeam)), ...piece('HUDDLE UPDATES & ACTIVITIES', huddle), ...piece('FYIs ON SLs END', fyi.trim() ? fyi : '• None'), ...piece('OTHER ISSUES/NOTABLES', under(typed.notable, /^other issues\W*notables?:?$/i)), ...piece('TASK ALLOCATION', tasksOf(x.text)), ...piece('QUEUES BACKLOG SUMMARY', backlog || '• None')].join('\n'), w = typed.ends ? weave(typed.ends, auto) : { text: auto, left: [] };
     return { ...w, auto, narr, late, count: { lates: lates.length, ob: ob.length }, lost, odd: { lates: lates.filter((y) => !y.p).map((y) => y.name), ob: ob.filter((y) => !y.p).map((y) => y.name) } };
   }
   /* Which shift somebody's report is for, at a moment: their own (AM or PM), and for the PM shift until noon the one that began yesterday. */
@@ -202,25 +206,27 @@
   /* The report: who has a shift that day, agents by what they do, and what was typed in by hand. Those on leave are out of the rest, but for half a day; the VR POCs are out of the
      queues; those on rest day overtime are added. What is left blank isn't in it. The PM shift is the GY shift in it. `odd`: what to look at again. */
   function report(d, { date, shift: half }, typed = {}) {
-    const day = new Date(`${date}T00:00:00Z`), team = d.people.filter((p) => !p.off), due = team.filter((p) => p.shift === half && p.days & (1 << day.getUTCDay())), [leaves, vr, rdot] = ['leaves', 'vr', 'rdot'].map((k) => names(team, typed[k]).map((x) => (k === 'leaves' && SUDDEN.test(x.beside) ? { ...x, line: withTeam(x) } : x)));
+    const day = new Date(`${date}T00:00:00Z`), team = d.people.filter((p) => !p.off), due = team.filter((p) => p.shift === half && p.days & (1 << day.getUTCDay())), [leaves, vr, rdot, forDay] = ['leaves', 'vr', 'rdot', 'poc'].map((k) => names(team, typed[k]).map((x) => (k === 'leaves' && SUDDEN.test(x.beside) ? { ...x, line: withTeam(x) } : x)));
     const away = new Set(leaves.filter((x) => !x.half).map((x) => x.p)), on = due.filter((p) => !away.has(p)), agents = on.filter((p) => !p.lead).sort((a, b) => a.name.localeCompare(b.name)), poc = new Set(vr.map((x) => x.p)), by = (t) => agents.filter((p) => (p.task || '') === t).map((p) => p.name);
     const bosses = on.filter((p) => p.lead).sort((a, b) => (b.id === d.me) - (a.id === d.me) || a.name.localeCompare(b.name)), leads = bosses.map((p) => p.name.split(' ')[0]), fpoc = by('fpoc'), multi = agents.filter((p) => !p.task && !poc.has(p)).map((p) => p.name), chat = by('chat'), more = rdot.filter((x) => !x.p || !on.includes(x.p));
     const some = (name, l) => (l.length ? ['', `${name}: ${l.length}`, ...l.map((x) => x.line || x)] : []), total = agents.length + more.filter((x) => !x.p || !x.p.lead).length;
-    const title = `${day.toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })} | ${half === 'PM' ? 'GY' : 'AM'} Shift`, text = [title, '', `SLs on shift: ${leads.join(' ') || 'NA'}`, '', `FPOC: ${fpoc.join(', ') || 'NA'}`, ...some('Planned/Unplanned Leaves', leaves), '', `Total HC: ${total}`, '', `MULTI QUEUE TASK: ${multi.length}`, ...multi, ...some('VR POC', vr), '', `LIVE CHAT RV: ${chat.length}`, ...chat, ...some('RDOT', rdot)].join('\n');
+    const title = `${day.toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })} | ${half === 'PM' ? 'GY' : 'AM'} Shift`, text = [title, '', `SLs on shift: ${leads.join(' ') || 'NA'}`, '', `FPOC: ${fpoc.join(', ') || 'NA'}`, ...(forDay.length ? [`POC: ${forDay.map((x) => x.line).join(', ')}`] : []), ...some('Planned/Unplanned Leaves', leaves), '', `Total HC: ${total}`, '', `MULTI QUEUE TASK: ${multi.length}`, ...multi, ...some('VR POC', vr), '', `LIVE CHAT RV: ${chat.length}`, ...chat, ...some('RDOT', rdot)].join('\n');
     const tell = (l, f, why) => { const x = l.filter(f).map((y) => y.name); return x.length ? [`${why}: ${x.join(', ')}`] : []; }, strange = (l) => tell(l, (x) => !x.p, 'Not on your team list'), extra = new Set(more.map((x) => x.p));
-    const odd = { leaves: [...strange(leaves), ...tell(leaves, (x) => x.p && !due.includes(x.p), 'No shift that day anyway')], vr: [...strange(vr), ...tell(vr, (x) => x.p && away.has(x.p), 'On leave'), ...tell(vr, (x) => x.p && !away.has(x.p) && !on.includes(x.p) && !extra.has(x.p), 'No shift that day, so not in the total')], rdot: [...strange(rdot), ...tell(rdot, (x) => x.p && on.includes(x.p), 'Has a shift already, so not counted twice')] };
-    const made = { text, auto: text, title, total, leads, fpoc, leaves, n: { multi: multi.length, vr: vr.length, chat: chat.length, rdot: rdot.length }, multi, chat, count: { leaves: leaves.length, vr: vr.length, rdot: rdot.length }, odd };
+    const odd = { poc: [...strange(forDay), ...tell(forDay, (x) => x.p && away.has(x.p), 'On leave'), ...tell(forDay, (x) => x.p && !away.has(x.p) && !on.includes(x.p) && !extra.has(x.p), 'No shift that day')], leaves: [...strange(leaves), ...tell(leaves, (x) => x.p && !due.includes(x.p), 'No shift that day anyway')], vr: [...strange(vr), ...tell(vr, (x) => x.p && away.has(x.p), 'On leave'), ...tell(vr, (x) => x.p && !away.has(x.p) && !on.includes(x.p) && !extra.has(x.p), 'No shift that day, so not in the total')], rdot: [...strange(rdot), ...tell(rdot, (x) => x.p && on.includes(x.p), 'Has a shift already, so not counted twice')] };
+    const made = { text, auto: text, title, total, leads, fpoc, poc: forDay.map((x) => x.line), leaves, n: { multi: multi.length, vr: vr.length, chat: chat.length, rdot: rdot.length }, multi, chat, count: { poc: forDay.length, leaves: leaves.length, vr: vr.length, rdot: rdot.length }, odd };
     const at = { team: new Set(d.people.flatMap((p) => [key(p.name), key(p.alias)]).filter(Boolean)), skip: new Set([...vr.filter((x) => x.p && !away.has(x.p) && !on.includes(x.p) && !extra.has(x.p)), ...more.filter((x) => x.p && x.p.lead)].map((x) => key(x.name))) };
-    let sls = [...bosses.filter((p) => p.id !== d.me), ...bosses.filter((p) => p.id === d.me)], pocs = agents.filter((p) => p.task === 'fpoc');
+    let sls = [...bosses.filter((p) => p.id !== d.me), ...bosses.filter((p) => p.id === d.me)], pocs = agents.filter((p) => p.task === 'fpoc'), day1 = forDay.map((x) => x.p || { name: x.name });
     // changed by hand: everything that is made from the report is made from that
     if (typed.edit) {
-      const t = carry(typed.edit, text, at), l = parts(t), own = parts(text), of = (name) => headed(l, name), rest = (name) => { const x = of(name); return x ? x.rest : ''; }, n = (name) => { const x = of(name); return x ? (/^\d+/.test(x.rest) ? parseInt(x.rest, 10) : namesIn(x, at).size) : 0; }, same = (name) => rest(name) === headed(own, name).rest;
+      const t = carry(typed.edit, text, at), l = parts(t), own = parts(text), of = (name) => headed(l, name), rest = (name) => { const x = of(name); return x ? x.rest : ''; }, n = (name) => { const x = of(name); return x ? (/^\d+/.test(x.rest) ? parseInt(x.rest, 10) : namesIn(x, at).size) : 0; }, same = (name) => rest(name) === (headed(own, name) || { rest: '' }).rest;
       Object.assign(made, { text: t, title: (l[0].lines.find((x) => x.trim()) || title).trim(), total: of(HC) ? n(HC) : total, leaves: of(AWAY) ? names(team, of(AWAY).lines.join('\n')) : [], n: { multi: n(MULTI), vr: n('vr poc'), chat: n('live chat rv'), rdot: n('rdot') } });
       if (!same(SLS)) { made.leads = rest(SLS).split(/[\s,&]+/).filter((x) => x && !/^(n\/?a|and)$/i.test(x)); sls = made.leads.map((x) => bosses.find((p) => key(p.name.split(' ')[0]) === key(x)) || team.find((p) => p.lead && key(p.name.split(' ')[0]) === key(x)) || { name: x, tag: x }).sort((a, b) => (a.id === d.me) - (b.id === d.me)); }
       if (!same('fpoc')) { made.fpoc = listed(rest('fpoc')); pocs = names(team, made.fpoc.join('\n')).map((x) => x.p || { name: x.name }); }
+      if (!same('poc')) { made.poc = listed(rest('poc')); day1 = names(team, made.poc.join('\n')).map((x) => x.p || { name: x.name }); }
     }
     /* A message with the report under it. In what is on top, these are filled in: [evening] [GY] [PM] (or morning, AM, AM), [SLs], [POC]. */
     const call = (p) => `@${p.tag || (p.lead ? p.name.split(' ')[0] : p.name)}`, pm = half === 'PM';
+    pocs = [...pocs, ...day1.filter((p) => !pocs.some((q) => q.name === p.name))];      // (who to ask: the FPOC, and whoever is the POC that day)
     const blanks = { evening: pm ? 'evening' : 'morning', gy: pm ? 'GY' : 'AM', pm: half, sls: sls.map(call).join(' ') || 'NA', poc: pocs.length ? `w/ POC${pocs.length > 1 ? 's' : ''} ${pocs.map(call).join(' ')}` : '' };
     made.message = (m) => [m.top.replace(/\[(evening|gy|pm|sls|poc)\]/gi, (_, k) => blanks[k.toLowerCase()]).replace(/[ \t]+$/gm, '').trimEnd(), '', m.tasks ? tasksOf(made.text) : made.text].join('\n').trimStart(); made.settle = (before, after) => recount(before, after, at);
     return made;
@@ -301,7 +307,7 @@
     const tabs = el('div', 'sd-sides'), id = `${v.date} ${v.shift}`; if (!typed || typed.id !== id) typed = { id, steps: { edit: [], ends: [], narr: [] }, ...BLANK, ...(desk.alloc[id] || {}) }; body.append(tabs);
     [['alloc', 'Task Allocation'], ['send', 'Messages']].forEach(([k, name]) => { const b = el('button', 'sd-side', name); b.type = 'button'; b.setAttribute('aria-pressed', String(k === view)); b.onclick = async () => { if (!await flush()) return; view = k; draw(); }; tabs.append(b); });
     // what is made follows every letter that is typed
-    const tell = [], now = () => ({ ...typed, huddle: typed.huddle ?? desk.starts.huddle, notable: typed.notable ?? desk.starts.notable, backlog: typed.backlog != null && typed.backlog !== desk.starts.backlog ? typed.backlog : '' }), show = () => { const x = report(desk, v, typed), e = view === 'alloc' ? endorse(desk, v, now(), x) : null; tell.forEach((f) => f(x, e)); };
+    const tell = [], now = () => ({ ...typed, huddle: typed.huddle ?? desk.starts.huddle, notable: typed.notable ?? desk.starts.notable, backlog: typed.backlog ?? desk.starts.backlog }), show = () => { const x = report(desk, v, typed), e = view === 'alloc' ? endorse(desk, v, now(), x) : null; tell.forEach((f) => f(x, e)); };
     const copy = (what) => btn('Copy', 'sm', async () => { try { await navigator.clipboard.writeText(what()); toast('Copied. Paste it in Slack.'); } catch (_) { toast('Select the text and copy it.', true); } });
     const fit = (a) => { if (CSS.supports('field-sizing', 'content')) return; const y = scrollY; a.style.height = '0'; a.style.height = `${a.scrollHeight + a.offsetHeight - a.clientHeight}px`; scrollTo(0, y); }, later = () => { say('Typing…'); clearTimeout(late); late = setTimeout(flush, 1200); };
     const made = (name, text, ...more) => { const b = el('div', 'sd-box sd-report'), h = el('div', 'sd-h'), o = el('pre', 'sd-out'); h.append(el('h2', 'h2', name), ...more, copy(() => o.textContent)); b.append(h, o); tell.push((x, e) => { o.textContent = text(x, e); }); return b; };
@@ -329,7 +335,7 @@
     if (view === 'send') { const c = el('div', 'sd-line2'); desk.messages.forEach((m) => c.append(made(m.name, (x) => x.message(m), btn('Edit Wording', 'ghost sm', async () => { if (await flush()) letter(m); })))); if (!desk.messages.length) c.append(el('p', 'sd-none', 'No messages yet.')); body.append(c); }
     else {
       const c = el('div', 'sd-work'), l = el('div', 'sd-col'), m = el('div', 'sd-col'), two = el('div', 'sd-line2');
-      l.append(hand('Task Allocation', 'edit', (x) => x), line('leaves', 'Planned/Unplanned Leaves', 'One name on each line:\nFull Name - VL\nHalf day: add 1H or 2H, like VL1H'), line('vr', 'VR POC', 'One name on each line'), line('rdot', 'RDOT', 'One name on each line. Added to the Total HC.'));
+      l.append(hand('Task Allocation', 'edit', (x) => x), line('poc', 'POC', 'One name on each line. They stay in their own task.'), line('leaves', 'Planned/Unplanned Leaves', 'One name on each line:\nFull Name - VL\nHalf day: add 1H or 2H, like VL1H'), line('vr', 'VR POC', 'One name on each line'), line('rdot', 'RDOT', 'One name on each line. Added to the Total HC.'));
       two.append(log('lates', 'Lates', 'One name on each line:\nFull Name - 15 mins', (_, e) => (e.count.lates ? ` (${e.count.lates}, ${e.late} min${e.late === 1 ? '' : 's'})` : '')), log('ob', 'OB', 'One name on each line:\nFull Name - 9 mins', (_, e) => (e.count.ob ? ` (${e.count.ob}, ${e.lost} min${e.lost === 1 ? '' : 's'})` : '')));
       m.append(two, box('huddle', 'Huddle Updates & Activities', 'Type Or Paste Here', ''), box('fyi', 'FYIs On SLs End', 'Type Or Paste Here', ''), box('notable', 'Other Issues/Notables', 'Type Or Paste Here', ''), box('backlog', 'Queues Backlog Summary', 'Type Or Paste Here', ''), hand('EOS Attendance Narrative', 'narr', (_, e) => e.narr, btn('Edit Wording', 'ghost sm', async () => { if (await flush()) narrative(); }))); c.append(l, m, hand('Endorsement Report', 'ends', (_, e) => e)); body.append(c);
     }
@@ -394,7 +400,7 @@
     q.type = 'search'; q.placeholder = side === true ? 'Find A Shift Lead' : 'Find A Name Or Team Leader'; q.setAttribute('aria-label', q.placeholder); q.value = v.find; q.oninput = () => { v.find = q.value; list(); }; { const bar = el('div', 'sd-h'); bar.append(head, all); fold.append(press, picked); const find1 = el('div', 'sd-find'); find1.append(q, fold); box.append(bar, find1, chosen, t); } list(); body.append(sides, box);
   }
   // What is typed in for a shift's report saves itself, a moment after the last letter.
-  let late = 0; const BLANK = { leaves: '', vr: '', rdot: '', lates: '', ob: '', fyi: '', huddle: null, backlog: null, notable: null, edit: null, ends: null, narr: null };
+  let late = 0; const BLANK = { poc: '', leaves: '', vr: '', rdot: '', lates: '', ob: '', fyi: '', huddle: null, backlog: null, notable: null, edit: null, ends: null, narr: null };
   const pack = (t) => Object.fromEntries(Object.keys(BLANK).map((k) => [k, k === 'edit' || k === 'ends' || k === 'narr' ? (t[k] ? { base: t[k].base, text: t[k].text } : null) : k in desk.starts ? (t[k] == null || t[k] === desk.starts[k] ? null : t[k]) : (t[k] || '').trim() ? t[k] : '']));
   const unkept = () => !!typed && JSON.stringify(pack(typed)) !== JSON.stringify(pack(desk.alloc[typed.id] || BLANK));
   async function flush() { clearTimeout(late); while (busy) await new Promise((done) => setTimeout(done, 40)); if (!unkept()) { if (state.textContent === 'Typing…') say('Saved'); return true; } return keep({ alloc: { ...desk.alloc, [typed.id]: pack(typed) } }); }

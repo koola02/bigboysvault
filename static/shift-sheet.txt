@@ -146,7 +146,7 @@ function table(book, name, heads) {
 /* ---- The page. It is sent in one piece with what is in the tabs, and saves by itself. */
 // The wording of the EOS Attendance Narrative, as the website has it: for a Sheet that has none.
 const WORDING = '';
-const SHIFTS = [['leaves', 'Leaves'], ['vr', 'VR POC'], ['rdot', 'RDOT'], ['lates', 'Lates'], ['ob', 'OB'], ['huddle', 'Huddle'], ['fyi', 'FYIs'], ['notable', 'Other Issues'], ['backlog', 'Queues Backlog'], ['edit', 'Task Allocation Edits'], ['ends', 'Endorsement Edits'], ['narr', 'Narrative Edits']];
+const SHIFTS = [['leaves', 'Leaves'], ['vr', 'VR POC'], ['rdot', 'RDOT'], ['lates', 'Lates'], ['ob', 'OB'], ['huddle', 'Huddle'], ['fyi', 'FYIs'], ['notable', 'Other Issues'], ['backlog', 'Queues Backlog'], ['edit', 'Task Allocation Edits'], ['ends', 'Endorsement Edits'], ['narr', 'Narrative Edits'], ['poc', 'POC']];
 
 // A first small window looks at the screen, then the desk opens as big as it was last made there by its corner, or
 // else about as big as the browser. (Google puts a window in the middle and lets nobody say where.)
@@ -210,7 +210,9 @@ function saveDesk(text) {
   const { shifts, settings } = JSON.parse(text), book = SpreadsheetApp.getActive(), heads = ['Shift'].concat(SHIFTS.map((x) => x[1]));
   Object.keys(shifts).concat(Object.keys(settings)).forEach((k) => { const v = shifts[k] || { v: settings[k] }; Object.keys(v).forEach((f) => { if (String(v[f]).length > 49000) throw new Error('That is too long for one cell of a Google Sheet. Please make it shorter.'); }); });
   if (Object.keys(shifts).length) {
-    const sheet = book.getSheetByName('Shifts') || table(book, 'Shifts', heads), have = sheet.getDataRange().getDisplayValues(), order = have[0].map((h) => String(h).trim());
+    const sheet = book.getSheetByName('Shifts') || table(book, 'Shifts', heads), have = sheet.getDataRange().getDisplayValues(), order = have[0].map((h) => String(h).trim()), more = heads.filter((h) => !order.includes(h));
+    // a Sheet from before something was added: its column comes after the others
+    if (more.length) { if (sheet.getMaxColumns() < order.length + more.length) sheet.insertColumnsAfter(sheet.getMaxColumns(), more.length); sheet.getRange(1, order.length + 1, 1, more.length).setNumberFormat('@').setValues([more]).setFontSize(9).setFontWeight('bold').setBackground('#1f2a4d').setFontColor('#ffffff'); order.push(...more); have[0].push(...more); }
     Object.keys(shifts).sort().forEach((id) => {
       let i = have.findIndex((x, n) => n && x[0] === id); if (i < 0) { i = have.length; have.push([id]); }
       const row = order.map((h, c) => { const of = SHIFTS.find((x) => x[1] === h); return plain(h === 'Shift' ? id : of ? shifts[id][of[0]] : have[i][c]); });
@@ -243,7 +245,7 @@ function sheetStart() {
     return { people, queues: [], counts: [], hours, notes: '', boxes: [], me: me ? me.id : 0, alloc, messages, starts: Object.fromEntries(Object.entries(STARTS).map(([k, n]) => [k, S[n] || ''])) };
   }
   // and the other way round
-  const rowOf = (a) => Object.fromEntries(['leaves', 'vr', 'rdot', 'lates', 'ob', 'huddle', 'fyi', 'notable', 'backlog', 'edit', 'ends', 'narr'].map((k) => [k, k === 'edit' || k === 'ends' || k === 'narr' ? (a[k] ? JSON.stringify(a[k]) : '') : ['huddle', 'notable', 'backlog'].includes(k) ? (a[k] == null ? '' : a[k] === '' ? EMPTY : a[k]) : a[k] || '']));
+  const rowOf = (a) => Object.fromEntries(['poc', 'leaves', 'vr', 'rdot', 'lates', 'ob', 'huddle', 'fyi', 'notable', 'backlog', 'edit', 'ends', 'narr'].map((k) => [k, k === 'edit' || k === 'ends' || k === 'narr' ? (a[k] ? JSON.stringify(a[k]) : '') : ['huddle', 'notable', 'backlog'].includes(k) ? (a[k] == null ? '' : a[k] === '' ? EMPTY : a[k]) : a[k] || '']));
   const linesOf = (d) => { const me = d.people.find((p) => p.id === d.me), o = { 'My Name': me ? me.name : '' }; d.messages.forEach((m, i) => { o[`Message ${i + 1} Name`] = m.name; o[`Message ${i + 1} Text`] = m.top; o[`Message ${i + 1} Report Under It`] = m.tasks ? 'From Multi Queue' : 'Whole'; }); Object.entries(STARTS).forEach(([k, n]) => { o[n] = d.starts[k] || ''; }); return o; };
   let last = null;
   window.shiftStore = async (what) => {
