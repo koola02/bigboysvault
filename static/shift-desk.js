@@ -344,6 +344,7 @@
   const body = $('sdBody'), state = $('sdState'), undo = $('sdUndo'), DATA = '/me/shift-desk/data';
   let rev = 0, desk = null, tab = 'task', view = 'alloc', job = null, typed = null, busy = false, look = null, panel = null, side = false;
   // the agents' table (false), of them those on Live Chat, and the shift leads' (true): each with its own search, filters and order
+  const SHEET = !!window.shiftStore;      // in a Google Sheet there is no repository: the lists are its Sources tab
   const SIDES = [[false, 'Agents', (p) => !p.lead], ['chat', 'Live Chat', (p) => !p.lead && p.task === 'chat'], [true, 'Shift Leads', (p) => p.lead]], TASKS = [['', 'Multi Queue'], ['chat', 'Live Chat'], ['fpoc', 'FPOC']];
   const VIEW = new Map(SIDES.map((x) => x[0]).map((k) => [k, { find: '', only: {}, sort: { by: 'name', way: 1 } }]));
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
@@ -525,7 +526,7 @@
   function drawBoard() {
     if (!desk.people.length) { drawFound(); return; }
     const on = desk.people.filter((p) => !p.off), agents = on.filter((p) => !p.lead), leads = on.filter((p) => p.lead), now = nowIs(desk.hours), v = look || { day: now.day, shift: now.shift }, teams = [...new Set(agents.map((p) => p.team || 'No Team Yet'))].sort((a, b) => a.localeCompare(b));
-    const tiles = el('div', 'sd-tiles'), tile = (n, name, go) => { const b = el('button', 'sd-tile'); b.type = 'button'; b.append(el('b', '', String(n)), el('span', '', name)); b.onclick = go; tiles.append(b); };
+    const tiles = el('div', 'sd-tiles'), tile = (n, name, go) => { const b = el(SHEET ? 'div' : 'button', 'sd-tile'); b.append(el('b', '', String(n)), el('span', '', name)); if (!SHEET) { b.type = 'button'; b.onclick = go; } tiles.append(b); };
     tile(agents.length, 'Agents', () => open()); tile(agents.filter((p) => p.shift === 'AM').length, 'Agents AM', () => open({ shift: ['AM'] })); tile(agents.filter((p) => p.shift === 'PM').length, 'Agents PM', () => open({ shift: ['PM'] })); tile(leads.length, 'Shift Leads', () => open({}, true)); body.append(tiles);
     // who is scheduled, on the day and shift that is picked: now, at first
     const box = el('div', 'sd-box'), top = el('h2', 'h2'), sub = el('p'), cards = el('div', 'sd-teams'), set = (k, x) => { look = { ...v, [k]: x }; draw(); }, l = on.filter((p) => p.shift === v.shift && p.days & (1 << v.day)), a = l.filter((p) => !p.lead), isNow = v.day === now.day && v.shift === now.shift;
@@ -542,8 +543,8 @@
       rows.forEach(([name, list, go]) => { const r = el('tr'), h = el('th'); h.scope = 'row'; if (go) { const x = el('button', 'sd-link', name); x.type = 'button'; x.onclick = go; h.append(x); } else h.textContent = name; r.append(h, ...[list.filter((p) => p.shift === 'AM').length, list.filter((p) => p.shift === 'PM').length, list.length].map((n) => el('td', '', String(n)))); tb.append(r); }); t.append(hd, tb); b.append(el('h2', 'h2', title), t); pair.append(b);
     };
     table('Agents By Schedule', 'Days', [...new Set(agents.map((p) => p.days))].sort((x, y) => startOf(x) - startOf(y) || x - y).map((d) => [spell(d), agents.filter((p) => p.days === d)]));
-    table('Agents By Team Leader', 'Team', teams.map((t) => [t, agents.filter((p) => (p.team || 'No Team Yet') === t), t === 'No Team Yet' ? null : () => open({ team: [t] })]));
-    const todo = on.filter((p) => !p.days || !p.shift), last = el('div', 'sd-box'), ul = el('ul', 'sd-todo'), line = (t, name, go) => { const li = el('li'); li.append(el('span', '', t), btn(name, 'soft sm', go)); ul.append(li); };
+    table('Agents By Team Leader', 'Team', teams.map((t) => [t, agents.filter((p) => (p.team || 'No Team Yet') === t), SHEET || t === 'No Team Yet' ? null : () => open({ team: [t] })]));
+    const todo = on.filter((p) => !p.days || !p.shift), last = el('div', 'sd-box'), ul = el('ul', 'sd-todo'), line = (t, name, go) => { const li = el('li'); li.append(el('span', '', SHEET ? `${t}. Complete them in the Sources tab.` : t)); if (!SHEET) li.append(btn(name, 'soft sm', go)); ul.append(li); };
     if (todo.length) line(`${many(todo.length, 'person', 'people')} without days or shift: ${todo.slice(0, 8).map((p) => p.name).join(', ')}${todo.length > 8 ? '…' : ''}`, 'Complete', () => open({ fix: ['Days Or Shift Missing'] }, todo.every((p) => p.lead)));
     if (ul.children.length) { last.append(el('h2', 'h2', 'Still Needed'), ul); body.append(last); }
   }
@@ -595,7 +596,7 @@
     document.querySelectorAll('.sd-tabs [data-tab]').forEach((b) => { const on = b.dataset.tab === tab; b.setAttribute('aria-selected', String(on)); b.classList.toggle('on', on); }); body.replaceChildren();
     if (tab === 'task') drawTask(); else if (tab === 'board') drawBoard(); else drawPeople();
   }
-  document.querySelectorAll('.sd-tabs [data-tab]').forEach((b) => { b.onclick = async () => { if (!desk || !await flush()) return; tab = b.dataset.tab; draw(); }; });
+  document.querySelectorAll('.sd-tabs [data-tab]').forEach((b) => { b.onclick = async () => { if (!desk || !await flush()) return; tab = b.dataset.tab; draw(); if (SHEET && tab === 'board' && await send(DATA, null, 'Reading Sources…', '', '')) draw(); }; });      // (a Sheet can be changed beside it: the dashboard is always of what is there now)
   addEventListener('beforeunload', (e) => { if (desk && unkept()) { flush(); e.preventDefault(); } });
   ask(DATA).then(async (j) => {
     ({ rev, desk } = j); undo.hidden = !j.undo; if (j.note) toast(j.note); const m = mend(desk.people); if (m.mended && await keep({ people: m.people })) toast(`${many(m.mended, 'name')} put right: the days and shift are in their own columns now.`); draw();

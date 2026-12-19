@@ -141,8 +141,10 @@ function deskWindow(wide, high, own) {
 
 function deskParts() {
   const data = readDesk(); if (!data.agents.length) throw new Error('Your lists are not here yet. Close this, then in the Shift Desk menu click Bring In My Lists.');
-  return { style: BASE_STYLE + DESK_STYLE, code: '(' + deskPage + ')();', start: '(' + sheetStart + ')();', data: JSON.stringify(data), body: '<section class="sd" id="shiftDesk"><div class="sd-top"><span class="sd-state" id="sdState" role="status"></span><button type="button" id="sdUndo" hidden></button></div><div id="sdBody"></div></section>' };
+  return { style: BASE_STYLE + DESK_STYLE, code: '(' + deskPage + ')();', start: '(' + sheetStart + ')();', data: JSON.stringify(data), body: '<section class="sd" id="shiftDesk"><div class="chips sd-tabs" role="tablist" aria-label="Shift Desk"><button type="button" class="chip on" role="tab" data-tab="task">Task Allocation and Reports</button><button type="button" class="chip" role="tab" data-tab="board">Dashboard</button></div><div class="sd-top"><span class="sd-state" id="sdState" role="status"></span><button type="button" id="sdUndo" hidden></button></div><div id="sdBody"></div></section>' };
 }
+
+function deskData() { return JSON.stringify(readDesk()); }
 
 /* What is in the tabs. The tabs of before become the Sources tab the first time. */
 function readDesk() {
@@ -200,7 +202,7 @@ function sheetStart() {
   const linesOf = (d) => { const me = d.people.find((p) => p.id === d.me), o = { 'My Name': me ? me.name : '' }; d.messages.forEach((m, i) => { o[`Message ${i + 1} Name`] = m.name; o[`Message ${i + 1} Text`] = m.top; o[`Message ${i + 1} Report Under It`] = m.tasks ? 'From Multi Queue' : 'Whole'; }); Object.entries(STARTS).forEach(([k, n]) => { o[n] = d.starts[k] || ''; }); return o; };
   let last = null;
   window.shiftStore = async (_, what) => {
-    if (!what) { last = fromSheet(JSON.parse(window.sheetData)); return { rev: 1, desk: last, undo: false }; }
+    if (!what) { const d = window.sheetData || await new Promise((ok, no) => google.script.run.withSuccessHandler(ok).withFailureHandler((e) => no(new Error((e && e.message) || 'Your lists didn’t open. Please try again.'))).deskData()); window.sheetData = ''; last = fromSheet(JSON.parse(d)); return { rev: 1, desk: last, undo: false }; }
     const desk = { ...what.desk, people: last.people }, news = (a, b) => Object.fromEntries(Object.entries(a).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(b[k]))), all = (l) => Object.fromEntries(Object.entries(l).map(([id, a]) => [id, rowOf(a)]));
     const body = { shifts: news(all(desk.alloc), all(last.alloc)), settings: news(linesOf(desk), linesOf(last)) };
     if (Object.keys(body.shifts).length || Object.keys(body.settings).length) await new Promise((ok, no) => google.script.run.withSuccessHandler(ok).withFailureHandler((e) => no(new Error((e && e.message) || 'That didn’t save. Please try again.'))).saveDesk(JSON.stringify(body)));
@@ -237,7 +239,7 @@ input[type="text"], select, textarea { padding: 8px 12px; border: 1px solid var(
 input::placeholder, textarea::placeholder { color: #a2adc6; } input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
 .chip { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border: 0; border-radius: var(--pill); background: var(--surface-3); color: var(--text); font: 600 .875rem/1 var(--font); }
 .cart-toast { position: fixed; z-index: 999; left: 50%; bottom: 24px; padding: 12px 16px; border-radius: var(--r-sm); background: #f4f1ea; color: #14203f; font-weight: 600; opacity: 0; translate: -50% 10px; transition: opacity .15s, translate .15s; pointer-events: none; } .cart-toast.on { opacity: 1; translate: -50% 0; } .cart-toast.bad { background: #ffd8d2; }
-.sd { padding: 10px 12px 16px; } .sd-top { position: absolute; z-index: 2; top: 14px; right: 124px; pointer-events: none; } .desk-down { position: absolute; z-index: 2; top: 15px; right: 22px; }
+.sd { padding: 10px 12px 16px; } .sd-top { position: absolute; z-index: 2; top: 10px; right: 124px; pointer-events: none; } .desk-down { position: absolute; z-index: 2; top: 10px; right: 14px; } .chips { display: flex; gap: 6px; } .chip.on { background: var(--acc-fill); color: #fff; }
 .desk-bar { position: fixed; z-index: 9999; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--bg); } .desk-bar[hidden] { display: none; }
 .desk-grip { position: fixed; z-index: 50; right: 0; bottom: 0; width: 28px; height: 28px; cursor: nwse-resize; touch-action: none; background: linear-gradient(135deg, transparent 50%, var(--acc-fill) 50%); } .desk-grip::after { content: ''; position: absolute; right: 5px; bottom: 5px; width: 8px; height: 8px; border: solid #fff; border-width: 0 2px 2px 0; } html.desk-small { overflow: hidden; } .me-empty { padding: 12px; }
 `;
