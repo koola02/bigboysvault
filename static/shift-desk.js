@@ -349,9 +349,9 @@
   // ---------------------------------------------------------------- the page
   const root = $('shiftDesk'); if (!root) return;
   const body = $('sdBody'), state = $('sdState'), undo = $('sdUndo'), DATA = '/me/shift-desk/data';
-  let rev = 0, desk = null, tab = 'task', view = 'alloc', job = null, typed = null, busy = false, look = null, panel = null, side = false;
+  let rev = 0, desk = null, tab = 'task', view = 'alloc', job = null, typed = null, busy = false, look = null, panel = null, side = false, left = 0;
   // the agents' table (false), of them those on Live Chat, and the shift leads' (true): each with its own search, filters and order
-  const SHEET = !!window.shiftStore;      // in a Google Sheet there is no repository: the lists are its Sources tab
+  const SHEET = !!window.shiftStore;      // in a Google Sheet the repository is no tab: the dashboard's numbers open it, to look at only, for the lists are its Sources tab
   const SIDES = [[false, 'Agents', (p) => !p.lead], ['chat', 'Live Chat', (p) => !p.lead && p.task === 'chat'], [true, 'Shift Leads', (p) => p.lead]], TASKS = [['', 'Multi Queue'], ['chat', 'Live Chat'], ['fpoc', 'FPOC']];
   const VIEW = new Map(SIDES.map((x) => x[0]).map((k) => [k, { find: '', only: {}, sort: { by: 'name', way: 1 } }]));
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
@@ -459,7 +459,7 @@
   // Out of here, into a Google Sheet of their own: what to do, with the two things to copy.
   function move() {
     const file = (u) => fetch(u).then((r) => (r.ok ? r.text() : Promise.reject(new Error('The code didn’t load. Please try again.')))), at = (sel, of) => document.querySelector(sel)[of];
-    const { n } = sheet('Move To Google Sheet'), ol = el('ol', 'sd-steps'), code = Promise.all([file('/static/shift-sheet.txt?v=5'), file(at('script[src*="/shift-desk.js"]', 'src')), file(at('link[href*="/shift-desk.css"]', 'href'))]).then((l) => forScript(...l, desk.starts.narrative || ''));
+    const { n } = sheet('Move To Google Sheet'), ol = el('ol', 'sd-steps'), code = Promise.all([file('/static/shift-sheet.txt?v=6'), file(at('script[src*="/shift-desk.js"]', 'src')), file(at('link[href*="/shift-desk.css"]', 'href'))]).then((l) => forScript(...l, desk.starts.narrative || ''));
     const copy = (name, what) => btn(name, 'sm', async () => { try { await navigator.clipboard.writeText(await what()); toast('Copied.'); } catch (_) { toast('That didn’t copy. Please try again.', true); } }); code.catch(() => {});
     [['In your Google Sheet, click Extensions, then Apps Script. Delete everything in there.'], ['Copy the code, paste it there, then click Save.', copy('Copy The Code', () => code)], ['Go back to the Sheet and refresh it. In the Shift Desk menu, click Open Shift Desk. If Google asks, allow it, then click it again.'],
       ...!desk.people.length ? [] : [['Only if your lists aren’t in the Sheet yet: copy them, click Bring In My Lists in that menu, and paste them there.', copy('Copy My Lists', async () => JSON.stringify(forSheet(desk)))]]].forEach(([t, b]) => { const li = el('li'); li.append(el('p', '', t)); if (b) li.append(b); ol.append(li); });
@@ -475,18 +475,20 @@
   const LAST = [['off', 'Status', (p) => (p.off ? 'Inactive' : 'Active')], ['fix', 'To Complete', (p) => (!p.off && (!p.days || !p.shift) ? 'Days Or Shift Missing' : [])]];
   const AGENTS = [['team', 'Lead', (p) => p.team || 'Not Set'], DAYS_OF, HALF, ['hours', 'Schedule', (p) => times(hoursOf(p))], ON, RD, ...LAST], FILTERS = new Map([[false, [['task', 'Task', (p) => TASKS.find((x) => x[0] === (p.task || ''))[1]], ...AGENTS]], ['chat', AGENTS], [true, [DAYS_OF, HALF, ON, RD, ...LAST]]]);
   const today = (p) => (!p.days ? 'Not Set' : p.days & (1 << nowIs(desk.hours).day) ? 'With Shift' : 'RD');
+  // A number that opens the repository with those it counts. It looks as any other; none is none to open.
+  const cell = (l, go, cls = '') => { const d = el('td', cls), b = l.length ? el('button', 'sd-num', String(l.length)) : '0'; if (l.length) { b.type = 'button'; b.onclick = go; } d.append(b); return d; };
   function drawDays(today) {
     const box = el('div', 'sd-box'), t = el('table', 'sd-days'), hd = el('thead'), hr = el('tr'), tb = el('tbody'), on = desk.people.filter((p) => !p.off);
     hr.append(el('td')); DAYS.forEach((d, i) => { const h = el('th', i === today ? 'now' : '', d); h.scope = 'col'; hr.append(h); }); hd.append(hr);
     for (const [name, lead, s] of [['Agents AM', false, 'AM'], ['Agents PM', false, 'PM'], ['Leads AM', true, 'AM'], ['Leads PM', true, 'PM']]) {
       const r = el('tr'), h = el('th', '', name); h.scope = 'row'; r.append(h);
-      DAYS.forEach((_, i) => r.append(el('td', i === today ? 'now' : '', String(on.filter((p) => p.lead === lead && p.shift === s && p.days & (1 << i)).length)))); tb.append(r);
+      DAYS.forEach((_, i) => r.append(cell(on.filter((p) => p.lead === lead && p.shift === s && p.days & (1 << i)), () => open({ shift: [s], on: [i] }, lead), i === today ? 'now' : ''))); tb.append(r);
     }
     t.append(hd, tb); box.append(el('h2', 'h2', 'Scheduled Each Day'), t); body.append(box);
   }
   // ---- the dashboard: what is in the lists, at a glance
   const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
-  const open = (f = {}, lead = false) => { side = lead; Object.assign(VIEW.get(lead), { find: '', only: Object.fromEntries(Object.entries({ ...f, ...(desk.people.some((p) => p.off) ? { off: ['Active'] } : {}) }).map(([k, l]) => [k, new Set(l)])) }); tab = 'people'; draw(); scrollTo(0, 0); };
+  const open = (f = {}, lead = false) => { side = lead; left = scrollY; Object.assign(VIEW.get(lead), { find: '', only: Object.fromEntries(Object.entries({ ...f, ...(desk.people.some((p) => p.off) ? { off: ['Active'] } : {}) }).map(([k, l]) => [k, new Set(l)])) }); tab = 'people'; draw(); scrollTo(0, 0); };
   function drawFound() {
     const box = el('div', 'sd-box'); box.append(el('h2', 'h2', 'Start With Your Team'), el('p', '', 'Copy your agents from your Google Sheet and paste them in your repository. The dashboard fills itself.'), btn('Open My Repository', '', () => open())); body.append(box);
   }
@@ -547,7 +549,7 @@
   function drawBoard() {
     if (!desk.people.length) { drawFound(); return; }
     const on = desk.people.filter((p) => !p.off), agents = on.filter((p) => !p.lead), leads = on.filter((p) => p.lead), now = nowIs(desk.hours), v = look || { day: now.day, shift: now.shift }, teams = [...new Set(agents.map((p) => p.team || 'No Team Yet'))].sort((a, b) => a.localeCompare(b));
-    const tiles = el('div', 'sd-tiles'), tile = (n, name, go) => { const b = el(SHEET ? 'div' : 'button', 'sd-tile'); b.append(el('b', '', String(n)), el('span', '', name)); if (!SHEET) { b.type = 'button'; b.onclick = go; } tiles.append(b); };
+    const tiles = el('div', 'sd-tiles'), tile = (n, name, go) => { const b = el('button', 'sd-tile'); b.append(el('b', '', String(n)), el('span', '', name)); b.type = 'button'; b.onclick = go; tiles.append(b); };
     tile(agents.length, 'Agents', () => open()); tile(agents.filter((p) => p.shift === 'AM').length, 'Agents AM', () => open({ shift: ['AM'] })); tile(agents.filter((p) => p.shift === 'PM').length, 'Agents PM', () => open({ shift: ['PM'] })); tile(leads.length, 'Shift Leads', () => open({}, true)); body.append(tiles);
     // who is scheduled, on the day and shift that is picked: now, at first
     const box = el('div', 'sd-box'), top = el('h2', 'h2'), sub = el('p'), cards = el('div', 'sd-teams'), set = (k, x) => { look = { ...v, [k]: x }; draw(); }, l = on.filter((p) => p.shift === v.shift && p.days & (1 << v.day)), a = l.filter((p) => !p.lead), isNow = v.day === now.day && v.shift === now.shift;
@@ -561,10 +563,10 @@
     const pair = el('div', 'sd-duo'); body.append(pair);
     const table = (title, first, rows) => {
       const b = el('div', 'sd-box'), t = el('table', 'sd-days sd-sum'), hd = el('thead'), hr = el('tr'), tb = el('tbody'); [first, 'AM', 'PM', 'Total'].forEach((x) => { const h = el('th', '', x); h.scope = 'col'; hr.append(h); }); hd.append(hr);
-      rows.forEach(([name, list, go]) => { const r = el('tr'), h = el('th'); h.scope = 'row'; if (go) { const x = el('button', 'sd-link', name); x.type = 'button'; x.onclick = go; h.append(x); } else h.textContent = name; r.append(h, ...[list.filter((p) => p.shift === 'AM').length, list.filter((p) => p.shift === 'PM').length, list.length].map((n) => el('td', '', String(n)))); tb.append(r); }); t.append(hd, tb); b.append(el('h2', 'h2', title), t); pair.append(b);
+      rows.forEach(([name, list, only]) => { const r = el('tr'), h = el('th'), x = el('button', 'sd-num', name); h.scope = 'row'; x.type = 'button'; x.onclick = () => open(only); h.append(x); r.append(h, ...['AM', 'PM'].map((s) => cell(list.filter((p) => p.shift === s), () => open({ ...only, shift: [s] }))), cell(list, () => open(only))); tb.append(r); }); t.append(hd, tb); b.append(el('h2', 'h2', title), t); pair.append(b);
     };
-    table('Agents By Schedule', 'Days', [...new Set(agents.map((p) => p.days))].sort((x, y) => startOf(x) - startOf(y) || x - y).map((d) => [spell(d), agents.filter((p) => p.days === d)]));
-    table('Agents By Team Leader', 'Team', teams.map((t) => [t, agents.filter((p) => (p.team || 'No Team Yet') === t), SHEET || t === 'No Team Yet' ? null : () => open({ team: [t] })]));
+    table('Agents By Schedule', 'Days', [...new Set(agents.map((p) => p.days))].sort((x, y) => startOf(x) - startOf(y) || x - y).map((d) => [spell(d), agents.filter((p) => p.days === d), { days: [d] }]));
+    table('Agents By Team Leader', 'Team', teams.map((t) => [t, agents.filter((p) => (p.team || 'No Team Yet') === t), { team: [t === 'No Team Yet' ? 'Not Set' : t] }]));
     const todo = on.filter((p) => !p.days || !p.shift), last = el('div', 'sd-box'), ul = el('ul', 'sd-todo'), line = (t, name, go) => { const li = el('li'); li.append(el('span', '', SHEET ? `${t}. Complete them in the Sources tab.` : t)); if (!SHEET) li.append(btn(name, 'soft sm', go)); ul.append(li); };
     if (todo.length) line(`${many(todo.length, 'person', 'people')} without days or shift: ${todo.slice(0, 8).map((p) => p.name).join(', ')}${todo.length > 8 ? '…' : ''}`, 'Complete', () => open({ fix: ['Days Or Shift Missing'] }, todo.every((p) => p.lead)));
     if (ul.children.length) { last.append(el('h2', 'h2', 'Still Needed'), ul); body.append(last); }
@@ -573,7 +575,8 @@
     const v = VIEW.get(side), filters = FILTERS.get(side), [, what, of1] = SIDES.find((x) => x[0] === side), mine = desk.people.filter(of1);
     const top = el('div', 'sd-box'), acts = el('div', 'sd-acts'), box = el('div', 'sd-box'), head = el('h2', 'h2'), q = el('input'), picked = el('div', 'sd-filters'), all = btn('Clear Filters', 'ghost sm', () => { v.only = {}; v.find = q.value = ''; list(); }), chosen = el('div', 'sd-chosen'), fold = el('div', 'sd-fold'), press = btn('Filters', 'ghost', () => show(picked.hidden)), t = el('table', 'sd-table'), hd = el('thead'), hr = el('tr'), tb = el('tbody');
     if (!desk.people.length) top.append(el('h2', 'h2', 'Who Is On Your Team?'), el('p', '', 'Copy your agents from your Google Sheet, with their days and hours, and paste them in a Paste Box.'));
-    acts.append(btn('Paste Box', '', () => paste()), btn('Add One Person', 'ghost', () => person())); acts.append(btn('New Schedule For My Sheet', 'ghost', schedule), btn('Move To Google Sheet', 'ghost', move)); top.append(acts); body.append(top); if (!desk.people.length) return;
+    if (SHEET) { acts.append(btn('Back To Dashboard', 'sm', () => { tab = 'board'; draw(); scrollTo(0, left); }), el('span', 'sd-note', 'To change somebody, use the Sources tab of your Sheet.')); body.append(acts); }
+    else { acts.append(btn('Paste Box', '', () => paste()), btn('Add One Person', 'ghost', () => person())); acts.append(btn('New Schedule For My Sheet', 'ghost', schedule), btn('Move To Google Sheet', 'ghost', move)); top.append(acts); body.append(top); if (!desk.people.length) return; }
     const sides = el('div', 'sd-sides'); SIDES.forEach(([k, name, f]) => { const b = el('button', 'sd-side', `${name} (${desk.people.filter(f).length})`); b.type = 'button'; b.setAttribute('aria-pressed', String(k === side)); b.onclick = () => { side = k; draw(); }; sides.append(b); });
     // all the filters behind one button; what is picked stays in sight, and a tap on it takes it off
     const show = (yes) => { picked.hidden = !yes; press.setAttribute('aria-expanded', String(yes)); }; panel = { at: fold, close: () => { if (!picked.hidden) { show(false); press.focus(); } } }; show(false);
@@ -581,9 +584,9 @@
     const order = { name: () => 0, today, shift: (p) => p.shift || '~', days: (p) => startOf(p.days) * 200 + p.days, hours: (p) => { const h = hoursOf(p); return h ? h[0] * 1440 + h[1] : 1e9; }, team: (p) => key(p.team) || '\uffff' };
     const short = (m) => (m ? spell(m).replace(' To ', '–') : 'Not Set');
     const line = (p) => {
-      const tr = el('tr', `sd-p${p.off ? ' off' : ''}`), n = el('td'), b = btn('Edit', 'ghost sm', null), h = hoursOf(p), d = el('td'), e = el('td'); b.setAttribute('aria-label', `Edit ${p.name}`); e.append(b); tr.onclick = () => person(p);
+      const tr = el('tr', `sd-p${p.off ? ' off' : ''}`), n = el('td'), h = hoursOf(p), d = el('td');
       n.append(el('b', '', p.name)); const also = [p.off && 'Inactive', p.task === 'fpoc' && 'FPOC', p.task === 'chat' && side === false && 'Live Chat'].filter(Boolean); if (also.length) n.append(el('small', '', also.join(' · ')));
-      d.append(el('span', `sd-s ${p.shift.toLowerCase()}`, p.shift || 'Not Set')); tr.append(n, el('td', '', short(p.days)), d, el('td', '', times(h)), el('td', '', p.team || '–'), el('td')); const w = today(p); tr.lastChild.append(el('span', `sd-tag${w === 'RD' ? ' rd' : w === 'Not Set' ? ' none' : ''}`, w)); tr.append(e); return tr;
+      d.append(el('span', `sd-s ${p.shift.toLowerCase()}`, p.shift || 'Not Set')); tr.append(n, el('td', '', short(p.days)), d, el('td', '', times(h)), el('td', '', p.team || '–'), el('td')); const w = today(p); tr.lastChild.append(el('span', `sd-tag${w === 'RD' ? ' rd' : w === 'Not Set' ? ' none' : ''}`, w)); if (!SHEET) { const b = btn('Edit', 'ghost sm', null), e = el('td'); b.setAttribute('aria-label', `Edit ${p.name}`); e.append(b); tr.append(e); tr.onclick = () => person(p); } return tr;
     };
     const list = () => {
       // Several may be picked: any of them in one row of filters, and every row that has one picked.
@@ -602,7 +605,7 @@
       chosen.replaceChildren(...on.map(([k, v]) => { const name = k === 'on' ? `With Shift ${DAYS[v]}` : k === 'rd' ? `RD ${DAYS[v]}` : k === 'days' ? short(v) : v, c = el('button', 'chip on', name); c.type = 'button'; c.append(el('span', '', '✕')); c.setAttribute('aria-label', `Remove ${name}`); c.onclick = () => { only[k].delete(v); list(); }; return c; }));
       [...hr.children].filter((h) => h.dataset.by).forEach((h) => { const on = h.dataset.by === sort.by; h.setAttribute('aria-sort', on ? (sort.way > 0 ? 'ascending' : 'descending') : 'none'); });
     };
-    for (const [by, name] of [['name', 'Name'], ['days', 'Shift'], ['shift', 'AM/PM'], ['hours', 'Schedule'], ['team', side === true ? 'Team' : 'Lead'], ['today', 'Today']]) { const h = el('th'), b = el('button', '', name); h.scope = 'col'; h.dataset.by = by; b.type = 'button'; b.onclick = () => { v.sort = { by, way: v.sort.by === by ? -v.sort.way : 1 }; list(); }; h.append(b); hr.append(h); } { const h = el('th'); h.scope = 'col'; h.append(el('span', 'sr', 'Edit')); hr.append(h); } hd.append(hr); t.append(hd, tb);
+    for (const [by, name] of [['name', 'Name'], ['days', 'Shift'], ['shift', 'AM/PM'], ['hours', 'Schedule'], ['team', side === true ? 'Team' : 'Lead'], ['today', 'Today']]) { const h = el('th'), b = el('button', '', name); h.scope = 'col'; h.dataset.by = by; b.type = 'button'; b.onclick = () => { v.sort = { by, way: v.sort.by === by ? -v.sort.way : 1 }; list(); }; h.append(b); hr.append(h); } if (!SHEET) { const h = el('th'); h.scope = 'col'; h.append(el('span', 'sr', 'Edit')); hr.append(h); } hd.append(hr); t.append(hd, tb);
     q.type = 'search'; q.placeholder = side === true ? 'Find A Shift Lead' : 'Find A Name Or Team Leader'; q.setAttribute('aria-label', q.placeholder); q.value = v.find; q.oninput = () => { v.find = q.value; list(); }; { const bar = el('div', 'sd-h'); bar.append(head, all); fold.append(press, picked); const find1 = el('div', 'sd-find'); find1.append(q, fold); box.append(bar, find1, chosen, t); } list(); body.append(sides, box);
   }
   // What is typed in for a shift's report saves itself, a moment after the last letter.
@@ -614,7 +617,7 @@
   document.addEventListener('click', (e) => { if (panel && panel.at.isConnected && !e.composedPath().includes(panel.at)) panel.close(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && panel && panel.at.isConnected && !document.querySelector('.sd-sheet')) panel.close(); });
   function draw() {
-    document.querySelectorAll('.sd-tabs [data-tab]').forEach((b) => { const on = b.dataset.tab === tab; b.setAttribute('aria-selected', String(on)); b.classList.toggle('on', on); }); body.replaceChildren();
+    document.querySelectorAll('.sd-tabs [data-tab]').forEach((b) => { const on = b.dataset.tab === (SHEET && tab === 'people' ? 'board' : tab); b.setAttribute('aria-selected', String(on)); b.classList.toggle('on', on); }); body.replaceChildren();
     if (tab === 'task') drawTask(); else if (tab === 'board') drawBoard(); else drawPeople();
   }
   document.querySelectorAll('.sd-tabs [data-tab]').forEach((b) => { b.onclick = async () => { if (!desk || !await flush()) return; tab = b.dataset.tab; draw(); if (SHEET && tab === 'board' && await send(DATA, null, 'Reading Sources…', '', '')) draw(); }; });      // (a Sheet can be changed beside it: the dashboard is always of what is there now)

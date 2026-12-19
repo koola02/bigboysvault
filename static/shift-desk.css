@@ -49,10 +49,10 @@
 .sd-filter .chip { min-height: 36px; min-width: 0; padding: 0 12px; gap: 6px; }
 .sd-filter .chip small { opacity: .75; font-size: .75rem; }
 .sd-filter .chip.none { opacity: .45; }
-.sd-p { cursor: pointer; }
-.sd-p:hover { background: var(--fill); }
+.sd-p:has(.btn) { cursor: pointer; }
+.sd-p:has(.btn):hover { background: var(--fill); }
 .sd-p b { font-weight: 600; }
-.sd-p td:last-child { width: 1%; text-align: right; }
+.sd-p td:last-child:has(.btn) { width: 1%; text-align: right; }
 .sd-p .btn { min-height: 40px; }
 .sd-p small { display: block; color: var(--gold-hi); font-size: .8125rem; }
 .sd-s { grid-column: 2; grid-row: 1 / 3; }
@@ -105,10 +105,11 @@
 .sd-days .now { color: var(--gold-hi); background: var(--gold-tint); }
 .sd-sum th:first-child { width: 46%; }
 .sd-sum thead th:first-child { text-align: left; }
-.sd-link { min-height: 32px; padding: 0; border: 0; background: none; color: var(--gold); font: inherit; text-align: left; cursor: pointer; }
+.sd-num { width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: inherit; cursor: pointer; }
+#sdBody > .sd-acts .btn { flex: 0 0 auto; min-height: 32px; }
+.sd-note { align-self: center; color: var(--muted); font-size: .8125rem; }
 .sd-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .sd-tile { display: grid; gap: 4px; padding: 14px 10px; border: 0; border-radius: var(--r); background: var(--surface); box-shadow: 0 0 0 1px var(--line); color: var(--text); font: inherit; cursor: pointer; }
-.sd-tile:hover { background: var(--surface-2); }
 .sd-tile b { font: 800 1.75rem/1 var(--display); }
 .sd-tile span { color: var(--muted); font-size: .875rem; }
 .sd-teams { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
@@ -160,10 +161,9 @@
   .sd-days { font-size: .8125rem; }
   .sd-days th, .sd-days td { padding: 3px 0; font-size: .8125rem; }
   .sd-days thead th { font-size: .75rem; }
-  .sd-days:not(.sd-sum) { max-width: 620px; }
+  .sd-days { max-width: 620px; }
   .sd-days:not(.sd-sum) th:first-child { width: 92px; }
-  .sd-link { min-height: 22px; }
-  .sd-duo { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: 8px; }
+  .sd-duo { display: grid; gap: 8px; }
   .sd-tiles { gap: 8px; }
   .sd-tile { display: flex; align-items: baseline; justify-content: center; gap: 8px; padding: 9px; }
   .sd-tile b { font-size: 1.25rem; }
