@@ -24,7 +24,7 @@
   /* The code in one piece: what runs in the Sheet (shift-sheet.txt), with the desk's page and its looks put in at the mark. */
   const file = (u) => fetch(u).then((r) => (r.ok ? r.text() : Promise.reject(new Error('no')))).then((t) => t.replace(/\r\n/g, '\n'));
   const code = async () => {
-    const [gs, js, css] = await Promise.all(['/static/shift-sheet.txt?v=9', '/static/shift-desk.js?v=28', '/static/shift-desk.css?v=20'].map(file)), all = gs.replace("const WORDING = '';", () => `const WORDING = ${JSON.stringify(words)};`).replace('/*:DESK:*/\n', () => `/* ---- The desk itself. */\nfunction deskPage() {\n${js.trim()}\n}\n\nconst DESK_STYLE = \`\n${css.trim()}\n\`;\n\n`);
+    const [gs, js, css] = await Promise.all(['/static/shift-sheet.txt?v=10', '/static/shift-desk.js?v=29', '/static/shift-desk.css?v=21'].map(file)), all = gs.replace("const WORDING = '';", () => `const WORDING = ${JSON.stringify(words)};`).replace('/*:DESK:*/\n', () => `/* ---- The desk itself. */\nfunction deskPage() {\n${js.trim()}\n}\n\nconst DESK_STYLE = \`\n${css.trim()}\n\`;\n\n`);
     if (!all.includes('function deskPage()')) throw new Error('no'); return all;
   };
   $('spCode').onclick = () => copy(code);
