@@ -73,6 +73,16 @@ pub struct Alloc {
     pub huddle: Option<String>,
     pub backlog: Option<String>,
     pub notable: Option<String>,
+    /// The report as it was changed by hand, if it was.
+    pub edit: Option<Edit>,
+}
+
+/// A report changed by hand: how it was made (`base`), and how it reads since. What changes in it afterwards is found with the two (static/shift-desk.js `carry`).
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+#[serde(default)]
+pub struct Edit {
+    pub base: String,
+    pub text: String,
 }
 
 /// What is in those boxes before anything is typed.
@@ -191,11 +201,12 @@ impl Desk {
             for t in [&mut a.huddle, &mut a.backlog, &mut a.notable].into_iter().flatten() {
                 *t = whole(t, LONG);
             }
+            a.edit = a.edit.take().map(|e| Edit { base: whole(&e.base, LONG), text: whole(&e.text, LONG) }).filter(|e| !e.text.trim().is_empty() && e.text != e.base);
         }
         for t in [&mut self.starts.huddle, &mut self.starts.backlog, &mut self.starts.notable] {
             *t = whole(t, 6000);
         }
-        self.alloc.retain(|k, a| k.len() == 13 && k.is_ascii() && (a.huddle.is_some() || a.backlog.is_some() || a.notable.is_some() || ![&a.leaves, &a.vr, &a.rdot, &a.lates, &a.ob, &a.fyi].iter().all(|t| t.trim().is_empty())));
+        self.alloc.retain(|k, a| k.len() == 13 && k.is_ascii() && (a.edit.is_some() || a.huddle.is_some() || a.backlog.is_some() || a.notable.is_some() || ![&a.leaves, &a.vr, &a.rdot, &a.lates, &a.ob, &a.fyi].iter().all(|t| t.trim().is_empty())));
         while self.alloc.len() > SHIFTS {
             self.alloc.pop_first();
         }
@@ -344,6 +355,8 @@ mod tests {
         let day = |n: u32| (format!("2026-{:02}-{:02} PM", n / 28 + 1, n % 28 + 1), Alloc { vr: "Ash\r\nMisty".into(), ..Default::default() });
         let a = Desk { alloc: (0..70).map(day).chain([("nonsense".into(), day(1).1), ("2026-12-01 AM".into(), Alloc::default())]).collect(), ..Default::default() }.clean().unwrap().alloc;
         assert_eq!((a.len(), a.last_key_value().unwrap().0.as_str(), a.values().next().unwrap().vr.as_str()), (SHIFTS, "2026-03-14 PM", "Ash\nMisty"), "the last ones stay");
+        let by_hand = |base: &str, text: &str| Desk { alloc: [("2026-12-21 PM".to_string(), Alloc { edit: Some(Edit { base: base.into(), text: text.into() }), ..Default::default() })].into(), ..Default::default() }.clean().unwrap().alloc;
+        assert_eq!((by_hand("One", "Two")["2026-12-21 PM"].edit.clone(), by_hand("One", "One").len(), by_hand("One", " ").len()), (Some(Edit { base: "One".into(), text: "Two".into() }), 0, 0), "a report changed by hand stays, and only then");
         let q = Desk { queues: vec![" One ".into(), "one".into(), "".into(), "Two".into()], hours: vec![], ..Default::default() }.clean().unwrap();
         assert_eq!((q.queues, q.hours.len()), (vec!["One".to_string(), "Two".into()], 4));
     }

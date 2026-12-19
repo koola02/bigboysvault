@@ -72,14 +72,16 @@
 .sd-start select { min-height: 34px; min-width: 190px; }
 #sdBody .sd-start input[type="date"] { width: auto; min-height: 34px; font-size: .875rem; }
 #sdBody .sd-go { min-height: 46px; min-width: 150px; font-size: 1.0625rem; }
-.sd-col { display: grid; gap: 8px; width: min(620px, 100%); }
-.sd-col.wide { width: auto; align-content: start; }
+.sd-col { display: grid; align-content: start; gap: 6px; min-width: 0; }
+/* The report and its boxes, what happens during the shift, and the endorsement: beside each other. */
+.sd-work { display: grid; grid-template-columns: minmax(320px, 360px) minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 6px; }
+@media (max-width: 1099px) { .sd-work { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .sd-line2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 8px; }
-.sd .sd-names { min-height: 96px; padding: 8px; font-size: .8125rem; line-height: 1.45; }
+.sd .sd-names { min-height: 34px; padding: 5px 8px; font-size: .8125rem; line-height: 1.35; field-sizing: content; resize: none; }
+.sd-odd:empty { display: none; }
 .sd-odd p { color: #ffd9a8; font-size: .8125rem; }
-.sd .sd-names.tall { min-height: 190px; }
-@media (max-width: 699px) { .sd-line2 { grid-template-columns: 1fr; } }
-.sd-out { margin: 0; padding: 12px 14px; border-radius: var(--r-sm); background: var(--fill); font: 400 .875rem/1.45 var(--font); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+@media (max-width: 699px) { .sd-line2, .sd-work { grid-template-columns: 1fr; } }
+.sd-out { margin: 0; padding: 6px 9px; border-radius: var(--r-sm); background: var(--fill); font: 400 .8125rem/1.35 var(--font); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .sd-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .sd-pick { display: flex; flex-wrap: wrap; gap: 6px; }
 .sd-pick .chip { min-height: 44px; min-width: 48px; justify-content: center; }
@@ -170,4 +172,16 @@
   .sd-team { padding: 7px 9px; font-size: .8125rem; }
   .sd-team ul { gap: 1px; margin-top: 4px; font-size: .8125rem; line-height: 1.3; }
   .sd-todo .btn { min-height: 30px; }
+  .sd-start { align-items: center; gap: 6px 16px; padding: 6px 10px; }
+  .sd-start .sd-f { display: flex; align-items: center; gap: 6px; }
+  .sd-start .sd-f > span { font-size: .8125rem; white-space: nowrap; }
+  #sdBody .sd-go { min-height: 30px; min-width: 96px; font-size: .875rem; }
+  #sdBody .sd-start select, #sdBody .sd-start input[type="date"] { min-height: 30px; height: 30px; padding-block: 0; font-size: .8125rem; }
+  #sdBody .sd-start .chip { min-height: 28px; min-width: 42px; }
+  .sd-side { min-height: 30px; }
+  .sd-line2, .sd-work { gap: 6px; }
+  .sd-work .sd-box, .sd-line2 .sd-box { gap: 5px; padding: 6px 8px; }
+  .sd-work .sd-h, .sd-line2 .sd-h { gap: 5px; min-height: 24px; }
+  #sdBody .sd-h .h2 { font-size: .8125rem; }
+  #sdBody .sd-h .btn { min-height: 24px; padding: 0 9px; font-size: .75rem; white-space: nowrap; }
 }
