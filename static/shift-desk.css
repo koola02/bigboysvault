@@ -170,6 +170,8 @@
 
 /* The four boxes of who is where, a line, then what happens during the shift; and the gear, with the two designs. */
 .sd-cut { height: 1px; margin: 3px 6px 6px; background: linear-gradient(90deg, transparent, rgba(179, 203, 247, .45) 12% 88%, transparent); }
+/* (the owner's picture: the four end before the right, the others begin after the left, and beside them it is empty) */
+@media (min-width: 1300px) { .sd-work .sd-line2:has(+ .sd-cut) { margin-right: 12.5%; } .sd-cut ~ * { margin-left: 15.5%; } }
 .desk-gear { position: absolute; z-index: 6; top: 10px; right: 103px; display: grid; justify-items: end; gap: 6px; }
 .desk-gear > .btn { width: 32px; padding: 0; }
 .desk-gear svg { width: 18px; height: 18px; }
