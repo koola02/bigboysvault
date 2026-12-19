@@ -3,21 +3,17 @@
 
 use rusqlite::{Connection, OptionalExtension};
 
-/// Once: the wording is kept, and the lists go, with every older version of them, written over and not only let go of.
+/// The lists were dropped on 19 Dec 2026. Pieces of older versions of them could still lie in the unused parts of the file, so it is written anew once
+/// (`user_version` says it was), with only what is in use. If that can't be done now, it is tried at the next start.
 pub fn migrate(c: &Connection) -> rusqlite::Result<()> {
     c.execute_batch("CREATE TABLE IF NOT EXISTS shift_words(who INTEGER PRIMARY KEY, text TEXT NOT NULL)")?;
-    if c.query_row("SELECT 1 FROM sqlite_master WHERE type='table' AND name='shift_desk'", [], |_| Ok(())).optional()?.is_none() {
-        return Ok(());
+    if c.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? < 1 {
+        match c.execute_batch("VACUUM; PRAGMA user_version=1; PRAGMA wal_checkpoint(TRUNCATE);") {
+            Ok(()) => eprintln!("the database is written anew"),
+            Err(e) => eprintln!("the database is not written anew yet: {e}"),
+        }
     }
-    c.execute_batch(
-        "PRAGMA secure_delete=ON;
-         BEGIN IMMEDIATE;
-         INSERT OR REPLACE INTO shift_words(who, text) SELECT who, json_extract(data, '$.starts.narrative') FROM shift_desk d
-           WHERE rev=(SELECT MAX(rev) FROM shift_desk WHERE who=d.who) AND json_valid(data) AND trim(coalesce(json_extract(data, '$.starts.narrative'), ''))<>'';
-         DROP TABLE shift_desk;
-         COMMIT;
-         PRAGMA secure_delete=OFF;",
-    )
+    Ok(())
 }
 
 pub fn read(c: &Connection, who: i64) -> rusqlite::Result<String> {
@@ -34,17 +30,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_newest_wording_stays_and_every_list_goes() {
-        let c = Connection::open_in_memory().unwrap();
-        c.execute_batch("CREATE TABLE shift_desk(who INTEGER NOT NULL, rev INTEGER NOT NULL, data TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(who, rev))").unwrap();
-        for (who, rev, data) in [(4, 1, r#"{"people":[{"name":"Ash"}],"starts":{"narrative":"Old"}}"#), (4, 2, r#"{"people":[{"name":"Ash"}],"starts":{"narrative":"Crew\n\u2022 [Lates] late"}}"#), (5, 1, r#"{"people":[]}"#), (6, 1, "not a list")] {
-            c.execute("INSERT INTO shift_desk VALUES(?1, ?2, ?3, 0)", rusqlite::params![who, rev, data]).unwrap();
+    fn what_was_deleted_is_not_in_the_file_any_more_and_the_rest_is() {
+        let file = std::env::temp_dir().join(format!("shift-words-{}.db", std::process::id()));
+        let left = || std::fs::read(&file).unwrap().windows(10).filter(|w| w == b"SECRETMARK").count();
+        let c = Connection::open(&file).unwrap();
+        c.execute_batch("PRAGMA journal_mode=WAL; PRAGMA secure_delete=OFF; CREATE TABLE other(x); CREATE TABLE old(x)").unwrap();
+        for _ in 0..50 {
+            c.execute("INSERT INTO old VALUES(?1)", ["SECRETMARK".repeat(900)]).unwrap();
         }
+        c.execute_batch("INSERT INTO other VALUES('stays'); DROP TABLE old; PRAGMA wal_checkpoint(TRUNCATE)").unwrap();
+        assert!(left() > 0);
         migrate(&c).unwrap();
+        c.execute("INSERT INTO shift_words VALUES(4, 'Crew')", []).unwrap();
         migrate(&c).unwrap();
-        assert_eq!((read(&c, 4).unwrap().as_str(), read(&c, 5).unwrap().as_str()), ("Crew\n\u{2022} [Lates] late", ""));
-        assert_eq!(c.query_row("SELECT COUNT(*) FROM sqlite_master WHERE name='shift_desk'", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
+        assert_eq!((left(), read(&c, 4).unwrap(), read(&c, 5).unwrap()), (0, "Crew".into(), String::new()));
+        assert_eq!(c.query_row("SELECT x FROM other", [], |r| r.get::<_, String>(0)).unwrap(), "stays");
         forget(&c, 4).unwrap();
         assert_eq!(read(&c, 4).unwrap(), "");
+        drop(c);
+        let _ = std::fs::remove_file(&file);
     }
 }
