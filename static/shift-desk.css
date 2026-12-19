@@ -186,3 +186,4 @@
   #sdBody .sd-h .h2 { font-size: .8125rem; }
   #sdBody .sd-h .btn { min-height: 24px; padding: 0 9px; font-size: .75rem; white-space: nowrap; }
 }
+.sd-read { width: 100%; border-collapse: collapse; } #sdBody .sd-read td, .sd-read th, .sd-read td { padding: 4px 8px 4px 0; font-size: .8125rem; text-align: left; }
