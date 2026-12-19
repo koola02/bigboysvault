@@ -2089,7 +2089,7 @@ impl Brain {
             let blade = n.kit.blade();
             // (not from the very end of their reach at the Ape Titan: from inside his ring, where their side stands)
             let far = if f.ape() && !blade { n.kit.far.min(8.0) } else { n.kit.far * if t < self.grown { 1.5 } else { 1.0 } };
-            if d <= far + 0.3 && (blade || clear(at, to)) {
+            if d <= far + 0.3 && (blade || clear(at, to)) && (!f.ape() || crate::draft_ape::inside(at)) {
                 if plain {
                     me.f = toward(at, to);
                     self.strike(me, n, Aim::One(f.m.who), to, d);

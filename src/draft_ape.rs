@@ -45,7 +45,7 @@ pub const MID: (f64, f64) = ((AT[0].0 + AT[1].0) / 2.0, (AT[0].1 + AT[1].1) / 2.
 const RING: f64 = 15.0;
 const ROUND: f64 = 2.0;
 const ROAM: f64 = 9.0;
-/// Whoever strikes him from farther off than this does nothing ("Too Far").
+/// Whoever strikes him from farther off than this, or from outside his ring, does nothing ("Too Far"): he never leaves it, and nobody may stand where he can't get at them and shoot him down.
 const FAR: f64 = 22.0;
 fn the_ring() -> f64 {
     within("ape.ring", RING, 5.0, 40.0)
@@ -58,14 +58,18 @@ pub fn ring(x: f64, y: f64) -> bool {
     }
     ON.load(Ordering::Relaxed) && in_ring(x, y)
 }
+/// Well inside his ring: from here one's blows count (the AI players fight him from here).
+pub fn inside(p: (f64, f64)) -> bool {
+    gap(p, MID) * METRE < the_ring() - 0.5
+}
 fn in_ring(x: f64, y: f64) -> bool {
     gap((x, y), MID) * METRE < the_ring() + ROUND
 }
 
 /// What he bears at the start, so much more with every minute of the battle, and at most; and how much of it (%) for the bigger side's number: this, and so much for each of them.
-const HEALTH: f64 = 1600.0;
-const HEALTH_MORE: f64 = 320.0;
-const HEALTH_MOST: f64 = 8500.0;
+const HEALTH: f64 = 1900.0;
+const HEALTH_MORE: f64 = 370.0;
+const HEALTH_MOST: f64 = 10000.0;
 const FEW: f64 = 25.0;
 const EACH: f64 = 15.0;
 /// No single blow takes more than this: the end is always several blows, so that a steal needs timing.
@@ -73,28 +77,28 @@ const CAP: f64 = 150.0;
 /// So much of his health (%) within so many seconds wakes him; less makes him growl.
 const WAKE: f64 = 2.0;
 const WAKE_SECS: f64 = 4.0;
-/// He calms down after so long without a blow, or with nobody there.
+/// He calms down after so long without a blow, or with nobody there; and then, so long after the last blow, he gets well again, this much of himself (%) a second, till he is whole (the owner, 19 Dec 2026: "when no one is attacking it, it should regenerate to full health").
 const CALM: f64 = 8.0;
 const ALONE: f64 = 5.0;
+const HEAL: f64 = 12.0;
 /// He is back so many minutes after his fall.
 const BACK: f64 = 5.0;
 /// How much harder he strikes with every minute (%), and at most.
-const HARD: f64 = 3.0;
-const HARD_MOST: f64 = 160.0;
-/// Seconds between two of his attacks, and while he is angry: for so long after each Rage; and how much longer each takes him once he is tired, below so much of his health (%).
+const HARD: f64 = 4.5;
+const HARD_MOST: f64 = 200.0;
+/// Seconds between two of his attacks: less after each Rage, and none after the last.
 const REST: f64 = 0.55;
-const REST_ANGRY: f64 = 0.25;
-const ANGRY: f64 = 8.0;
-const TIRED: f64 = 0.5;
-const TIRED_AT: f64 = 30.0;
+/// The nearer he is to his end the wilder he gets (the owner: "it should increase in ferocity while it approaches death like in monster hunter"): after each of his rages he strikes so much harder, and does everything so much quicker (%), till he is dead or whole again.
+const FIERCE: [f64; 3] = [12.0, 28.0, 50.0];
+const QUICK: [f64; 3] = [10.0, 20.0, 32.0];
 /// So many stuns or pulls within so many seconds make him stumble for so long; not again for so long.
 const HOLDS: f64 = 4.0;
 const HOLDS_SECS: f64 = 10.0;
 const STUMBLE: f64 = 1.2;
 const STUMBLE_EACH: f64 = 20.0;
-/// He walks, and walks in anger (metres a second); and turns (radians a second).
+/// He walks, and walks after his last rage (metres a second; after the first two in between); and turns (radians a second).
 const PACE: f64 = 3.2;
-const PACE_ANGRY: f64 = 5.5;
+const PACE_ANGRY: f64 = 6.5;
 const TURN: f64 = 3.4;
 /// He turns on the spot before he walks when whoever he is after is this far round (radians); and before he strikes, this far.
 const ROUND_FIRST: f64 = 1.0;
@@ -223,7 +227,7 @@ const KINDS: [Kind; 6] = [
         old: 0,
         wait: 1.15,
         all: 3.9,
-        blows: &[Strike { t: 1.15, hit: 16.0, far: 4.0, wide: 2.4, ..PLAIN }, Strike { t: 1.8, aim: 1.15, hit: 16.0, far: 4.0, wide: 2.4, ..PLAIN }, Strike { t: 2.75, aim: 1.95, hit: 28.0, far: 4.2, wide: 3.4, ..PLAIN }],
+        blows: &[Strike { t: 1.15, hit: 19.0, far: 4.0, wide: 2.4, ..PLAIN }, Strike { t: 1.8, aim: 1.15, hit: 19.0, far: 4.0, wide: 2.4, ..PLAIN }, Strike { t: 2.75, aim: 1.95, hit: 32.0, far: 4.2, wide: 3.4, ..PLAIN }],
         go: &[(0.8, 1.15, 1.4, 1), (1.45, 1.8, 1.4, 1), (2.35, 2.75, 1.6, 1)],
     },
     // the back of one hand, then the other fist from far behind
@@ -233,19 +237,19 @@ const KINDS: [Kind; 6] = [
         wait: 1.15,
         all: 3.3,
         blows: &[
-            Strike { t: 1.15, s: Shape::Arc, hit: 16.0, far: 1.8, wide: 6.2, half: FRAC_PI_2, fist: 4.9, jump: false, push: 2.5, ..PLAIN },
-            Strike { t: 2.0, aim: 1.25, s: Shape::Arc, hit: 26.0, far: 1.8, wide: 6.6, half: 65.0 * PI / 180.0, fist: 5.7, jump: false, push: 4.5, ..PLAIN },
+            Strike { t: 1.15, s: Shape::Arc, hit: 19.0, far: 1.8, wide: 6.2, half: FRAC_PI_2, fist: 4.9, jump: false, push: 2.5, ..PLAIN },
+            Strike { t: 2.0, aim: 1.25, s: Shape::Arc, hit: 31.0, far: 1.8, wide: 6.6, half: 65.0 * PI / 180.0, fist: 5.7, jump: false, push: 4.5, ..PLAIN },
         ],
         go: &[(0.85, 1.15, 0.6, 1), (1.55, 2.0, 2.4, 1)],
     },
     // over whoever is in his way, and at its end both fists into the ground. (Its ways are worked out in `charge`; the second blow's moment is counted from the end of the run)
-    Kind { id: "charge", old: 2, wait: 0.95, all: 1.75, blows: &[Strike { s: Shape::Way, hit: 20.0, wide: 3.8, jump: false, push: 3.0, ..PLAIN }, Strike { t: 0.35, hit: 28.0, far: 3.0, wide: 3.2, ..PLAIN }], go: &[] },
+    Kind { id: "charge", old: 2, wait: 0.95, all: 1.75, blows: &[Strike { s: Shape::Way, hit: 24.0, wide: 3.8, jump: false, push: 3.0, ..PLAIN }, Strike { t: 0.35, hit: 32.0, far: 3.0, wide: 3.2, ..PLAIN }], go: &[] },
     // two steps, off the ground, and down on where they stood as he began. (Its ways: `leap`)
-    Kind { id: "leap", old: 2, wait: 1.65, all: 3.2, blows: &[Strike { t: 1.65, hit: 42.0, far: 2.5, wide: 3.6, ..PLAIN }], go: &[] },
+    Kind { id: "leap", old: 2, wait: 1.65, all: 3.2, blows: &[Strike { t: 1.65, hit: 43.0, far: 2.5, wide: 3.6, ..PLAIN }], go: &[] },
     // the loose stone of one of the mounds, torn off and hurled at somebody: it strikes where they stood, and ploughs on from there. (Its times are counted from when he has reached the mound, its moment is when he lets go; the rest: `hurl`, `throws`)
-    Kind { id: "rip", old: 3, wait: TEAR + LETS, all: TEAR + 2.3, blows: &[Strike { t: TEAR + LETS, aim: TEAR + AIMED, s: Shape::Line, hit: 40.0, far: SHORT_OF + 5.0, wide: 2.6, slow: 30.0, secs: 1.5, ..PLAIN }], go: &[] },
+    Kind { id: "rip", old: 3, wait: TEAR + LETS, all: TEAR + 2.3, blows: &[Strike { t: TEAR + LETS, aim: TEAR + AIMED, s: Shape::Line, hit: 43.0, far: SHORT_OF + 5.0, wide: 2.6, slow: 30.0, secs: 1.5, ..PLAIN }], go: &[] },
     // all round him
-    Kind { id: "rage", old: 4, wait: 2.0, all: 3.5, blows: &[Strike { t: 2.0, hit: 10.0, wide: 9.0, jump: false, slow: 40.0, secs: 2.0, ..PLAIN }], go: &[] },
+    Kind { id: "rage", old: 4, wait: 2.0, all: 3.5, blows: &[Strike { t: 2.0, hit: 14.0, wide: 9.0, jump: false, slow: 40.0, secs: 2.0, ..PLAIN }], go: &[] },
 ];
 /// How long what he hurls ploughs on; and at which parts of his health (%) he rages.
 const RUNS: f64 = 0.35;
@@ -360,6 +364,8 @@ pub struct Attack {
     go: [Way; 4],
     ways: usize,
     stone: Option<Stone>,
+    /// So much quicker than it was made all of it goes.
+    quick: f64,
 }
 /// The stone he takes and hurls: of which mound, at whom; from where he hurls it. The second he has got there and begins to tear at it, when it comes loose, when the next move begins, from when to when he turns round, and when he lets go; the way he looks as he goes there,
 /// then as he tears at it, and how far round he turns with it from there (to the left: less than nothing, as far as LEFT; to the right the rest of the round). Where it comes down, and how high up its middle is then (metres; more than its own half: at a rock).
@@ -380,6 +386,25 @@ struct Stone {
     up: f64,
 }
 impl Attack {
+    /// All of it so much quicker, the same ways and blows; only a stone that is in the air flies as fast as ever, and ploughs on as long.
+    fn quicker(mut self, by: f64) -> Attack {
+        let flies = self.stone.map(|s| self.b[0].t - s.lets);
+        for q in &mut self.b[..self.many] {
+            (q.t, q.aim) = (q.t / by, q.aim / by);
+            q.run /= if flies.is_some() { 1.0 } else { by };
+        }
+        for w in &mut self.go[..self.ways] {
+            (w.a, w.b) = (w.a / by, w.b / by);
+        }
+        if let (Some(s), Some(f)) = (&mut self.stone, flies) {
+            for t in [&mut s.tear, &mut s.loose, &mut s.hurl, &mut s.spins.0, &mut s.spins.1, &mut s.lets] {
+                *t /= by;
+            }
+            self.b[0].t = s.lets + f;
+        }
+        (self.all, self.quick) = (self.all / by, by);
+        self
+    }
     pub fn blows(&self) -> &[Blow] {
         &self.b[..self.many]
     }
@@ -428,7 +453,7 @@ impl Attack {
         let go: Vec<Value> = self.go[..self.ways].iter().map(|w| json!([r3(w.a), r3(w.b), r(w.to.0), r(w.to.1), w.how])).collect();
         // (and one blow of it the way a page from before knows it: his first, of the charge its end)
         let q = if self.kind == CHARGE { &self.b[1] } else { &self.b[0] };
-        let mut v = json!({ "n": self.n, "v": self.v, "id": KINDS[self.kind].id, "t": ((t - self.t).max(0.0) * 1000.0).round(), "e": r3(self.all), "f": r3(self.b[0].f), "from": p(self.from), "go": go, "b": blows,
+        let mut v = json!({ "n": self.n, "v": self.v, "id": KINDS[self.kind].id, "t": ((t - self.t).max(0.0) * 1000.0).round(), "e": r3(self.all), "q": r3(self.quick), "f": r3(self.b[0].f), "from": p(self.from), "go": go, "b": blows,
             "k": KINDS[self.kind].old, "w": r3(q.t), "run": r3(q.run), "to": p(self.place(q.t)), "at": p(q.at), "far": r(q.far), "wide": r(q.wide), "d": r(q.hit), "j": q.jump, "push": r(q.push), "slow": [r(q.slow.0), r(q.slow.1)] });
         if let Some(s) = self.stone {
             v["m"] = json!(s.m);
@@ -550,8 +575,8 @@ pub struct Ape {
     harm: Vec<(u32, f64, f64)>,
     struck: f64,
     alone: Option<f64>,
+    /// How often he has raged: so wild is he.
     rages: usize,
-    angry: f64,
     holds: Vec<(u32, f64)>,
     stumbled: f64,
     growls: u32,
@@ -618,7 +643,6 @@ impl Ape {
             struck: -99.0,
             alone: None,
             rages: 0,
-            angry: -1.0,
             holds: Vec::new(),
             stumbled: -99.0,
             growls: 0,
@@ -669,8 +693,8 @@ impl Ape {
 
     /// `by` strikes him, this hard. True: it was the last blow.
     pub fn strike(&mut self, by: &One, d: f64) -> bool {
-        // (a page's own rule is exactly FAR; by the time this is heard they may have moved a step)
-        if !self.up() || d <= 0.0 || gap((by.x, by.y), self.at()) * METRE > within("ape.far", FAR, 1.0, 100.0) + 1.5 {
+        // (a page's own rule is exactly FAR, and the ring; by the time this is heard they may have moved a step)
+        if !self.up() || d <= 0.0 || gap((by.x, by.y), MID) * METRE > the_ring() + 1.5 || gap((by.x, by.y), self.at()) * METRE > within("ape.far", FAR, 1.0, 100.0) + 1.5 {
             return false;
         }
         let d = d.min(within("ape.cap", CAP, 1.0, 1e6));
@@ -771,6 +795,7 @@ impl Ape {
         match self.st {
             // (he grows with the battle while he sits there; what has been done to him stays done: the same part of him)
             State::Rest => {
+                self.heals(dt);
                 let full = Ape::full(self.secs, many);
                 (self.left, self.whole) = (self.left / self.whole * full, full);
                 // (and after a while alone every mound has its stone again)
@@ -789,6 +814,7 @@ impl Ape {
             }
             State::Fight => self.fight(all, air, dt, out),
             State::Home => {
+                self.heals(dt);
                 if self.walk(MID, within("ape.pace", PACE, 0.1, 30.0) * dt) < 0.15 {
                     self.set(State::Rest);
                 }
@@ -810,12 +836,30 @@ impl Ape {
             }
         }
     }
+    /// Nobody strikes him any more: he gets well again, and as calm as he was when he had so much left.
+    fn heals(&mut self, dt: f64) {
+        if self.left < self.whole && self.t - self.struck >= within("ape.alone", ALONE, 0.5, 600.0).min(within("ape.calm", CALM, 0.5, 600.0)) {
+            self.left = (self.left + self.whole * within("ape.heal", HEAL, 0.0, 100.0) / 100.0 * dt).min(self.whole);
+            self.rages = self.rages.min(RAGES.iter().filter(|c| self.part() <= **c).count());
+        }
+    }
+    /// After so many rages (none: 0).
+    fn wild(&self, key: &str, own: [f64; 3], most: f64) -> f64 {
+        self.rages.checked_sub(1).map_or(0.0, |i| within(&format!("ape.{key}{}", i + 1), own[i], 0.0, most))
+    }
+    fn quick(&self) -> f64 {
+        1.0 + self.wild("quick", QUICK, 60.0) / 100.0
+    }
+    /// So far from calm (0) to his wildest (1).
+    fn fury(&self) -> f64 {
+        self.rages as f64 / RAGES.len() as f64
+    }
     /// He breaks up out of the ground, whole, in the middle of his ring; whoever stands there is pushed out, and not hurt.
     fn rise(&mut self, all: &[One], many: usize, out: &mut Vec<Hit>) {
         self.set(State::Rise);
         ((self.x, self.y), self.f) = (MID, LOOKS);
         self.whole = Ape::full(self.secs, many);
-        (self.left, self.rages, self.blow, self.plans, self.angry, self.taken) = (self.whole, 0, None, None, -1.0, 0);
+        (self.left, self.rages, self.blow, self.plans, self.taken) = (self.whole, 0, None, None, 0);
         self.harm.clear();
         self.holds.clear();
         for o in all.iter().filter(|o| o.alive && gap((o.x, o.y), MID) * METRE < ROOM) {
@@ -824,10 +868,10 @@ impl Ape {
         }
     }
 
-    /// How hard he strikes by now, beside the first minute.
+    /// How hard he strikes by now, beside the first minute; and how wild he is.
     fn might(&self) -> f64 {
         let own = 1.0 + get("ape.hard", HARD) / 100.0 * self.secs as f64 / 60.0;
-        own.min(within("ape.hardmost", HARD_MOST, 1.0, 10_000.0) / 100.0)
+        own.min(within("ape.hardmost", HARD_MOST, 1.0, 10_000.0) / 100.0) * (1.0 + self.wild("fierce", FIERCE, 1000.0) / 100.0)
     }
     fn fight(&mut self, all: &[One], air: &dyn Fn(u32) -> f64, dt: f64, out: &mut Vec<Hit>) {
         let t = self.t;
@@ -862,7 +906,8 @@ impl Ape {
             // between two attacks he comes nearer, and turns to them: on the spot first, if they are behind him
             let ahead = self.turn(toward(self.at(), p), dt) < ROUND_FIRST;
             if ahead && d > CLOSE {
-                let pace = if t < self.angry { fast } else { within("ape.pace", PACE, 0.1, 30.0) };
+                let slow = within("ape.pace", PACE, 0.1, 30.0);
+                let pace = slow + (fast - slow).max(0.0) * self.fury();
                 self.walk(p, (pace * dt).min(d - CLOSE));
             }
             return;
@@ -923,14 +968,17 @@ impl Ape {
         }
         Some(o)
     }
-    /// An attack as it would be, begun now, for somebody at `p` who stays there. None: there is no room for it.
+    /// An attack as it would be, begun now, for somebody at `p` who stays there, as quick as he is by now (the rage itself takes its time: it is what tells them). None: there is no room for it.
     fn aimed(&self, kind: usize, p: (f64, f64)) -> Option<Attack> {
+        self.made(kind, p).map(|a| if kind == RAGE { a } else { a.quicker(self.quick()) })
+    }
+    fn made(&self, kind: usize, p: (f64, f64)) -> Option<Attack> {
         let k = &KINDS[kind];
         let might = self.might();
         // (the admins may have made his wind-up longer or shorter: everything up to the first blow goes so much slower or quicker, the rest is as it was)
         let wait = k.own("wait", k.wait, 0.5, 20.0);
         let when = |t: f64| if t <= k.wait { t * wait / k.wait } else { t + wait - k.wait };
-        let mut a = Attack { n: self.n + 1, v: 0, kind, t: self.t, all: when(k.all), from: self.at(), b: [NONE; 3], many: k.blows.len(), go: [Way { a: 0.0, b: 0.0, to: self.at(), how: 0 }; 4], ways: k.go.len(), stone: None };
+        let mut a = Attack { n: self.n + 1, v: 0, kind, t: self.t, all: when(k.all), from: self.at(), b: [NONE; 3], many: k.blows.len(), go: [Way { a: 0.0, b: 0.0, to: self.at(), how: 0 }; 4], ways: k.go.len(), stone: None, quick: 1.0 };
         for (i, q) in k.blows.iter().enumerate() {
             let of = |key: &str, own: f64, least: f64, most: f64| k.of(i, key, own, least, most);
             a.b[i] = Blow {
@@ -1109,7 +1157,7 @@ impl Ape {
         for kind in [POUND, SWAT, CHARGE, LEAP, RIP] {
             let (since, long) = (self.t - [self.charged, self.leapt, self.hurled][kind.clamp(CHARGE, RIP) - CHARGE], (CHARGE..=RIP).contains(&kind));
             let aims: Vec<One> = match kind {
-                _ if long && since <= AGAIN => continue,
+                _ if long && since <= AGAIN / self.quick() => continue,
                 RIP if self.last[0] == RIP => continue,
                 POUND => there.iter().filter(|o| m(o) >= NEAR).copied().collect(),
                 _ if long && kind != RIP => away.into_iter().chain([*to]).filter(|o| m(o) >= LONG_OFF).collect(),
@@ -1135,9 +1183,7 @@ impl Ape {
     }
     fn begin(&mut self, b: Attack) {
         self.n = b.n;
-        if b.kind == RAGE {
-            self.angry = self.t + b.all + within("ape.angry", ANGRY, 0.0, 600.0);
-        } else {
+        if b.kind != RAGE {
             self.last = [b.kind, self.last[0]];
             self.row += 1;
         }
@@ -1229,16 +1275,15 @@ impl Ape {
         }
         if t >= b.all {
             self.blow = None;
-            let rest = if self.t < self.angry { within("ape.restangry", REST_ANGRY, 0.0, 60.0) } else { within("ape.rest", REST, 0.0, 60.0) };
-            let tired = if self.part() < within("ape.tiredat", TIRED_AT, 0.0, 100.0) { within("ape.tired", TIRED, 0.0, 60.0) } else { 0.0 };
-            self.ready = self.t + rest + tired;
+            self.ready = self.t + within("ape.rest", REST, 0.0, 60.0) * (1.0 - self.fury());
         }
     }
 
     /// He turns towards there. Gives how far round it still is.
     fn turn(&mut self, to: f64, dt: f64) -> f64 {
+        let most = TURN * self.quick() * dt;
         self.to = to;
-        self.f = turned(self.f + turned(to - self.f).clamp(-TURN * dt, TURN * dt));
+        self.f = turned(self.f + turned(to - self.f).clamp(-most, most));
         turned(to - self.f).abs()
     }
     /// How far he can go from there that way, in metres: as far as there is room for him all along it.
@@ -1310,7 +1355,7 @@ impl Ape {
             self.asked[usize::from(side.min(1))] = self.t + secs;
         }
     }
-    /// When each side's AI players go for him: at least three of them, grown and well and near enough, with no tower of theirs in danger; or with two of the others down; or because a person asks; or to take him from the others when
+    /// When each side's AI players go for him: at least four of them (three mostly die of him), grown and well and near enough, with no tower of theirs in danger; or three with two of the others down; or because a person asks; or to take him from the others when
     /// he is half beaten. Never alone. They leave him when there are two fewer of them there than of the others. `danger`: one of that side's towers is.
     /// The side that is behind (`behind`: by how many levels, all its players taken together) plays for him, for he is its way back into the battle: it comes from farther off, whatever else there is, as soon as the others have him low
     /// enough (and stands ready by the road until then), and keeps its strong attacks for the last of him; and it goes for him by itself as soon as two of the others are down or far off.
@@ -1353,7 +1398,7 @@ impl Ape {
             let off = of(1 - s).filter(|o| o.hp <= 0.0 || far(o) > 75.0).count();
             let alone = late && off >= 2 && fit > 1 && fit + off > of(1 - s).count();
             let asked = self.t < self.asked[s];
-            let now = (level >= within("ape.ailevel", 4.0, 1.0, 100.0) && fit >= many.min(3) && !danger[s]) || (down >= 2 && fit > 1) || theirs || alone;
+            let now = (level >= within("ape.ailevel", 4.0, 1.0, 100.0) && fit >= many.min(4) && !danger[s]) || (down >= 2 && fit >= many.min(3) && fit > 1) || theirs || alone;
             self.go[s] = near > 1 && (asked || (late && theirs) || (now && self.t >= self.rested[s]));
             self.steal[s] = self.go[s] && late && theirs && !own;
         }
@@ -1364,14 +1409,14 @@ impl Ape {
     }
 
     /// For every page: where he is, what he does and how long ago that began (ms), how much of him is left (hundredths, and the number), his attack, how often he has growled, whom he is after, since when he stumbles (ms; -1 he
-    /// doesn't), whether he is angry, which way he is turning, seconds until he is back; how often he has fallen, to which side and by whose blow; whose blessing it is, for how long, and who has it; how far he can be struck from; which mounds have their stone
+    /// doesn't), how often he has raged (so wild is he: 0 to 3), which way he is turning, seconds until he is back; how often he has fallen, to which side and by whose blow; whose blessing it is, for how long, and who has it; how far he can be struck from; which mounds have their stone
     /// (`ro`); and the stone that has fallen out of his hands (`dr`): of which attack, of which mound, how long ago (ms).
     pub fn told(&self) -> Value {
         let r = |v: f64| (v * 100.0).round() / 100.0;
         let bless = self.bless.as_ref().map(|b| json!([b.side, ((b.till - self.t).max(0.0) * 10.0).round() / 10.0, b.who]));
         let stumbles = self.t - self.stumbled;
         json!({ "x": r(self.x), "y": r(self.y), "f": r(self.f), "st": self.st.name(), "t": ((self.t - self.since) * 1000.0).round(), "hp": r(self.part()), "left": self.left.ceil(), "a": self.blow.map(|b| b.told(self.t)), "g": self.growls, "on": self.target,
-            "sm": if stumbles < within("ape.stumble", STUMBLE, 0.0, 30.0) { (stumbles * 1000.0).round() } else { -1.0 }, "mad": self.t < self.angry && self.blow.is_none_or(|b| b.kind != RAGE), "tf": r(if self.st == State::Fight { self.to } else { self.f }),
+            "sm": if stumbles < within("ape.stumble", STUMBLE, 0.0, 30.0) { (stumbles * 1000.0).round() } else { -1.0 }, "fu": self.rages, "tf": r(if self.st == State::Fight { self.to } else { self.f }),
             "back": if matches!(self.st, State::Gone | State::Fall) { self.back.saturating_sub(self.secs) } else { 0 }, "won": [self.fell, u32::from(self.winner.0), self.winner.1], "bl": bless, "far": within("ape.far", FAR, 1.0, 100.0), "ro": (0..mounds().len()).filter(|m| (self.taken >> m) & 1 == 0).collect::<Vec<_>>(),
             "dr": self.dropped.filter(|d| self.t - d.2 < 3.0).map(|d| json!({ "n": d.0, "m": d.1, "t": ((self.t - d.2) * 1000.0).round() })) })
     }
@@ -1464,20 +1509,68 @@ mod tests {
     }
 
     #[test]
-    fn his_health_goes_by_the_clock_and_by_how_many_they_are_and_nothing_heals_him() {
+    fn his_health_goes_by_the_clock_and_by_how_many_they_are() {
         let full = |m: u64, many: usize| Ape::full(m * 60, many).round();
-        assert_eq!([full(0, 5), full(1, 5), full(5, 5), full(15, 5), full(20, 5), full(60, 5)], [1600.0, 1920.0, 3200.0, 6400.0, 8000.0, 8500.0]);
-        assert_eq!([full(0, 3), full(0, 2), full(0, 1), full(0, 9)], [1120.0, 880.0, 640.0, 1600.0]);
+        assert_eq!([full(0, 5), full(1, 5), full(5, 5), full(15, 5), full(20, 5), full(60, 5)], [1900.0, 2270.0, 3750.0, 7450.0, 9300.0, 10000.0]);
+        assert_eq!([full(0, 3), full(0, 2), full(0, 1), full(0, 9)], [1330.0, 1045.0, 760.0, 1900.0]);
         let mut g = Go::new(0.0);
         let all = [p(1, 0, 3.0, 0.0)];
         g.wake(&all, 0);
         let part = g.a.part();
-        assert!((g.a.whole - 640.0).abs() < 1e-6 && (part - 97.0).abs() < 1e-6, "{} {part}", g.a.whole);
-        // nobody there for five seconds: he goes back, sits down, and is as hurt as he was, however long it is
-        g.run(&[], 30.0, &flat);
-        assert!(g.a.st == State::Rest && (g.a.part() - part).abs() < 1e-6);
-        g.run(&all, 120.0, &flat);
-        assert!((g.a.part() - part).abs() < 1e-6 && g.a.whole > 900.0, "{} of {}", g.a.left, g.a.whole);
+        assert!((g.a.whole - 760.0).abs() < 1e-6 && (part - 97.0).abs() < 1e-6, "{} {part}", g.a.whole);
+    }
+
+    #[test]
+    fn left_alone_he_gets_well_again_to_the_full_and_calm_and_a_blow_stops_it() {
+        // nobody there any more; or somebody who stands by and strikes no longer: he goes home and is whole within twenty seconds of the last blow
+        for stays in [false, true] {
+            let mut g = Go::new(0.0);
+            let all = [p(1, 0, 12.0, 0.0)];
+            g.wake(&all, 0);
+            g.a.left = g.a.whole * 0.2;
+            g.a.strike(&all[0], 1.0);
+            g.run(&all, 6.0, &flat);
+            assert!(g.a.rages == 3 && g.a.part() < 20.0, "as long as he fights nothing heals him");
+            g.a.blow = None;
+            g.a.strike(&all[0], 1.0);
+            let there: &[One] = if stays { &all } else { &[] };
+            let mut last = g.a.part();
+            while g.a.part() < 100.0 && g.a.t - g.a.struck < 30.0 {
+                g.run(there, 0.1, &flat);
+                assert!(g.a.part() >= last && (g.a.part() == last || matches!(g.a.st, State::Home | State::Rest)), "{:?}", g.a.st);
+                last = g.a.part();
+            }
+            assert!(g.a.part() == 100.0 && g.a.t - g.a.struck < 20.0 && g.a.rages == 0 && g.a.quick() == 1.0, "{stays}: {} after {}", g.a.part(), g.a.t - g.a.struck);
+        }
+        // struck in his sleep, too little to wake him: he is well again five seconds later, and not while it goes on
+        let mut g = Go::new(0.0);
+        let all = [p(1, 0, 3.0, 0.0)];
+        g.run(&all, 0.1, &flat);
+        g.a.left = g.a.whole * 0.5;
+        for _ in 0..5 {
+            g.a.strike(&all[0], g.a.whole * 0.001);
+            g.run(&all, 4.5, &flat);
+        }
+        assert!(g.a.st == State::Rest && g.a.part() < 50.0);
+        g.run(&all, 10.0, &flat);
+        assert_eq!(g.a.part(), 100.0);
+    }
+
+    #[test]
+    fn all_of_an_attack_goes_quicker_and_comes_down_in_the_same_places() {
+        for (kind, d) in [(POUND, 6.0), (SWAT, 5.0), (CHARGE, 13.0), (LEAP, 9.0), (RIP, 9.0)] {
+            let g = up_at(if kind == CHARGE { -8.0 } else { 0.0 }, &[]);
+            let a = g.a.made(kind, spot(if kind == CHARGE { d - 8.0 } else { d }, 0.0)).unwrap();
+            let b = a.quicker(1.25);
+            assert!((b.all - a.all / 1.25).abs() < 1e-9 && b.told(b.t)["q"] == json!(1.25) && a.told(a.t)["q"] == json!(1.0));
+            for (q, w) in a.blows().iter().zip(b.blows()) {
+                let flies = a.stone.map_or(0.0, |s| q.t - s.lets);
+                assert!((w.t - (q.t - flies) / 1.25 - flies).abs() < 1e-9 && w.at == q.at && w.f == q.f && w.hit == q.hit && (w.far, w.wide) == (q.far, q.wide), "{kind}: {q:?} {w:?}");
+                let (x, y) = (a.place(q.t), b.place(w.t));
+                assert!(flies > 0.0 || gap(x, y) < 1e-6, "{kind}: he is where he was then");
+            }
+            assert!(a.stone.zip(b.stone).is_none_or(|(s, w)| s.down == w.down && (w.lets - s.lets / 1.25).abs() < 1e-9));
+        }
     }
 
     #[test]
@@ -1503,13 +1596,13 @@ mod tests {
     #[test]
     fn no_single_blow_takes_more_than_the_cap_and_from_too_far_none_at_all() {
         let mut g = Go::new(0.0);
-        let all = [p(1, 0, 3.0, 0.0), p(2, 0, 25.0, 0.0), p(3, 1, 20.0, 5.0)];
+        let all = [p(1, 0, 3.0, 0.0), p(2, 0, 17.0, 0.0), p(3, 1, 14.0, 5.0)];
         g.run(&all, 0.1, &flat);
         let was = g.a.left;
         g.a.strike(&all[0], 9999.0);
         assert_eq!(g.a.left, was - CAP);
         g.a.strike(&all[1], 100.0);
-        assert_eq!(g.a.left, was - CAP, "25 metres: too far");
+        assert_eq!(g.a.left, was - CAP, "17 metres: outside his ring");
         g.a.strike(&all[2], 100.0);
         assert_eq!(g.a.left, was - CAP - 100.0);
     }
@@ -1547,7 +1640,7 @@ mod tests {
         let (g, b, on) = attack(POUND, 0.0, &[(5.4, 0.0), (3.05, 0.0), (2.95, 0.0), (7.75, 0.0), (7.85, 0.0), (8.95, 0.0), (9.05, 0.0), (5.4, 2.35), (5.4, 2.45), (2.25, 0.0), (2.15, 0.0)], &flat);
         assert_eq!(on, [vec![1, 2, 4, 8], vec![1, 2, 4, 8], vec![1, 2, 3, 4, 5, 6, 8, 9, 10]], "{b:?}");
         assert!((at_of(&g) - 1.4).abs() < 0.02, "{}", at_of(&g));
-        for (i, (t, d)) in [(1.15, 16.0), (1.8, 16.0), (2.75, 28.0)].into_iter().enumerate() {
+        for (i, (t, d)) in [(1.15, 19.0), (1.8, 19.0), (2.75, 32.0)].into_iter().enumerate() {
             let h: Vec<_> = g.hits.iter().filter(|h| h.1.k == 1).collect();
             assert!((h[i].0 - (g.t - (b.all - 0.1)) - t).abs() < 0.11 && h[i].1.d == d, "each at its moment: {h:?}");
         }
@@ -1810,7 +1903,7 @@ mod tests {
         on.sort_unstable();
         assert_eq!(on, [1, 2, 4, 6], "{b:?}");
         let at = |k: u32| g.hits.iter().find(|h| h.1.k == k).unwrap().0 - (g.t - (b.all - 0.1));
-        assert!(g.hits.iter().all(|h| h.1.d == 40.0 && h.1.slow == (30.0, 1.5)) && at(2) >= b.b[0].t - 0.01 && at(6) - at(2) > 0.1, "{:?}", g.hits);
+        assert!(g.hits.iter().all(|h| h.1.d == 43.0 && h.1.slow == (30.0, 1.5)) && at(2) >= b.b[0].t - 0.01 && at(6) - at(2) > 0.1, "{:?}", g.hits);
         assert!(at(2) - b.b[0].t < 0.11 && b.stone.unwrap().lets < b.b[0].t);
         // a rock in its way: it goes no farther, and hurts whoever is right by there
         let tall = (0..360).flat_map(|a| (10..40).map(move |m| (f64::from(a).to_radians(), f64::from(m) * 0.5))).map(|(a, m)| round(a, m)).find(|p| high(p.0, p.1) > 3.9 && g.a.aimed(RIP, *p).is_none());
@@ -2063,7 +2156,7 @@ mod tests {
             let b = a.aimed(POUND, (MID.0 + 3.0, MID.1)).unwrap();
             (b.b[0].hit.round(), b.b[2].hit.round(), b.b[0].t)
         };
-        assert_eq!([of(0), of(10), of(20), of(50)], [(16.0, 28.0, 1.15), (21.0, 36.0, 1.15), (26.0, 45.0, 1.15), (26.0, 45.0, 1.15)]);
+        assert_eq!([of(0), of(10), of(20), of(50)], [(19.0, 32.0, 1.15), (28.0, 46.0, 1.15), (36.0, 61.0, 1.15), (38.0, 64.0, 1.15)]);
     }
 
     #[test]
@@ -2095,11 +2188,11 @@ mod tests {
     }
 
     #[test]
-    fn at_three_quarters_half_and_a_quarter_he_rages_and_is_angry_then() {
+    fn at_three_quarters_half_and_a_quarter_he_rages_and_each_leaves_him_wilder() {
         let mut g = Go::new(0.0);
         let all = [p(1, 0, 4.0, 0.0), p(2, 1, -4.0, 1.0)];
         g.wake(&all, 0);
-        let (mut n, mut at) = (g.a.n, Vec::new());
+        let (mut n, mut at, mut is) = (g.a.n, Vec::new(), vec![(g.a.might(), g.a.quick(), g.a.aimed(POUND, (all[0].x, all[0].y)).unwrap().all)]);
         while g.a.st == State::Fight && g.a.left > 30.0 {
             g.a.strike(&all[0], g.a.whole * 0.003);
             g.run(&all, 0.1, &flat);
@@ -2107,11 +2200,16 @@ mod tests {
                 n = g.a.n;
                 if g.a.blow.is_some_and(|b| b.kind == RAGE) {
                     at.push(g.a.part());
+                    assert!(g.a.blow.unwrap().all == KINDS[RAGE].all, "the rage itself takes its time");
+                    is.push((g.a.might(), g.a.quick(), g.a.aimed(POUND, (all[0].x, all[0].y)).unwrap().all));
                 }
             }
         }
         assert!(at.len() == 3 && at.iter().zip(RAGES).all(|(a, c)| *a <= c && *a > c - 15.0), "{at:?}");
-        assert!(g.a.told()["mad"] == json!(true) || g.a.t - g.a.angry < 60.0);
+        // each time harder and quicker than before, and so he stays to the end
+        assert!(is.windows(2).all(|w| w[1].0 > w[0].0 * 1.1 && w[1].1 > w[0].1 && w[1].2 < w[0].2), "{is:?}");
+        let grown = 1.0 + HARD / 100.0 * g.a.secs as f64 / 60.0;
+        assert!((g.a.might() / grown - 1.5).abs() < 1e-6 && g.a.quick() == 1.32 && g.a.told()["fu"] == json!(3));
     }
 
     #[test]
@@ -2287,7 +2385,7 @@ mod tests {
     fn the_ai_players_go_for_him_together_or_not_at_all() {
         let mut a = Ape::new(1);
         let f = |k: u32, side: u8, far: f64, hp: f64, level: f64| Fighter { k, side, x: MID.0 + far / METRE, y: MID.1, hp, level };
-        let five = |far: f64, hp: f64, level: f64| (1..=5).map(|k| f(k, 0, if k < 4 { far } else { 90.0 }, hp, level)).chain((6..=10).map(|k| f(k, 1, 90.0, 100.0, 3.0))).collect::<Vec<_>>();
+        let five = |far: f64, hp: f64, level: f64| (1..=5).map(|k| f(k, 0, if k < 5 { far } else { 90.0 }, hp, level)).chain((6..=10).map(|k| f(k, 1, 90.0, 100.0, 3.0))).collect::<Vec<_>>();
         let mut go = |l: &[Fighter], danger: [bool; 2]| {
             a.go = [false; 2];
             a.plan(l, danger, [0.0; 2]);
