@@ -77,6 +77,8 @@ pub struct Alloc {
     pub edit: Option<Edit>,
     /// The endorsement, the same way.
     pub ends: Option<Edit>,
+    /// The attendance in sentences, the same way; how it is worded is in `Starts`.
+    pub narr: Option<Edit>,
 }
 
 /// A report changed by hand: how it was made (`base`), and how it reads since. What changes in it afterwards is found with the two (static/shift-desk.js `carry`).
@@ -94,6 +96,8 @@ pub struct Starts {
     pub huddle: String,
     pub backlog: String,
     pub notable: String,
+    /// The wording of the attendance, with blanks that are filled in (static/shift-desk.js `narrate`).
+    pub narrative: String,
 }
 
 /// A message that is sent with a shift's report under it: to whom, what is on top (with blanks that are filled in, static/shift-desk.js `fill`), and whether the
@@ -203,14 +207,14 @@ impl Desk {
             for t in [&mut a.huddle, &mut a.backlog, &mut a.notable].into_iter().flatten() {
                 *t = whole(t, LONG);
             }
-            for e in [&mut a.edit, &mut a.ends] {
+            for e in [&mut a.edit, &mut a.ends, &mut a.narr] {
                 *e = e.take().map(|e| Edit { base: whole(&e.base, LONG), text: whole(&e.text, LONG) }).filter(|e| !e.text.trim().is_empty() && e.text != e.base);
             }
         }
-        for t in [&mut self.starts.huddle, &mut self.starts.backlog, &mut self.starts.notable] {
+        for t in [&mut self.starts.huddle, &mut self.starts.backlog, &mut self.starts.notable, &mut self.starts.narrative] {
             *t = whole(t, 6000);
         }
-        self.alloc.retain(|k, a| k.len() == 13 && k.is_ascii() && (a.edit.is_some() || a.ends.is_some() || a.huddle.is_some() || a.backlog.is_some() || a.notable.is_some() || ![&a.leaves, &a.vr, &a.rdot, &a.lates, &a.ob, &a.fyi].iter().all(|t| t.trim().is_empty())));
+        self.alloc.retain(|k, a| k.len() == 13 && k.is_ascii() && (a.edit.is_some() || a.ends.is_some() || a.narr.is_some() || a.huddle.is_some() || a.backlog.is_some() || a.notable.is_some() || ![&a.leaves, &a.vr, &a.rdot, &a.lates, &a.ob, &a.fyi].iter().all(|t| t.trim().is_empty())));
         while self.alloc.len() > SHIFTS {
             self.alloc.pop_first();
         }
@@ -275,7 +279,7 @@ impl Inbox {
         }
         if let Some(s) = &self.starts {
             let d = &mut desk.starts;
-            for (to, from) in [(&mut d.huddle, &s.huddle), (&mut d.backlog, &s.backlog), (&mut d.notable, &s.notable)] {
+            for (to, from) in [(&mut d.huddle, &s.huddle), (&mut d.backlog, &s.backlog), (&mut d.notable, &s.notable), (&mut d.narrative, &s.narrative)] {
                 if !from.is_empty() {
                     *to = from.clone();
                 }
