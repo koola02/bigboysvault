@@ -75,6 +75,8 @@ pub struct Alloc {
     pub notable: Option<String>,
     /// The report as it was changed by hand, if it was.
     pub edit: Option<Edit>,
+    /// The endorsement, the same way.
+    pub ends: Option<Edit>,
 }
 
 /// A report changed by hand: how it was made (`base`), and how it reads since. What changes in it afterwards is found with the two (static/shift-desk.js `carry`).
@@ -201,12 +203,14 @@ impl Desk {
             for t in [&mut a.huddle, &mut a.backlog, &mut a.notable].into_iter().flatten() {
                 *t = whole(t, LONG);
             }
-            a.edit = a.edit.take().map(|e| Edit { base: whole(&e.base, LONG), text: whole(&e.text, LONG) }).filter(|e| !e.text.trim().is_empty() && e.text != e.base);
+            for e in [&mut a.edit, &mut a.ends] {
+                *e = e.take().map(|e| Edit { base: whole(&e.base, LONG), text: whole(&e.text, LONG) }).filter(|e| !e.text.trim().is_empty() && e.text != e.base);
+            }
         }
         for t in [&mut self.starts.huddle, &mut self.starts.backlog, &mut self.starts.notable] {
             *t = whole(t, 6000);
         }
-        self.alloc.retain(|k, a| k.len() == 13 && k.is_ascii() && (a.edit.is_some() || a.huddle.is_some() || a.backlog.is_some() || a.notable.is_some() || ![&a.leaves, &a.vr, &a.rdot, &a.lates, &a.ob, &a.fyi].iter().all(|t| t.trim().is_empty())));
+        self.alloc.retain(|k, a| k.len() == 13 && k.is_ascii() && (a.edit.is_some() || a.ends.is_some() || a.huddle.is_some() || a.backlog.is_some() || a.notable.is_some() || ![&a.leaves, &a.vr, &a.rdot, &a.lates, &a.ob, &a.fyi].iter().all(|t| t.trim().is_empty())));
         while self.alloc.len() > SHIFTS {
             self.alloc.pop_first();
         }

@@ -204,6 +204,37 @@
     }
     return recount(text, whole(t).trimEnd(), at);
   }
+  /* The same for a text of any kind, line by line (the endorsement). A line that was changed by hand and has become another one in the text as well stays as it was typed; `left`: the newer
+     lines that aren't in it because of that. */
+  function weave({ base, text }, now) {
+    if (base === now) return { text, left: [] };
+    const b = base.split('\n'), kept = (to) => {      // each line of `base`: where it is in `to`, or -1
+      const n = b.length, m = to.length, len = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1)), out = new Array(n).fill(-1);
+      for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) len[i][j] = b[i] === to[j] ? len[i + 1][j + 1] + 1 : Math.max(len[i + 1][j], len[i][j + 1]);
+      for (let i = 0, j = 0; i < n && j < m;) { if (b[i] === to[j]) out[i++] = j++; else if (len[i + 1][j] >= len[i][j + 1]) i++; else j++; }
+      return out;
+    };
+    const mine = text.split('\n'), next = now.split('\n'), [a, c] = [mine, next].map(kept), out = [], left = []; let i = 0, x = 0, y = 0;
+    while (i <= b.length) {
+      let e = i; while (e < b.length && (a[e] < 0 || c[e] < 0)) e++;      // up to the next line that is in all three
+      const [ta, tc] = e < b.length ? [a[e], c[e]] : [mine.length, next.length], old = b.slice(i, e), l = mine.slice(x, ta), n = next.slice(y, tc), same = (p, q) => p.length === q.length && p.every((z, k) => z === q[k]);
+      // "• Late logins: 1" and "• Late logins: 2" are one line: by what is before the colon, each is looked at by itself
+      if (!same(l, old) && !same(n, old)) for (const [k, o] of old.entries()) {
+        const label = (z) => (/^([^:]{2,40}):/.exec(z) || [])[1], at = label(o) && [old, l, n].map((t) => t.flatMap((z, q) => (label(z) === label(o) ? [q] : []))); if (!at || at[0].length !== 1 || at[2].length !== 1 || at[1].length > 1) continue;
+        const [p, q] = [at[1][0], at[2][0]]; if (p == null) { n[q] = o; continue; }      // (taken out by hand: it stays out)
+        if (l[p] === o) old[k] = l[p] = n[q]; else { if (n[q] !== o && n[q] !== l[p]) left.push(n[q]); old[k] = n[q] = l[p]; }
+      }
+      if (same(l, old)) out.push(...n); else if (same(n, old) || same(n, l)) out.push(...l);
+      else {
+        // changed in both: what is gone from the newer one goes; what is new in it comes in after the line it follows, but where that line was changed by hand too
+        const was = new Set(old), have = new Set(l), res = l.filter((z) => !was.has(z) || n.includes(z) || !z.trim()), hand = old.some((z) => z.trim() && !have.has(z) && !n.includes(z)), add = n.filter((z) => z.trim() && !was.has(z) && !have.has(z));
+        if (hand) left.push(...add); else add.forEach((z) => { let at = -1; for (let k = n.indexOf(z) - 1; k >= 0 && at < 0; k--) if (n[k].trim()) at = res.indexOf(n[k]); res.splice(at + 1, 0, z); });
+        out.push(...res);
+      }
+      if (e < b.length) out.push(b[e]); i = e + 1; x = ta + 1; y = tc + 1;
+    }
+    return { text: out.join('\n'), left };
+  }
   // The report from the tasks on.
   const tasksOf = (t) => { const i = t.search(/^[ \t]*multi queue task\b/im), hc = /^[ \t]*total hc\b.*\n+/im.exec(t); return i >= 0 ? t.slice(i) : hc ? t.slice(hc.index + hc[0].length) : t; };
   const RULE = '-----------------------------------';
@@ -224,9 +255,9 @@
     const kinds = new Map(); x.leaves.forEach((y) => { const m = new RegExp(`\\b${LEAVE}(?:[12]h)?\\b`, 'i').exec(y.beside), k = m ? m[0] : 'Other'; kinds.set(k, (kinds.get(k) || 0) + 1); });
     const some = (n, more) => (n ? `${n}${more ? ` (${more})` : ''}` : 'None'), huddle = under(typed.huddle, /^updates (?:and|&) activities:?$/i, /^huddle:?$/i), fyi = under(typed.fyi, /^\W*fyis?( on sls?( end)?)?:?\W*$/i), backlog = tidy(typed.backlog), piece = (n, t) => (t.trim() ? [RULE, n, '', t] : []);
     const tasks = [`Multi Queue: ${x.n.multi}`, x.n.vr && `VR POC: ${x.n.vr}`, `Live Chat: ${x.n.chat}`, x.n.rdot && `RDOT: ${x.n.rdot}`].filter(Boolean).join(' | ');
-    return { text: ['ENDORSEMENT REPORT', x.title, '', `SLs on shift: ${x.leads.join(', ') || 'NA'}`, `FPOC: ${x.fpoc.join(', ') || 'NA'}`, RULE, 'SHIFT SUMMARY', '', `• Total headcount: ${x.total}`, `• ${tasks}`, `• Leaves: ${some(x.leaves.length, [...kinds].map(([k, n]) => `${n} ${k}`).join(', '))}`, `• Late logins: ${some(lates.length)}`, `• Overbreaks: ${some(ob.length, `${lost} mins lost in total`)}`,
-      RULE, 'ATTENDANCE', '', ...list('Planned/Unplanned Leaves', x.leaves.map((y) => y.line)), '', ...list('Late Logins', lates.map(team)), '', ...list('Overbreaks', ob.map(team)), ...piece('HUDDLE UPDATES & ACTIVITIES', huddle), ...piece('FYIs ON SLs END', fyi), ...piece('OTHER ISSUES/NOTABLES', under(typed.notable, /^other issues\W*notables?:?$/i)), ...piece('TASK ALLOCATION', tasksOf(x.text)), ...piece('QUEUES BACKLOG SUMMARY', backlog)].join('\n'),
-    count: { lates: lates.length, ob: ob.length }, lost, odd: { lates: lates.filter((y) => !y.p).map((y) => y.name), ob: ob.filter((y) => !y.p).map((y) => y.name) } };
+    const auto = ['ENDORSEMENT REPORT', x.title, '', `SLs on shift: ${x.leads.join(', ') || 'NA'}`, `FPOC: ${x.fpoc.join(', ') || 'NA'}`, RULE, 'SHIFT SUMMARY', '', `• Total headcount: ${x.total}`, `• ${tasks}`, `• Leaves: ${some(x.leaves.length, [...kinds].map(([k, n]) => `${n} ${k}`).join(', '))}`, `• Late logins: ${some(lates.length)}`, `• Overbreaks: ${some(ob.length, `${lost} mins lost in total`)}`,
+      RULE, 'ATTENDANCE', '', ...list('Planned/Unplanned Leaves', x.leaves.map((y) => y.line)), '', ...list('Late Logins', lates.map(team)), '', ...list('Overbreaks', ob.map(team)), ...piece('HUDDLE UPDATES & ACTIVITIES', huddle), ...piece('FYIs ON SLs END', fyi), ...piece('OTHER ISSUES/NOTABLES', under(typed.notable, /^other issues\W*notables?:?$/i)), ...piece('TASK ALLOCATION', tasksOf(x.text)), ...piece('QUEUES BACKLOG SUMMARY', backlog)].join('\n'), w = typed.ends ? weave(typed.ends, auto) : { text: auto, left: [] };
+    return { ...w, auto, count: { lates: lates.length, ob: ob.length }, lost, odd: { lates: lates.filter((y) => !y.p).map((y) => y.name), ob: ob.filter((y) => !y.p).map((y) => y.name) } };
   }
   /* Which shift somebody's report is for, at a moment: their own (AM or PM), and for the PM shift until noon the one that began yesterday. */
   function shiftFor(half, when = new Date()) {
@@ -259,7 +290,7 @@
     made.message = (m) => [m.top.replace(/\[(evening|gy|pm|sls|poc)\]/gi, (_, k) => blanks[k.toLowerCase()]).replace(/[ \t]+$/gm, '').trimEnd(), '', m.tasks ? tasksOf(made.text) : made.text].join('\n').trimStart(); made.settle = (before, after) => recount(before, after, at);
     return made;
   }
-  window.shiftDesk = { report, endorse, tidy, shiftFor, names, find, read, merge, mend, unpack, days, hours, shift, spell, nowIs };      // (for the checks: tests/browser/shift-desk.mjs)
+  window.shiftDesk = { report, endorse, weave, tidy, shiftFor, names, find, read, merge, mend, unpack, days, hours, shift, spell, nowIs };      // (for the checks: tests/browser/shift-desk.mjs)
 
   // ---------------------------------------------------------------- the page
   const root = $('shiftDesk'); if (!root) return;
@@ -392,23 +423,26 @@
     date.type = 'date'; date.value = v.date; date.onchange = () => { if (date.value) set({ date: date.value }); };
     top.append(start, field('Shift Lead', who), field('Date', date), group('Shift', picks([['AM', 'AM'], ['PM', 'PM']], (x) => x === v.shift, (x) => set({ shift: x })))); body.append(top); if (!v.on) return;
     // two pages of it: the report with all that is typed in for it and during the shift, and the messages that carry it
-    const tabs = el('div', 'sd-sides'), id = `${v.date} ${v.shift}`; if (!typed || typed.id !== id) typed = { id, steps: [], ...BLANK, ...(desk.alloc[id] || {}) }; body.append(tabs);
+    const tabs = el('div', 'sd-sides'), id = `${v.date} ${v.shift}`; if (!typed || typed.id !== id) typed = { id, steps: { edit: [], ends: [] }, ...BLANK, ...(desk.alloc[id] || {}) }; body.append(tabs);
     [['alloc', 'Task Allocation'], ['send', 'Messages']].forEach(([k, name]) => { const b = el('button', 'sd-side', name); b.type = 'button'; b.setAttribute('aria-pressed', String(k === view)); b.onclick = async () => { if (!await flush()) return; view = k; draw(); }; tabs.append(b); });
     // what is made follows every letter that is typed
     const tell = [], now = () => ({ ...typed, huddle: typed.huddle ?? desk.starts.huddle, notable: typed.notable ?? desk.starts.notable, backlog: typed.backlog != null && typed.backlog !== desk.starts.backlog ? typed.backlog : '' }), show = () => { const x = report(desk, v, typed), e = view === 'alloc' ? endorse(desk, v, now(), x) : null; tell.forEach((f) => f(x, e)); };
     const copy = (what) => btn('Copy', 'sm', async () => { try { await navigator.clipboard.writeText(what()); toast('Copied. Paste it in Slack.'); } catch (_) { toast('Select the text and copy it.', true); } });
     const fit = (a) => { if (CSS.supports('field-sizing', 'content')) return; const y = scrollY; a.style.height = '0'; a.style.height = `${a.scrollHeight + a.offsetHeight - a.clientHeight}px`; scrollTo(0, y); }, later = () => { say('Typing…'); clearTimeout(late); late = setTimeout(flush, 1200); };
     const made = (name, text, ...more) => { const b = el('div', 'sd-box sd-report'), h = el('div', 'sd-h'), o = el('pre', 'sd-out'); h.append(el('h2', 'h2', name), ...more, copy(() => o.textContent)); b.append(h, o); tell.push((x, e) => { o.textContent = text(x, e); }); return b; };
-    /* The report itself, to be changed by hand. The numbers follow when the typing is over; Undo Edit goes back one change, Reset to the report as it is made. */
-    const hand = (name) => {
-      const b = el('div', 'sd-box sd-report'), h = el('div', 'sd-h'), a = el('textarea', 'sd-names sd-whole'), t = el('h2', 'h2', name); let from = null, was = null, x0 = null;
-      const set = (text) => { typed.edit = text === x0.auto || !text.trim() ? null : { base: x0.auto, text }; }, go = (edit) => { typed.edit = edit; show(); flush(); };
-      const back = btn('Undo Edit', 'ghost sm', () => { if (typed.steps.length) go(typed.steps.pop()); }), reset = btn('Reset', 'ghost sm', () => { if (typed.edit) { typed.steps.push(typed.edit); go(null); toast('Your changes are out. Undo Edit brings them back.'); } });
-      const can = () => { const now = from != null && a.value !== from; back.disabled = !typed.steps.length && !now; reset.disabled = !typed.edit; t.textContent = `${name}${typed.edit ? ' (Edited)' : ''}`; };
-      a.spellcheck = false; a.maxLength = 20000; a.setAttribute('aria-label', name); a.onfocus = () => { from = a.value; was = typed.edit; };
+    /* A report that can be changed by hand (`k`: where that is kept; `of`: which one). When the typing is over the numbers follow, in the one that has `settle`; Undo Edit goes back one change,
+       Reset to the report as it is made. */
+    const hand = (name, k, of) => {
+      const b = el('div', 'sd-box sd-report'), h = el('div', 'sd-h'), a = el('textarea', 'sd-names sd-whole'), t = el('h2', 'h2', name), w = el('div', 'sd-odd'), steps = typed.steps[k]; let from = null, was = null, x0 = null;
+      const set = (text) => { typed[k] = text === x0.auto || !text.trim() ? null : { base: x0.auto, text }; }, go = (edit) => { typed[k] = edit; show(); flush(); };
+      const back = btn('Undo Edit', 'ghost sm', () => { if (steps.length) go(steps.pop()); }), reset = btn('Reset', 'ghost sm', () => { if (typed[k]) { steps.push(typed[k]); go(null); toast('Your changes are out. Undo Edit brings them back.'); } });
+      a.spellcheck = false; a.maxLength = 20000; a.setAttribute('aria-label', name); a.onfocus = () => { from = a.value; was = typed[k]; };
       a.oninput = () => { set(a.value); show(); later(); };
-      a.onblur = () => { if (from != null && a.value !== from) { set(x0.settle(from, a.value)); if (JSON.stringify(was) !== JSON.stringify(typed.edit)) typed.steps.push(was); } from = null; show(); flush(); };
-      tell.push((x) => { x0 = x; if (from == null) a.value = x.text; fit(a); can(); }); h.append(t, back, reset, copy(() => a.value)); b.append(h, a); return b;
+      a.onblur = () => { if (from != null && a.value !== from) { set(x0.settle ? x0.settle(from, a.value) : a.value); if (JSON.stringify(was) !== JSON.stringify(typed[k])) steps.push(was); } from = null; show(); flush(); };
+      tell.push((...both) => {
+        x0 = of(...both); if (from == null) a.value = x0.text; fit(a); back.disabled = !steps.length && (from == null || a.value === from); reset.disabled = !typed[k]; t.textContent = `${name}${typed[k] ? ' (Edited)' : ''}`;
+        w.replaceChildren(...(x0.left && x0.left.length ? [el('p', '', `New, but not in here, as you changed that line yourself: ${x0.left.map((z) => z.trim()).join(' / ')}`)] : []));
+      }); h.append(t, back, reset, copy(() => a.value)); b.append(h, a, w); return b;
     };
     /* A box to type or paste in. `head`: what is beside its name; `odd`: what to look at again. One that begins with something each time has that in `desk.starts`. */
     const box = (k, name, hint, cls, head = () => '', odd = () => []) => {
@@ -420,9 +454,9 @@
     if (view === 'send') { const c = el('div', 'sd-line2'); desk.messages.forEach((m) => c.append(made(m.name, (x) => x.message(m), btn('Edit Wording', 'ghost sm', async () => { if (await flush()) wording(m); })))); if (!desk.messages.length) c.append(el('p', 'sd-none', 'No messages yet.')); body.append(c); }
     else {
       const c = el('div', 'sd-work'), l = el('div', 'sd-col'), m = el('div', 'sd-col'), two = el('div', 'sd-line2');
-      l.append(hand('Task Allocation'), line('leaves', 'Planned/Unplanned Leaves', 'One name on each line:\nFull Name - VL\nHalf day: add 1H or 2H, like VL1H'), line('vr', 'VR POC', 'One name on each line'), line('rdot', 'RDOT', 'One name on each line. Added to the Total HC.'));
+      l.append(hand('Task Allocation', 'edit', (x) => x), line('leaves', 'Planned/Unplanned Leaves', 'One name on each line:\nFull Name - VL\nHalf day: add 1H or 2H, like VL1H'), line('vr', 'VR POC', 'One name on each line'), line('rdot', 'RDOT', 'One name on each line. Added to the Total HC.'));
       two.append(log('lates', 'Lates', 'One name on each line:\nFull Name - 8:15 PM', (_, e) => n(e.count.lates)), log('ob', 'OB', 'One name on each line:\nFull Name - 9 mins', (_, e) => (e.count.ob ? ` (${e.count.ob}, ${e.lost} mins)` : '')));
-      m.append(two, box('huddle', 'Huddle Updates & Activities', 'Type Or Paste Here', ''), box('fyi', 'FYIs On SLs End', 'Type Or Paste Here', ''), box('notable', 'Other Issues/Notables', 'Type Or Paste Here', ''), box('backlog', 'Queues Backlog Summary', 'Type Or Paste Here', '')); c.append(l, m, made('Endorsement Report', (_, e) => e.text)); body.append(c);
+      m.append(two, box('huddle', 'Huddle Updates & Activities', 'Type Or Paste Here', ''), box('fyi', 'FYIs On SLs End', 'Type Or Paste Here', ''), box('notable', 'Other Issues/Notables', 'Type Or Paste Here', ''), box('backlog', 'Queues Backlog Summary', 'Type Or Paste Here', '')); c.append(l, m, hand('Endorsement Report', 'ends', (_, e) => e)); body.append(c);
     }
     show();
   }
@@ -488,8 +522,8 @@
     q.type = 'search'; q.placeholder = side === true ? 'Find A Shift Lead' : 'Find A Name Or Team Leader'; q.setAttribute('aria-label', q.placeholder); q.value = v.find; q.oninput = () => { v.find = q.value; list(); }; { const bar = el('div', 'sd-h'); bar.append(head, all); fold.append(press, picked); const find1 = el('div', 'sd-find'); find1.append(q, fold); box.append(bar, find1, chosen, t); } list(); body.append(sides, box);
   }
   // What is typed in for a shift's report saves itself, a moment after the last letter.
-  let late = 0; const BLANK = { leaves: '', vr: '', rdot: '', lates: '', ob: '', fyi: '', huddle: null, backlog: null, notable: null, edit: null };
-  const pack = (t) => Object.fromEntries(Object.keys(BLANK).map((k) => [k, k === 'edit' ? (t.edit ? { base: t.edit.base, text: t.edit.text } : null) : k in desk.starts ? (t[k] == null || t[k] === desk.starts[k] ? null : t[k]) : (t[k] || '').trim() ? t[k] : '']));
+  let late = 0; const BLANK = { leaves: '', vr: '', rdot: '', lates: '', ob: '', fyi: '', huddle: null, backlog: null, notable: null, edit: null, ends: null };
+  const pack = (t) => Object.fromEntries(Object.keys(BLANK).map((k) => [k, k === 'edit' || k === 'ends' ? (t[k] ? { base: t[k].base, text: t[k].text } : null) : k in desk.starts ? (t[k] == null || t[k] === desk.starts[k] ? null : t[k]) : (t[k] || '').trim() ? t[k] : '']));
   const unkept = () => !!typed && JSON.stringify(pack(typed)) !== JSON.stringify(pack(desk.alloc[typed.id] || BLANK));
   async function flush() { clearTimeout(late); while (busy) await new Promise((done) => setTimeout(done, 40)); if (!unkept()) { if (state.textContent === 'Typing…') say('Saved'); return true; } return keep({ alloc: { ...desk.alloc, [typed.id]: pack(typed) } }); }
   // The open filters close by a tap beside them, or Escape. (The path: a tapped choice is drawn anew, and no longer in the page by now.)
