@@ -21,33 +21,37 @@ function openBringIn() {
       textarea { box-sizing: border-box; width: 100%; height: 150px; font: 12px monospace; }
       button { padding: 8px 16px; border: 0; border-radius: 4px; background: #1a56c4; color: #fff; font: bold 14px Arial, sans-serif; cursor: pointer; }
       button:disabled { opacity: .5; }
+      select { padding: 5px; font: 14px Arial, sans-serif; max-width: 240px; } #alike { max-height: 190px; overflow-y: auto; } #alike p { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 6px; }
       #say { min-height: 36px; max-height: 170px; overflow-y: auto; white-space: pre-line; }
     </style>
     <p>On the website, in Shift Desk, copy what is ready for your Sheet. Then paste here.</p>
     <textarea id="box" placeholder="Paste Here"></textarea>
     <p id="say"></p>
+    <div id="alike"></div>
     <p id="who" hidden><label><input type="checkbox" id="off"> <span></span></label></p>
     <button id="go">Bring In</button>
     <script>
-      const box = document.getElementById('box'), say = document.getElementById('say'), go = document.getElementById('go'), who = document.getElementById('who'), off = document.getElementById('off');
-      let sure = false;
-      box.oninput = () => { sure = false; who.hidden = true; off.checked = false; go.textContent = 'Bring In'; say.textContent = ''; };
+      const box = document.getElementById('box'), say = document.getElementById('say'), go = document.getElementById('go'), who = document.getElementById('who'), off = document.getElementById('off'), alike = document.getElementById('alike');
+      let sure = false, same = {};
+      // names that are spelled another way: who is it? Nothing goes on before each is answered
+      const ask = (l) => { alike.replaceChildren(...l.map(([name, like]) => { const p = document.createElement('p'), s = document.createElement('select'), n = document.createElement('b'); n.textContent = name; [['?', 'Who Is This?'], ...like.map((x) => [x, 'Same As ' + x]), ['', 'Somebody New']].forEach(([v, t]) => s.append(new Option(t, v))); s.onchange = () => { if (s.value === '?') delete same[name]; else same[name] = s.value; go.disabled = l.some(([x]) => !(x in same)); }; p.append(n, s); return p; })); go.disabled = l.length > 0; };
+      box.oninput = () => { sure = false; same = {}; ask([]); who.hidden = true; off.checked = false; go.textContent = 'Bring In'; say.textContent = ''; };
       go.onclick = () => {
         go.disabled = true; say.textContent = 'Working...';
         google.script.run
-          .withSuccessHandler((r) => { go.disabled = false; say.textContent = r.say; sure = !!r.ask; go.textContent = sure ? r.yes || 'Replace Them' : 'Bring In'; who.hidden = !r.gone; who.querySelector('span').textContent = r.gone || ''; if (!sure) { box.value = ''; go.hidden = true; } })
+          .withSuccessHandler((r) => { say.textContent = r.say; ask(r.who || []); sure = !!r.ask && !r.who; go.textContent = r.who ? 'Next' : sure ? r.yes || 'Replace Them' : 'Bring In'; who.hidden = !r.gone; who.querySelector('span').textContent = r.gone || ''; if (!r.ask) { box.value = ''; go.hidden = true; } })
           .withFailureHandler((e) => { go.disabled = false; say.textContent = e.message; })
-          .bringIn(box.value, sure, off.checked);
+          .bringIn(box.value, sure, off.checked, same);
       };
     </script>`).setWidth(480).setHeight(480);
   SpreadsheetApp.getUi().showModalDialog(page, 'Bring In My Lists');
 }
 
 /* What was copied in Shift Desk becomes the Sources tab. Lists that are there already are only replaced when that was asked for. */
-function bringIn(text, sure, off) {
+function bringIn(text, sure, off, same) {
   let all = null;
   try { all = JSON.parse(text); } catch (e) { all = null; }
-  if (all && all.kind === 'shift-desk-new' && all.people && all.people.length) return newSchedule(all.people, sure, off);
+  if (all && all.kind === 'shift-desk-new' && all.people && all.people.length) return newSchedule(all.people, sure, off, same || {});
   if (!all || all.kind !== 'shift-desk' || !all.agents || !all.agents.length) throw new Error('This is not what was ready for your Sheet. On the website, in Shift Desk, click Copy For My Sheet, then paste here again.');
   const book = SpreadsheetApp.getActive(), old = book.getSheetByName('Sources') ? inSources(book).people.length : rowsOf(book, 'Agents').length;
   if (!sure && old) return { ask: true, say: 'You already have ' + old + ' people here. This replaces all the lists in this Sheet.' };
@@ -57,19 +61,23 @@ function bringIn(text, sure, off) {
 }
 
 /* A new schedule: first what it would change, then (`sure`) into the rows of those who are here: only what it says of them, so their task and the
-   rest stay. Who is new gets a row under them; `off`: who isn't in it becomes Inactive. The tab as it was is kept beside it first. */
-function newSchedule(list, sure, off) {
+   rest stay. Who is new gets a row under them; `off`: who isn't in it becomes Inactive. The tab as it was is kept beside it first.
+   A name that is nobody's, but nearly somebody's, is asked about before anything else; `same`: the answers, each the name in the Sheet, or '' for
+   somebody new. The name in the Sheet stays as it is. */
+function newSchedule(list, sure, off, same) {
   const book = SpreadsheetApp.getActive(), sheet = book.getSheetByName('Sources'); if (!sheet) throw new Error('Your lists are not here yet. In the Shift Desk menu, click Open Shift Desk once, then try this again.');
   const { top } = inSources(book), key = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase(), l = sheet.getDataRange().getDisplayValues().slice(0, top - 1), heads = l[0].map((h) => String(h).trim()), at = (h) => heads.indexOf(h);
   if (at('Full Name') < 0) throw new Error('In the Sources tab, the heading Full Name is missing. Put it back, then try again.');
   // the same one by the e-mail address, or the name, or the SF name
   const here = l.slice(1).filter((r) => key(r[at('Full Name')])), by = (h, v) => (at(h) >= 0 && key(v) ? here.find((r) => key(r[at(h)]) === key(v)) : null), seen = [], news = []; let changed = 0;
   list.forEach((x) => {
-    const r = by('Email', x.Email) || by('Full Name', x['Full Name']) || by('SF Name', x['Full Name']) || by('SF Name', x['SF Name']); if (!r || seen.includes(r)) { news.push(x); return; }
+    const r = by('Email', x.Email) || by('Full Name', x['Full Name']) || by('SF Name', x['Full Name']) || by('SF Name', x['SF Name']) || by('Full Name', same[x['Full Name']]); if (!r || seen.includes(r)) { news.push(x); return; }
     const was = r.join('\t'); seen.push(r); heads.forEach((h, j) => { if (h && h !== 'Full Name' && x[h]) r[j] = x[h]; else if (h === 'Status') r[j] = 'Active'; }); if (r.join('\t') !== was) changed++;
   });
-  const roles = list.map((x) => x.Role), gone = here.filter((r) => !seen.includes(r) && key(r[at('Status')]) !== 'inactive' && roles.includes(/^shift lead$/i.test(String(r[at('Role')]).trim()) ? 'Shift Lead' : 'Agent')), names = (a) => a.slice(0, 15).join(', ') + (a.length > 15 ? ' and ' + (a.length - 15) + ' more' : '');
-  if (!sure) return { ask: true, yes: 'Update My List', gone: gone.length ? 'Mark the ' + gone.length + ' who are not in it as Inactive' : '', say: [list.length + ' people in it: ' + news.length + ' new, ' + changed + ' changed, ' + (list.length - news.length - changed) + ' the same.', news.length ? 'New: ' + names(news.map((x) => x['Full Name'])) : '', gone.length ? 'On your list, but not in this one: ' + names(gone.map((r) => r[at('Full Name')])) : ''].filter(Boolean).join('\n') };
+  const who = news.filter((x) => !(x['Full Name'] in same)).map((x) => [x['Full Name'], here.filter((r) => !seen.includes(r)).map((r) => [r[at('Full Name')], Math.min(far(x['Full Name'], r[at('Full Name')]), at('SF Name') < 0 ? 9 : far(x['Full Name'], r[at('SF Name')]))]).filter((y) => y[1] < 9).sort((a, b) => a[1] - b[1]).slice(0, 4).map((y) => y[0])]).filter((x) => x[1].length);
+  if (who.length) return { ask: true, who, say: 'These names are not in your list, but they look like somebody who is. Please choose who each one is. Nothing has changed yet.' };
+  const asked = list.filter((x) => same[x['Full Name']] && !news.includes(x)).map((x) => x['Full Name'] + ' is ' + same[x['Full Name']]), roles = list.map((x) => x.Role), gone = here.filter((r) => !seen.includes(r) && key(r[at('Status')]) !== 'inactive' && roles.includes(/^shift lead$/i.test(String(r[at('Role')]).trim()) ? 'Shift Lead' : 'Agent')), names = (a) => a.slice(0, 15).join(', ') + (a.length > 15 ? ' and ' + (a.length - 15) + ' more' : '');
+  if (!sure) return { ask: true, yes: 'Update My List', gone: gone.length ? 'Mark the ' + gone.length + ' who are not in it as Inactive' : '', say: [list.length + ' people in it: ' + news.length + ' new, ' + changed + ' changed, ' + (list.length - news.length - changed) + ' the same.', news.length ? 'New: ' + names(news.map((x) => x['Full Name'])) : '', asked.length ? names(asked) + '. The name stays as it is in your Sheet.' : '', gone.length ? 'On your list, but not in this one: ' + names(gone.map((r) => r[at('Full Name')])) : ''].filter(Boolean).join('\n') };
   const kept = 'Sources (Before ' + Utilities.formatDate(new Date(), book.getSpreadsheetTimeZone(), 'MMM d yyyy, HH.mm.ss') + ')'; sheet.copyTo(book).setName(kept);
   if (off && at('Status') >= 0) gone.forEach((r) => { r[at('Status')] = 'Inactive'; });
   const free = () => l.flatMap((r, n) => (n && !r.some((v) => String(v).trim()) ? [n] : [])), need = news.length ? Math.max(0, news.length + ROOM - free().length) : 0;
@@ -78,6 +86,17 @@ function newSchedule(list, sure, off) {
   const room = free(); news.forEach((x, k) => { const y = { 'SF Name': x.Role === 'Agent' ? x['Full Name'] : '', Task: x.Role === 'Agent' ? 'Multi Queue' : '', Status: 'Active', ...x }; l[room[k]] = heads.map((h) => (h && y[h]) || ''); });
   sheet.getRange(2, 1, l.length - 1, heads.length).setNumberFormat('@').setValues(l.slice(1).map((r) => r.map(plain)));
   return { ask: false, say: 'Done: ' + news.length + ' added, ' + changed + ' changed' + (off ? ', ' + gone.length + ' marked as Inactive' : '') + '.\nYour list as it was is in the tab ' + kept + '. Open Shift Desk again to see the new one.' };
+}
+
+/* How far one name is from another: 0 the same words, up to 3 letters that differ (fewer in a short name), 4 a part of it ("Ana Cruz", "Ana Maria Cruz"; "Alex", "Alexander"), 9 somebody else. */
+function far(a, b) {
+  const words = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ').sort(), x = words(a), y = words(b), p = x.join(' '), q = y.join(' ');
+  if (!p || !q) return 9; if (p === q) return 0;
+  let row = Array.from({ length: q.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= p.length; i++) { const next = [i]; for (let j = 1; j <= q.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (p[i - 1] === q[j - 1] ? 0 : 1)); row = next; }
+  const n = row[q.length]; if (n <= Math.min(3, Math.floor(Math.max(p.length, q.length) / 5))) return n;
+  const [s, l] = x.length <= y.length ? [x, y] : [y, x], left = l.slice(); if (s.length < 2 || !s.some((w) => w.length > 2 && l.includes(w))) return 9;
+  return s.every((w) => { const i = left.findIndex((z) => z === w || (w.length > 2 && z.startsWith(w)) || (z.length > 2 && w.startsWith(z))); if (i >= 0) left.splice(i, 1); return i >= 0; }) ? 4 : 9;
 }
 
 /* A tab, each row by its headings, so the columns may stand in any order. */
