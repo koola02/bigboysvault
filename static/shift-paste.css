@@ -1,0 +1,13 @@
+/* The Shift Desk's page (templates/shift_desk.html): a box to paste in, and the code of the Sheet. */
+.sp { display: grid; gap: 10px; }
+.sp [hidden] { display: none !important; }
+.sp h2, .sp p { margin: 0; }
+.sp-box { display: grid; gap: 8px; min-width: 0; padding: 12px; border-radius: var(--r); background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
+.sp-box p { color: var(--muted); font-size: .875rem; }
+.sp-h { display: flex; align-items: center; gap: 10px; }
+.sp-h h2 { flex: 1; }
+.sp-state { color: var(--muted); font-size: .875rem; }
+.sp-state.bad { color: #ffb4ad; }
+.sp textarea { width: 100%; min-height: 300px; padding: 10px; resize: vertical; font-size: .875rem; line-height: 1.4; }
+.sp-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 699px) { .sp-acts .btn { flex: 1 1 100%; } .sp textarea { font-size: 1rem; } }

@@ -23,7 +23,7 @@ function openBringIn() {
       button:disabled { opacity: .5; }
       #say { min-height: 36px; max-height: 170px; overflow-y: auto; white-space: pre-line; }
     </style>
-    <p>On the website, in Shift Desk, copy your lists or your new schedule. Then paste here.</p>
+    <p>On the website, in Shift Desk, copy what is ready for your Sheet. Then paste here.</p>
     <textarea id="box" placeholder="Paste Here"></textarea>
     <p id="say"></p>
     <p id="who" hidden><label><input type="checkbox" id="off"> <span></span></label></p>
@@ -48,7 +48,7 @@ function bringIn(text, sure, off) {
   let all = null;
   try { all = JSON.parse(text); } catch (e) { all = null; }
   if (all && all.kind === 'shift-desk-new' && all.people && all.people.length) return newSchedule(all.people, sure, off);
-  if (!all || all.kind !== 'shift-desk' || !all.agents || !all.agents.length) throw new Error('These are not your lists. In Shift Desk, click Copy My Lists or Copy For My Sheet, then paste here again.');
+  if (!all || all.kind !== 'shift-desk' || !all.agents || !all.agents.length) throw new Error('This is not what was ready for your Sheet. On the website, in Shift Desk, click Copy For My Sheet, then paste here again.');
   const book = SpreadsheetApp.getActive(), old = book.getSheetByName('Sources') ? inSources(book).people.length : rowsOf(book, 'Agents').length;
   if (!sure && old) return { ask: true, say: 'You already have ' + old + ' people here. This replaces all the lists in this Sheet.' };
   const named = (heads, l) => l.map((x) => { const o = {}; heads.forEach((h, i) => { o[h] = x[i]; }); return o; });
@@ -125,7 +125,7 @@ function table(book, name, heads) {
 }
 
 /* ---- The page. It is sent in one piece with what is in the tabs, and saves by itself. */
-// The wording of the EOS Attendance Narrative, as it was in Shift Desk when this was copied: for a Sheet that has none.
+// The wording of the EOS Attendance Narrative, as the website has it: for a Sheet that has none.
 const WORDING = '';
 const SHIFTS = [['leaves', 'Leaves'], ['vr', 'VR POC'], ['rdot', 'RDOT'], ['lates', 'Lates'], ['ob', 'OB'], ['huddle', 'Huddle'], ['fyi', 'FYIs'], ['notable', 'Other Issues'], ['backlog', 'Queues Backlog'], ['edit', 'Task Allocation Edits'], ['ends', 'Endorsement Edits'], ['narr', 'Narrative Edits']];
 
@@ -167,7 +167,7 @@ function deskWindow(wide, high, own) {
 
 function deskParts() {
   const data = readDesk(); if (!data.agents.length) throw new Error('Your lists are not here yet. Close this, then in the Shift Desk menu click Bring In My Lists.');
-  return { style: BASE_STYLE + DESK_STYLE, code: '(' + deskPage + ')();', start: '(' + sheetStart + ')();', data: JSON.stringify(data), body: '<section class="sd" id="shiftDesk"><div class="chips sd-tabs" role="tablist" aria-label="Shift Desk"><button type="button" class="chip on" role="tab" data-tab="task">Task Allocation and Reports</button><button type="button" class="chip" role="tab" data-tab="board">Dashboard</button></div><div class="sd-top"><span class="sd-state" id="sdState" role="status"></span><button type="button" id="sdUndo" hidden></button></div><div id="sdBody"></div></section>' };
+  return { style: BASE_STYLE + DESK_STYLE, code: '(' + deskPage + ')();', start: '(' + sheetStart + ')();', data: JSON.stringify(data), body: '<section class="sd" id="shiftDesk"><div class="chips sd-tabs" role="tablist" aria-label="Shift Desk"><button type="button" class="chip on" role="tab" data-tab="task">Task Allocation and Reports</button><button type="button" class="chip" role="tab" data-tab="board">Dashboard</button></div><div class="sd-top"><span class="sd-state" id="sdState" role="status"></span></div><div id="sdBody"></div></section>' };
 }
 
 function deskData() { return JSON.stringify(readDesk()); }
@@ -227,12 +227,12 @@ function sheetStart() {
   const rowOf = (a) => Object.fromEntries(['leaves', 'vr', 'rdot', 'lates', 'ob', 'huddle', 'fyi', 'notable', 'backlog', 'edit', 'ends', 'narr'].map((k) => [k, k === 'edit' || k === 'ends' || k === 'narr' ? (a[k] ? JSON.stringify(a[k]) : '') : ['huddle', 'notable', 'backlog'].includes(k) ? (a[k] == null ? '' : a[k] === '' ? EMPTY : a[k]) : a[k] || '']));
   const linesOf = (d) => { const me = d.people.find((p) => p.id === d.me), o = { 'My Name': me ? me.name : '' }; d.messages.forEach((m, i) => { o[`Message ${i + 1} Name`] = m.name; o[`Message ${i + 1} Text`] = m.top; o[`Message ${i + 1} Report Under It`] = m.tasks ? 'From Multi Queue' : 'Whole'; }); Object.entries(STARTS).forEach(([k, n]) => { o[n] = d.starts[k] || ''; }); return o; };
   let last = null;
-  window.shiftStore = async (_, what) => {
-    if (!what) { const d = window.sheetData || await new Promise((ok, no) => google.script.run.withSuccessHandler(ok).withFailureHandler((e) => no(new Error((e && e.message) || 'Your lists didn’t open. Please try again.'))).deskData()); window.sheetData = ''; last = fromSheet(JSON.parse(d)); return { rev: 1, desk: last, undo: false }; }
+  window.shiftStore = async (what) => {
+    if (!what) { const d = window.sheetData || await new Promise((ok, no) => google.script.run.withSuccessHandler(ok).withFailureHandler((e) => no(new Error((e && e.message) || 'Your lists didn’t open. Please try again.'))).deskData()); window.sheetData = ''; last = fromSheet(JSON.parse(d)); return { rev: 1, desk: last }; }
     const desk = { ...what.desk, people: last.people }, news = (a, b) => Object.fromEntries(Object.entries(a).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(b[k]))), all = (l) => Object.fromEntries(Object.entries(l).map(([id, a]) => [id, rowOf(a)]));
     const body = { shifts: news(all(desk.alloc), all(last.alloc)), settings: news(linesOf(desk), linesOf(last)) };
     if (Object.keys(body.shifts).length || Object.keys(body.settings).length) await new Promise((ok, no) => google.script.run.withSuccessHandler(ok).withFailureHandler((e) => no(new Error((e && e.message) || 'That didn’t save. Please try again.'))).saveDesk(JSON.stringify(body)));
-    last = desk; return { rev: what.rev + 1, desk, undo: false };
+    last = desk; return { rev: what.rev + 1, desk };
   };
   window.bbvToast = (msg, bad) => { let t = document.querySelector('.cart-toast'); if (!t) { t = document.createElement('div'); t.className = 'cart-toast'; t.setAttribute('role', 'status'); document.body.append(t); } t.textContent = msg; t.classList.toggle('bad', !!bad); t.classList.add('on'); clearTimeout(window.bbvToast.t); window.bbvToast.t = setTimeout(() => t.classList.remove('on'), 3200); };
   // Minimize: the window becomes a small bar over the desk, which stays as it is underneath (as wide as it was, so

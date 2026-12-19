@@ -1,5 +1,10 @@
-//! The Shift Desk's page (src/shift_desk.rs in the library keeps the lists). One trainer has it: for everybody else, the site's admins too, its addresses
-//! are pages that don't exist, and their menu says nothing of it (the line comes with /me/who, to that trainer alone).
+//! The Shift Desk's page: a box to paste anything in, and the code of the Google Sheet the desk itself is in (static/shift-sheet.txt). One trainer has it:
+//! for everybody else, the site's admins too, its addresses are pages that don't exist, and their menu says nothing of it (the line comes with /me/who,
+//! to that trainer alone).
+//!
+//! What is pasted is kept in a file beside the database until it has been worked into something for the Sheet. That comes back in a second file
+//! (`READY`, put there by hand), is copied from the page, and then both go. Nothing else of theirs is here but how their
+//! attendance is worded, for the code (src/shift_words.rs), and no older versions are kept.
 
 use crate::community::{current, fail, html, ok, render, same_site};
 use crate::{with_db, App, Res};
@@ -7,12 +12,17 @@ use axum::extract::{DefaultBodyLimit, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use marcuru_rs::shift_desk::{self, Desk};
 use serde_json::{json, Value};
+use std::io::ErrorKind;
+use std::path::PathBuf;
 
 /// Whose it is: the trainer's number (it stays when a name changes, and nobody gets it again).
 const WHO: i64 = 4;
 const PAGE: &str = "/me/shift-desk";
+const PASTED: &str = "shift-desk-pasted.txt";
+const READY: &str = "shift-desk-ready.txt";
+/// How long what is pasted can be, in letters.
+const LONG: usize = 400_000;
 
 /// The line in the menu, for whom it is.
 pub fn line(id: Option<i64>) -> Option<Value> {
@@ -22,8 +32,8 @@ pub fn line(id: Option<i64>) -> Option<Value> {
 pub fn routes() -> Router<App> {
     Router::new()
         .route(PAGE, get(page))
-        .route("/me/shift-desk/data", get(data).post(save).layer(DefaultBodyLimit::max(1024 * 1024)))
-        .route("/me/shift-desk/undo", post(undo))
+        .route("/me/shift-desk/data", get(data).post(save).layer(DefaultBodyLimit::max(4 * 1024 * 1024)))
+        .route("/me/shift-desk/done", post(done))
 }
 
 async fn theirs(app: &App, h: &HeaderMap) -> Result<bool, (StatusCode, String)> {
@@ -44,79 +54,65 @@ async fn page(State(app): State<App>, h: HeaderMap) -> Res {
     Ok(html(render(Page { nav })?))
 }
 
-/// What was left to be done to the lists, in a file beside the database: done once, and gone.
-async fn inbox(app: &App) -> Result<String, (StatusCode, String)> {
-    let file = std::path::Path::new(app.db_path.as_str()).with_file_name("shift-desk-inbox.json");
-    let Ok(text) = tokio::fs::read_to_string(&file).await else { return Ok(String::new()) };
-    let _ = tokio::fs::remove_file(&file).await;
-    let todo: shift_desk::Inbox = match serde_json::from_str(&text) {
-        Ok(t) => t,
-        Err(e) => {
-            eprintln!("shift desk inbox: {e}");
-            return Ok(String::new());
-        }
-    };
-    let (at, note) = (crate::unix_now(), todo.note.clone());
-    let done = with_db(app, move |c| {
-        let (rev, mut desk, _) = shift_desk::read(c, WHO)?;
-        todo.apply(&mut desk);
-        match desk.clean() {
-            Ok(d) => shift_desk::save(c, WHO, rev, &d, at),
-            Err(_) => Ok(false),
-        }
-    })
-    .await?;
-    Ok(if done { note } else { String::new() })
+fn file(app: &App, name: &str) -> PathBuf {
+    std::path::Path::new(app.db_path.as_str()).with_file_name(name)
 }
 
-async fn now(app: &App) -> Res {
-    let (rev, desk, before) = with_db(app, |c| shift_desk::read(c, WHO)).await?;
-    Ok(ok(json!({ "rev": rev, "desk": desk, "undo": before })))
+fn broken(e: std::io::Error) -> (StatusCode, String) {
+    eprintln!("shift desk: {e}");
+    (StatusCode::INTERNAL_SERVER_ERROR, "That didn't work. Please try again.".into())
+}
+
+async fn read(app: &App, name: &str) -> Result<String, (StatusCode, String)> {
+    match tokio::fs::read_to_string(file(app, name)).await {
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(String::new()),
+        r => r.map_err(broken),
+    }
+}
+
+async fn remove(app: &App, name: &str) -> Result<(), (StatusCode, String)> {
+    match tokio::fs::remove_file(file(app, name)).await {
+        Err(e) if e.kind() != ErrorKind::NotFound => Err(broken(e)),
+        _ => Ok(()),
+    }
 }
 
 async fn data(State(app): State<App>, h: HeaderMap) -> Res {
     if !theirs(&app, &h).await? {
         return Ok(crate::not_found(State(app)).await);
     }
-    let note = inbox(&app).await?;
-    let (rev, desk, before) = with_db(&app, |c| shift_desk::read(c, WHO)).await?;
-    Ok(ok(json!({ "rev": rev, "desk": desk, "undo": before, "note": note })))
+    Ok(ok(json!({ "text": read(&app, PASTED).await?, "ready": read(&app, READY).await?, "words": with_db(&app, |c| marcuru_rs::shift_words::read(c, WHO)).await? })))
 }
 
 #[derive(serde::Deserialize)]
 struct Save {
-    rev: i64,
-    desk: Desk,
+    text: String,
 }
-const NEWER: &str = "These lists were changed on another screen. Reload the page to see the newest ones.";
 
 async fn save(State(app): State<App>, h: HeaderMap, Json(req): Json<Save>) -> Res {
     if !theirs(&app, &h).await? || !same_site(&h) {
         return Ok(crate::not_found(State(app)).await);
     }
-    let desk = match req.desk.clean() {
-        Ok(d) => d,
-        Err(e) => return Ok(fail(StatusCode::BAD_REQUEST, &e)),
-    };
-    let at = crate::unix_now();
-    if !with_db(&app, move |c| shift_desk::save(c, WHO, req.rev, &desk, at)).await? {
-        return Ok(fail(StatusCode::CONFLICT, NEWER));
+    if req.text.chars().count() > LONG {
+        return Ok(fail(StatusCode::BAD_REQUEST, "That is too long to save in one piece. Please paste a part of it."));
     }
-    now(&app).await
+    if req.text.trim().is_empty() {
+        remove(&app, PASTED).await?;
+    } else {
+        // (under another name first: half of it is never taken for all of it)
+        let new = file(&app, "shift-desk-pasted.new");
+        tokio::fs::write(&new, &req.text).await.map_err(broken)?;
+        tokio::fs::rename(&new, file(&app, PASTED)).await.map_err(broken)?;
+    }
+    Ok(ok(json!({ "ok": true })))
 }
 
-#[derive(serde::Deserialize)]
-struct Undo {
-    rev: i64,
-}
-
-async fn undo(State(app): State<App>, h: HeaderMap, Json(req): Json<Undo>) -> Res {
+/// It is in their Sheet: what was pasted and what was made of it are no longer needed here.
+async fn done(State(app): State<App>, h: HeaderMap) -> Res {
     if !theirs(&app, &h).await? || !same_site(&h) {
         return Ok(crate::not_found(State(app)).await);
     }
-    let at = crate::unix_now();
-    if !with_db(&app, move |c| shift_desk::undo(c, WHO, req.rev, at)).await? {
-        return Ok(fail(StatusCode::CONFLICT, NEWER));
-    }
-    now(&app).await
+    remove(&app, PASTED).await?;
+    remove(&app, READY).await?;
+    Ok(ok(json!({ "ok": true })))
 }
