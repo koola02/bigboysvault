@@ -2494,18 +2494,18 @@ mod tests {
         loop {
             j += 1;
             let now = t + Duration::from_millis(100 * j);
-            let mut me = on(25.0, if j % 5 == 0 { vec![(draft_ape::K, 12.0), (draft_ape::K, 12.0)] } else { vec![] });
+            let mut me = on(25.0, if j % 5 == 0 { vec![(draft_ape::K, 5.0), (draft_ape::K, 5.0)] } else { vec![] });
             me.ah = 1;
             let a = s.tick("aaa", me, now).unwrap()["war"]["ap"].clone();
             let b = s.tick("bbb", on(60.0, vec![]), now).unwrap()["war"]["ap"].clone();
             assert_eq!(a, b, "both see the same");
-            if let Some(n) = a["a"]["k"].as_u64() {
-                seen.insert(n);
+            if let Some(n) = a["a"]["id"].as_str() {
+                seen.insert(n.to_string());
             }
             // (it stands by him, and does nothing but what anybody does to get out of the way)
             if let Some(p) = s.players.get_mut("ai") {
-                hurt = p.hurt;
-                if p.s.h != Some(0.0) && j % 30 == 0 {
+                hurt = p.hurt.max(hurt);
+                if p.s.h != Some(0.0) && j % 10 == 0 {
                     (p.s.x, p.s.y) = (30.0, 28.0);
                 }
             }

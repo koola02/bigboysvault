@@ -467,8 +467,8 @@ pub struct Brain {
     loose: f64,
     /// Its side is behind the other (src/draft_war.rs `gaps`): the Ape Titan is its way back.
     pub late: bool,
-    /// The Ape Titan's last attack it has seen, and when it begins to get out of the way of it (never: it hasn't seen it coming).
-    seen: (u32, f64),
+    /// The Ape Titan's last attack it has seen, and when it begins to get out of the way of each blow of it (never: it hasn't seen it coming).
+    seen: (u32, [f64; 3]),
     /// The lane it has gone over to, till when; since when there has been nothing for it to do where it is.
     over_to: Option<(usize, f64)>,
     /// The lane it is on now, and till when it stays there.
@@ -814,7 +814,7 @@ impl Brain {
             hop: 0.0,
             loose: 0.0,
             late: false,
-            seen: (0, f64::MAX),
+            seen: (0, [f64::MAX; 3]),
             over_to: None,
             on: None,
             idle: None,
@@ -1373,21 +1373,31 @@ impl Brain {
         }
         true
     }
-    /// The Ape Titan winds up, and it stands where that will come down: out of it, once it has had the moment anybody needs to see it; and over what runs along the ground, if it is still there. One in ten it doesn't see coming.
+    /// The Ape Titan strikes, and it stands where a blow of that will come down: out of it, once it has had the moment anybody needs to see it (from the attack's beginning; of a later blow, from when he has aimed it); and over what runs along the
+    /// ground, if it is still there. One in ten of his blows it doesn't see coming.
     fn from_the_ape(&mut self, me: &mut Live, n: &Now) -> bool {
         let Some((b, ago)) = n.ape.and_then(|a| a.blow) else { return false };
         if b.n != self.seen.0 {
-            self.seen = (b.n, if self.chance() < 0.1 { f64::MAX } else { self.t - ago + 0.45 + 0.2 * self.chance() });
+            let mut sees = [f64::MAX; 3];
+            for (q, sees) in b.blows().iter().zip(&mut sees) {
+                let quick = if q.aim > 0.0 { 0.25 } else { 0.45 } + 0.2 * self.chance();
+                if self.chance() >= 0.1 {
+                    *sees = self.t - ago + q.aim + quick;
+                }
+            }
+            self.seen = (b.n, sees);
         }
         let at = (me.x, me.y);
-        if self.t < self.seen.1 || ago > b.wait + 0.4 || self.doing.is_some() || !b.on(at, 0.5) {
+        if self.doing.is_some() {
             return false;
         }
-        if b.jump() && (b.wait - 0.3..b.wait).contains(&ago) && self.leap.is_none() {
+        let Some(i) = (0..b.blows().len()).find(|i| self.t >= self.seen.1[*i] && b.comes(*i, ago, at, 0.5)) else { return false };
+        let q = b.blows()[i];
+        if q.jump && (q.t - 0.3..q.t).contains(&ago) && self.leap.is_none() {
             self.leap = Some(self.t);
             self.hop = self.t + 2.0;
         }
-        let way = b.out_of(at);
+        let way = q.out_of(at);
         let _ = [0.0, 0.6, -0.6, 1.2, -1.2].iter().any(|a| self.side_step(me, way + a, n.go, n.free));
         true
     }

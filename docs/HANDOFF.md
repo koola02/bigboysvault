@@ -34,6 +34,7 @@ counts **visitors** beside orders.
 
 | Part | Technology |
 |---|---|
+| 19 Dec 2026 (arcade, the Ape Titan fights anew) | **Vault War: the Ape Titan fights like a great ape** (the owner: "research about king kong attack animations in all parts and perfectly adapt it for the ape titan"; "it should be coming from the terrain like he will go to the tall rock mounds to get them and he'll throw that"). `src/draft_ape.rs`: attacks of several blows that carry him forward (pounding, two swats, a leap, a charge on all fours, a rage), each blow falling on whoever stands near him; and the rock: he runs to one of six mounds round his ring, tears its loose stone off and hurls it at where somebody stands when he takes aim; a rock in its way stops it, each stone is there once until he rises again or has slept for a while. `src/ape_stones.json`: where the stones lie (the game has the same places with their shapes in `Web/art/ape_stones.json`). The mounds are in `draft-rocky`, `draft-shop/map.webp` and `src/draft_walk.bin`: **the site and the game go out together**. Nothing is drawn on the ground before a blow. Measured with AI players: five need 60 to 80 seconds for him, three about 2 minutes, two under 4: `cargo test --release how_long_the_ape_takes -- --ignored --nocapture`. |
 | Server | Rust 2021, **axum 0.8**, tokio |
 | Templates | **askama 0.16** (compiled into the binary, so a template change needs a rebuild) |
 | Database | **SQLite** through rusqlite 0.41 (bundled), one file: `/data/data.db` on the server, `data.db` locally |
