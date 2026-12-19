@@ -2407,12 +2407,11 @@ mod tests {
         }
     }
 
-    /// Whole battles of ten AI players with him in it: who takes him, when, how long they need, and whether the first win decides it: `cargo test --release how_the_ape_decides -- --ignored --nocapture` (by itself: he is switched on for all).
+    /// Whole battles of ten AI players with him in it: who takes him, when, how long they need, and whether the first win decides it: `cargo test --release how_the_ape_decides -- --ignored --nocapture` (by itself: it sets his numbers for all).
     #[test]
     #[ignore]
     fn how_the_ape_decides() {
         ape_set();
-        draft_ape::ALWAYS.store(true, std::sync::atomic::Ordering::Relaxed);
         let many: u32 = std::env::var("APE_BATTLES").ok().and_then(|s| s.parse().ok()).unwrap_or(40);
         let l: Vec<&str> = draft_bot::cast().collect();
         let one = |seed: u32| {
@@ -2484,8 +2483,10 @@ mod tests {
         s.players.insert("ai".into(), Player { k, who: None, name: "AI".into(), pic: String::new(), at: t, checked: t, hurt: 0.0, shurt: [0.0; SHADES], dark: [None; SHADES], slow: 0, push: (0, 0.0, 0.0), mend: 0.0, chill: 0, cold: (0.0, 0.0), cover: (0, 0.0, 0.0), crits: (0, 0), spoke: None, camp: None, bot: Some(Brain::new(1, k)), away: false, stand: None, last: t, fell: None, s: live });
         s.matches.insert(7, Match { mode: "custom".into(), host: 1, mem: vec![(1, 0), (k, 0), (2, 1)], inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: None, rd: vec![], began: true });
         let on = |x: f64, hits: Vec<(u32, f64)>| Live { r: "m7".into(), y: 28.0, hits, ..at(x) }.clean();
+        draft_ape::OFF.set(true);
         let told = s.tick("aaa", on(25.0, vec![(draft_ape::K, 50.0)]), t).unwrap();
         assert!(told["war"].get("ap").is_none(), "switched off: not a word, and a blow on him is nothing");
+        draft_ape::OFF.set(false);
         let mut a = draft_ape::Ape::new(1);
         (a.kept, a.planned) = (true, Some([false; 2]));
         s.wars.get_mut("m7").unwrap().ape = Some(a);

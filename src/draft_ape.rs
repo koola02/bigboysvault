@@ -21,14 +21,18 @@ pub fn is(k: u32) -> bool {
     k == K
 }
 /// Is he in the game at all? Kept in ON too, for what is asked thousands of times a moment (whose ground a square is: `ring`): looked up whenever a battle goes on a moment.
-static ON: AtomicBool = AtomicBool::new(false);
-/// (for the long measurements, each run by itself: he is in every battle)
+static ON: AtomicBool = AtomicBool::new(true);
 #[cfg(test)]
-pub static ALWAYS: AtomicBool = AtomicBool::new(false);
+thread_local! {
+    /// (a test that switches him off does so for itself alone: the others run beside it)
+    pub static OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
 pub fn look() -> bool {
-    let v = get("rule.ape", 1.0) >= 0.5;
     #[cfg(test)]
-    let v = v || ALWAYS.load(Ordering::Relaxed);
+    if OFF.get() {
+        return false;
+    }
+    let v = get("rule.ape", 1.0) >= 0.5;
     ON.store(v, Ordering::Relaxed);
     v
 }
@@ -47,6 +51,10 @@ fn the_ring() -> f64 {
 }
 /// Is this place in his ring, where no other titan hunts (the page's: draft-land.js `wild`)?
 pub fn ring(x: f64, y: f64) -> bool {
+    #[cfg(test)]
+    if OFF.get() {
+        return false;
+    }
     ON.load(Ordering::Relaxed) && in_ring(x, y)
 }
 fn in_ring(x: f64, y: f64) -> bool {
@@ -1198,6 +1206,7 @@ mod tests {
 
     #[test]
     fn switched_off_there_is_nothing_of_him() {
+        OFF.set(true);
         let all = [p(1, 0, 3.0, 0.0), p(2, 1, -3.0, 0.0)];
         let t = Instant::now();
         let mut w = War::new(0, true);
@@ -1208,6 +1217,9 @@ mod tests {
         assert_eq!(w.told(), before);
         assert!(before.get("ap").is_none() && !ring(MID.0, MID.1));
         assert!(in_ring(MID.0 + 10.0, MID.1) && !in_ring(MID.0 + 13.0, MID.1));
+        OFF.set(false);
+        w.apes(&all, &flat, t);
+        assert!(w.ape.is_some() && w.told().get("ap").is_some() && ring(MID.0, MID.1), "and without a word from the admins he is there");
     }
 
     #[test]
