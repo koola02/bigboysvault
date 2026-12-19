@@ -103,8 +103,8 @@ function table(book, name, heads) {
 const WORDING = '';
 const SHIFTS = [['leaves', 'Leaves'], ['vr', 'VR POC'], ['rdot', 'RDOT'], ['lates', 'Lates'], ['ob', 'OB'], ['huddle', 'Huddle'], ['fyi', 'FYIs'], ['notable', 'Other Issues'], ['backlog', 'Queues Backlog'], ['edit', 'Task Allocation Edits'], ['ends', 'Endorsement Edits'], ['narr', 'Narrative Edits']];
 
-// A first small window measures the screen, then the desk opens in one that fills it: Google puts a window in the
-// middle and lets nobody say where, so as wide as the screen is also as far left as it goes.
+// A first small window looks at the screen, then the desk opens as big as it was last made there by its corner, or
+// else about as big as the browser. (Google puts a window in the middle and lets nobody say where.)
 function openShiftDesk() {
   const page = HtmlService.createHtmlOutput(`
     <body style="margin:0;background:#0e1630;color:#f4f1ea;font:15px Arial,sans-serif">
@@ -113,17 +113,20 @@ function openShiftDesk() {
       const wide = window.outerWidth || screen.availWidth, high = window.outerHeight || screen.availHeight;
       google.script.run
         .withFailureHandler(function (e) { document.getElementById('wait').textContent = e.message; })
-        .deskWindow(Math.max(700, Math.min(2400, wide - 60)), Math.max(420, Math.min(1500, high - 230)));
+        .deskWindow(Math.max(700, Math.min(2400, wide - 60)), Math.max(420, Math.min(1500, high - 230)), 'Window Size (' + screen.width + ' x ' + screen.height + ' at ' + Math.round(devicePixelRatio * 100) + '%)');
     </script></body>`).setWidth(320).setHeight(80);
   SpreadsheetApp.getUi().showModelessDialog(page, 'Shift Desk');
 }
 
-// The Sheet can be used while it is open (modeless), and Minimize makes it a small bar.
-function deskWindow(wide, high) {
+// The Sheet can be used while it is open (modeless), and Minimize makes it a small bar. `own`: the setting that has the
+// size for this screen, one for each, so that a size from a big screen never hides the X on a small one.
+function deskWindow(wide, high, own) {
+  const book = SpreadsheetApp.getActive(), size = book.getSheetByName('Sources') && /^(\d+) x (\d+)$/.exec((inSources(book).settings.find((x) => x[0] === own) || [])[1] || ''); if (size) { wide = +size[1]; high = +size[2]; }
   const page = HtmlService.createHtmlOutput(`
     <body style="margin:0;background:#0e1630;color:#f4f1ea;font:15px Arial,sans-serif">
     <p id="wait" style="padding:24px">Opening Shift Desk...</p>
     <script>
+      window.sizeName = ${JSON.stringify(own)};
       google.script.run
         .withSuccessHandler(function (p) {
           const s = document.createElement('style'), a = document.createElement('script'), b = document.createElement('script');
@@ -210,6 +213,12 @@ function sheetStart() {
   down.type = up.type = 'button'; down.className = 'btn ghost sm desk-down'; down.textContent = 'Minimize'; bar.className = 'desk-bar'; bar.hidden = true; up.className = 'btn sm'; up.textContent = 'Open Shift Desk'; bar.append(up); document.body.append(down, bar);
   down.onclick = () => { was = { w: innerWidth, h: innerHeight, y: scrollY }; document.body.style.width = `${document.body.clientWidth}px`; document.documentElement.classList.add('desk-small'); bar.hidden = false; host.setHeight(52); host.setWidth(240); up.focus(); if (host.editor) host.editor.focus(); };
   up.onclick = () => { host.setWidth(was.w); host.setHeight(was.h); const back = () => { if (innerWidth < was.w - 20 && tries++ < 40) return setTimeout(back, 25); document.documentElement.classList.remove('desk-small'); document.body.style.width = ''; bar.hidden = true; scrollTo(0, was.y); down.focus({ preventScroll: true }); }; let tries = 0; back(); };
+  // the corner: it follows the pointer, also where Google puts the window in the middle again at every size, and since
+  // the pointer can't leave the screen the window can't either. The size is kept for the next time.
+  const grip = document.createElement('div'); grip.className = 'desk-grip'; grip.title = 'Drag To Resize'; document.body.append(grip); let held = null, next = 0;
+  grip.onpointerdown = (e) => { e.preventDefault(); grip.setPointerCapture(e.pointerId); held = { x: innerWidth - e.clientX, y: innerHeight - e.clientY, w: 0, h: 0 }; };
+  grip.onpointermove = (e) => { if (!held) return; held.w = Math.round(Math.max(700, Math.min(3800, e.clientX + held.x))); held.h = Math.round(Math.max(420, Math.min(2100, e.clientY + held.y))); if (!next) next = requestAnimationFrame(() => { next = 0; if (held && held.w) { host.setWidth(held.w); host.setHeight(held.h); } }); };
+  grip.onpointerup = grip.onpointercancel = () => { const s = held; held = null; if (!s || !s.w) return; host.setWidth(s.w); host.setHeight(s.h); google.script.run.withFailureHandler(() => {}).saveDesk(JSON.stringify({ shifts: {}, settings: { [window.sizeName]: `${s.w} x ${s.h}` } })); };
   // a window in a Sheet may not write to the clipboard by itself: the older way is let through
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => { const a = document.createElement('textarea'), y = scrollY; a.value = text; a.style.cssText = 'position:fixed;top:0;left:0;opacity:0'; document.body.append(a); a.select(); const ok = document.execCommand('copy'); a.remove(); scrollTo(0, y); if (!ok) throw new Error('no'); } } });
 }
@@ -229,7 +238,8 @@ input::placeholder, textarea::placeholder { color: #a2adc6; } input:focus, selec
 .chip { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border: 0; border-radius: var(--pill); background: var(--surface-3); color: var(--text); font: 600 .875rem/1 var(--font); }
 .cart-toast { position: fixed; z-index: 999; left: 50%; bottom: 24px; padding: 12px 16px; border-radius: var(--r-sm); background: #f4f1ea; color: #14203f; font-weight: 600; opacity: 0; translate: -50% 10px; transition: opacity .15s, translate .15s; pointer-events: none; } .cart-toast.on { opacity: 1; translate: -50% 0; } .cart-toast.bad { background: #ffd8d2; }
 .sd { padding: 10px 12px 16px; } .sd-top { position: absolute; z-index: 2; top: 14px; right: 124px; pointer-events: none; } .desk-down { position: absolute; z-index: 2; top: 15px; right: 22px; }
-.desk-bar { position: fixed; z-index: 9999; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--bg); } .desk-bar[hidden] { display: none; } html.desk-small { overflow: hidden; } .me-empty { padding: 12px; }
+.desk-bar { position: fixed; z-index: 9999; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--bg); } .desk-bar[hidden] { display: none; }
+.desk-grip { position: fixed; z-index: 50; right: 0; bottom: 0; width: 28px; height: 28px; cursor: nwse-resize; touch-action: none; background: linear-gradient(135deg, transparent 50%, var(--acc-fill) 50%); } .desk-grip::after { content: ''; position: absolute; right: 5px; bottom: 5px; width: 8px; height: 8px; border: solid #fff; border-width: 0 2px 2px 0; } html.desk-small { overflow: hidden; } .me-empty { padding: 12px; }
 `;
 
 /*:DESK:*/

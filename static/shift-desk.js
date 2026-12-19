@@ -517,7 +517,7 @@
     else {
       const c = el('div', 'sd-work'), l = el('div', 'sd-col'), m = el('div', 'sd-col'), two = el('div', 'sd-line2');
       l.append(hand('Task Allocation', 'edit', (x) => x), line('leaves', 'Planned/Unplanned Leaves', 'One name on each line:\nFull Name - VL\nHalf day: add 1H or 2H, like VL1H'), line('vr', 'VR POC', 'One name on each line'), line('rdot', 'RDOT', 'One name on each line. Added to the Total HC.'));
-      two.append(log('lates', 'Lates', 'One name on each line:\nFull Name - 15 mins', (_, e) => (e.count.lates ? ` (${e.count.lates}, ${e.late} mins)` : '')), log('ob', 'OB', 'One name on each line:\nFull Name - 9 mins', (_, e) => (e.count.ob ? ` (${e.count.ob}, ${e.lost} mins)` : '')));
+      two.append(log('lates', 'Lates', 'One name on each line:\nFull Name - 15 mins', (_, e) => (e.count.lates ? ` (${e.count.lates}, ${e.late} min${e.late === 1 ? '' : 's'})` : '')), log('ob', 'OB', 'One name on each line:\nFull Name - 9 mins', (_, e) => (e.count.ob ? ` (${e.count.ob}, ${e.lost} min${e.lost === 1 ? '' : 's'})` : '')));
       m.append(two, box('huddle', 'Huddle Updates & Activities', 'Type Or Paste Here', ''), box('fyi', 'FYIs On SLs End', 'Type Or Paste Here', ''), box('notable', 'Other Issues/Notables', 'Type Or Paste Here', ''), box('backlog', 'Queues Backlog Summary', 'Type Or Paste Here', ''), hand('EOS Attendance Narrative', 'narr', (_, e) => e.narr, btn('Edit Wording', 'ghost sm', async () => { if (await flush()) narrative(); }))); c.append(l, m, hand('Endorsement Report', 'ends', (_, e) => e)); body.append(c);
     }
     show();
