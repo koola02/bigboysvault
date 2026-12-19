@@ -1,0 +1,85 @@
+/**
+ * Shift Desk, in a Google Sheet. Part 1: the lists.
+ * It can only see and change the Sheet it is in.
+ * @OnlyCurrentDoc
+ */
+const AGENTS = ['Full Name', 'SF Name', 'Email', 'Shift', 'AM/PM', 'Schedule', 'Lead', 'Task', 'Slack Name', 'Status'];
+const LEADS = ['Full Name', 'Email', 'Shift', 'AM/PM', 'Schedule', 'Team', 'Slack Name', 'Status'];
+const DAYS = ['Sun - Wed', 'Mon - Thu', 'Tue - Fri', 'Wed - Sat', 'Thu - Sun', 'Fri - Mon', 'Sat - Tue'];
+const CHOICES = { 'Shift': DAYS, 'AM/PM': ['AM', 'PM'], 'Task': ['Multi Queue', 'Live Chat', 'FPOC'], 'Status': ['Active', 'Inactive'] };
+
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('Shift Desk').addItem('Bring In My Lists', 'openBringIn').addToUi();
+}
+
+function openBringIn() {
+  const page = HtmlService.createHtmlOutput(`
+    <style>
+      body { margin: 0; font: 14px Arial, sans-serif; color: #202124; }
+      textarea { box-sizing: border-box; width: 100%; height: 150px; font: 12px monospace; }
+      button { padding: 8px 16px; border: 0; border-radius: 4px; background: #1a56c4; color: #fff; font: bold 14px Arial, sans-serif; cursor: pointer; }
+      button:disabled { opacity: .5; }
+      #say { min-height: 36px; }
+    </style>
+    <p>In Shift Desk, click <b>Copy My Lists</b>. Then paste here.</p>
+    <textarea id="box" placeholder="Paste Here"></textarea>
+    <p id="say"></p>
+    <button id="go">Bring In</button>
+    <script>
+      const box = document.getElementById('box'), say = document.getElementById('say'), go = document.getElementById('go');
+      let sure = false;
+      box.oninput = () => { sure = false; go.textContent = 'Bring In'; say.textContent = ''; };
+      go.onclick = () => {
+        go.disabled = true; say.textContent = 'Working...';
+        google.script.run
+          .withSuccessHandler((r) => { go.disabled = false; say.textContent = r.say; sure = !!r.ask; go.textContent = sure ? 'Replace Them' : 'Bring In'; if (!sure) { box.value = ''; go.hidden = true; } })
+          .withFailureHandler((e) => { go.disabled = false; say.textContent = e.message; })
+          .bringIn(box.value, sure);
+      };
+    </script>`).setWidth(440).setHeight(340);
+  SpreadsheetApp.getUi().showModalDialog(page, 'Bring In My Lists');
+}
+
+/* What was copied in Shift Desk becomes the tabs. Lists that are there already are only replaced when that was asked for. */
+function bringIn(text, sure) {
+  let all = null;
+  try { all = JSON.parse(text); } catch (e) { all = null; }
+  if (!all || all.kind !== 'shift-desk' || !all.agents || !all.agents.length) throw new Error('These are not your lists. In Shift Desk, click Copy My Lists, then paste here again.');
+  const book = SpreadsheetApp.getActive(), old = book.getSheetByName('Agents');
+  if (!sure && old && old.getLastRow() > 1) return { ask: true, say: 'You already have ' + (old.getLastRow() - 1) + ' agents here. This replaces all the lists in this Sheet.' };
+  table(book, 'Agents', AGENTS, all.agents);
+  liveChat(book);
+  table(book, 'Shift Leads', LEADS, all.leads);
+  table(book, 'Settings', ['Name', 'Value'], all.settings);
+  if (all.original.length) table(book, 'Original List', null, all.original);
+  book.setActiveSheet(book.getSheetByName('Agents'));
+  return { ask: false, say: 'Done: ' + all.agents.length + ' agents and ' + all.leads.length + ' Shift Leads. You can close this.' };
+}
+
+/* One tab: a heading that stays in sight, small rows, a filter on every column, and a list to choose from where there are only a few choices. */
+function table(book, name, heads, rows) {
+  const sheet = book.getSheetByName(name) || book.insertSheet(name, book.getNumSheets());
+  if (sheet.getFilter()) sheet.getFilter().remove();
+  sheet.clear(); sheet.getRange(1, 1, sheet.getMaxRows(), sheet.getMaxColumns()).clearDataValidations();
+  const wide = Math.max(...(heads ? [heads] : []).concat(rows).map((r) => r.length)), all = (heads ? [heads] : []).concat(rows).map((r) => Array.from({ length: wide }, (_, i) => plain(r[i])));
+  const room = sheet.getRange(1, 1, all.length, wide);
+  room.setNumberFormat('@').setValues(all).setFontSize(9).setVerticalAlignment('middle').setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP);
+  if (heads) {
+    sheet.getRange(1, 1, 1, wide).setFontWeight('bold').setBackground('#1f2a4d').setFontColor('#ffffff'); sheet.setFrozenRows(1);
+    if (rows.length) heads.forEach((h, i) => { if (CHOICES[h]) sheet.getRange(2, i + 1, rows.length, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(CHOICES[h], true).setAllowInvalid(true).build()); });
+    if (rows.length && name !== 'Settings') room.createFilter();
+  }
+  if (name === 'Settings') { sheet.setColumnWidth(1, 200); sheet.setColumnWidth(2, 620); sheet.getRange(1, 2, all.length, 1).setWrapStrategy(SpreadsheetApp.WrapStrategy.WRAP); } else { sheet.setRowHeightsForced(1, all.length, 18); sheet.autoResizeColumns(1, wide); }
+  return sheet;
+}
+
+/* Those on Live Chat have a tab of their own. It follows the Agents tab by itself. */
+function liveChat(book) {
+  const name = 'Live Chat', sheet = book.getSheetByName(name) || book.insertSheet(name, book.getNumSheets()), last = AGENTS.length;
+  sheet.clear(); sheet.getRange(1, 1, 1, last).setValues([AGENTS]).setFontWeight('bold').setBackground('#1f2a4d').setFontColor('#ffffff'); sheet.setFrozenRows(1);
+  sheet.getRange(2, 1).setFormula('=IFERROR(FILTER(Agents!A2:J, Agents!H2:H="Live Chat"), "Nobody yet")');
+  sheet.getRange(1, 1, 40, last).setFontSize(9); sheet.setRowHeightsForced(1, 40, 18); [170, 170, 210, 75, 55, 80, 70, 80, 110, 60].forEach((w, i) => sheet.setColumnWidth(i + 1, w));
+}
+
+// Words as they are: never a formula.
+function plain(v) { const t = v == null ? '' : String(v); return /^[=+']/.test(t) ? "'" + t : t; }

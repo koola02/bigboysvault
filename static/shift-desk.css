@@ -94,6 +94,7 @@
 .sd-h { display: flex; align-items: center; gap: 8px; }
 .sd-h h2 { flex: 1; }
 .sd-steps { display: grid; gap: 6px; margin: 0; padding-left: 22px; color: var(--muted); list-style: decimal; }
+.sd-steps li .btn { margin: 4px 0 6px; }
 .sd-seen { display: grid; gap: 8px; }
 .sd-seen .good { color: var(--text); font-weight: 700; }
 .sd-seen ul { display: grid; gap: 4px; max-height: 168px; margin: 0; padding-left: 18px; overflow-y: auto; color: #ffd9a8; font-size: .875rem; }

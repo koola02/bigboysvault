@@ -318,7 +318,21 @@
     made.message = (m) => [m.top.replace(/\[(evening|gy|pm|sls|poc)\]/gi, (_, k) => blanks[k.toLowerCase()]).replace(/[ \t]+$/gm, '').trimEnd(), '', m.tasks ? tasksOf(made.text) : made.text].join('\n').trimStart(); made.settle = (before, after) => recount(before, after, at);
     return made;
   }
-  window.shiftDesk = { report, endorse, withTeam, weave, renew, narrate, lateBy, tidy, shiftFor, names, find, read, merge, mend, unpack, days, hours, shift, spell, nowIs };      // (for the checks: tests/browser/shift-desk.mjs)
+  /* The lists for a Google Sheet (static/shift-sheet.txt reads them there): rows for each of its tabs. The e-mail addresses come from the list as it was first pasted. */
+  function forSheet(d) {
+    const mails = new Map(), span = (p) => (p.from != null ? p : d.hours.find((h) => h.lead === p.lead && h.pm === (p.shift === 'PM')));
+    for (const l of String(d.notes || '').split('\n')) {
+      const m = /[^\s,;<>|]+@[^\s,;<>|]+\.[a-z]{2,}/i.exec(l); if (!m) continue;
+      for (const c of l.split('\t').map((x) => squash(x.replace(m[0], ''))).filter(Boolean)) { const two = c.split(/\s*,\s*/), p = find(d.people, two.length === 2 ? `${two[1]} ${two[0]}` : c); if (p) { if (!mails.has(p.id)) mails.set(p.id, m[0]); break; } }
+    }
+    const when = (p) => { const h = p.shift && span(p); return [p.days ? spell(p.days).replace(' To ', ' - ') : '', p.shift, h ? `${brief(h.from)} - ${brief(h.to)}` : '']; }, end = (p) => [p.tag || '', p.off ? 'Inactive' : 'Active'], me = d.people.find((p) => p.id === d.me);
+    const starts = d.starts || {}, set = [['My Name', me ? me.name : ''], ...(d.messages || []).flatMap((m, i) => [[`Message ${i + 1} Name`, m.name], [`Message ${i + 1} Text`, m.top], [`Message ${i + 1} Report Under It`, m.tasks ? 'From Multi Queue' : 'Whole']]),
+      ['Huddle Default', starts.huddle], ['Other Issues Default', starts.notable], ['Queues Backlog Default', starts.backlog], ['EOS Narrative Wording', starts.narrative]].map(([k, v]) => [k, v || '']);
+    return { kind: 'shift-desk', v: 1, settings: set, original: String(d.notes || '').trim() ? d.notes.trimEnd().split('\n').map((l) => l.split('\t')) : [],
+      agents: d.people.filter((p) => !p.lead).map((p) => [p.name, p.alias || p.name, mails.get(p.id) || '', ...when(p), p.team, { chat: 'Live Chat', fpoc: 'FPOC' }[p.task] || 'Multi Queue', ...end(p)]),
+      leads: d.people.filter((p) => p.lead).map((p) => [p.name, mails.get(p.id) || '', ...when(p), p.team, ...end(p)]) };
+  }
+  window.shiftDesk = { forSheet, report, endorse, withTeam, weave, renew, narrate, lateBy, tidy, shiftFor, names, find, read, merge, mend, unpack, days, hours, shift, spell, nowIs };      // (for the checks: tests/browser/shift-desk.mjs)
 
   // ---------------------------------------------------------------- the page
   const root = $('shiftDesk'); if (!root) return;
@@ -412,6 +426,15 @@
       const ul = el('ul', 'sd-list'); n.append(el('h2', 'h2', 'Saved Before'), ul);
       desk.boxes.forEach((x) => { const li = el('li', 'sd-line'); li.append(el('span', '', x.name), btn('Open', 'ghost sm', () => { close(); paste(x); }), btn('Remove', 'ghost sm', async () => { if (await sure(`Remove ${x.name}?`, 'Remove') && await keep({ boxes: desk.boxes.filter((y) => y.id !== x.id) })) li.remove(); })); ul.append(li); });
     } (b ? box : name).focus();
+  }
+
+  // Out of here, into a Google Sheet of their own: what to do, with the two things to copy.
+  function move() {
+    const { n } = sheet('Move To Google Sheet'), ol = el('ol', 'sd-steps'), code = fetch('/static/shift-sheet.txt?v=1').then((r) => (r.ok ? r.text() : Promise.reject(new Error('The code didn’t load. Please try again.'))));
+    const copy = (name, what) => btn(name, 'sm', async () => { try { await navigator.clipboard.writeText(await what()); toast('Copied.'); } catch (_) { toast('That didn’t copy. Please try again.', true); } }); code.catch(() => {});
+    [['In your Google Sheet, click Extensions, then Apps Script. Delete everything in there.'], ['Copy the code, paste it there, then click Save.', copy('Copy The Code', () => code)], ['Go back to the Sheet and refresh it. In the Shift Desk menu, click Bring In My Lists. If Google asks, allow it, then click it again.'],
+      ['Copy your lists, paste them in that window, then click Bring In.', copy('Copy My Lists', async () => JSON.stringify(forSheet(desk)))]].forEach(([t, b]) => { const li = el('li'); li.append(el('p', '', t)); if (b) li.append(b); ol.append(li); });
+    n.append(ol, el('p', '', 'Nothing here changes: your Shift Desk stays as it is.'));
   }
 
   // Somebody's hours: their own, or their shift's.
@@ -521,7 +544,7 @@
     const v = VIEW.get(side), filters = FILTERS.get(side), [, what, of1] = SIDES.find((x) => x[0] === side), mine = desk.people.filter(of1);
     const top = el('div', 'sd-box'), acts = el('div', 'sd-acts'), box = el('div', 'sd-box'), head = el('h2', 'h2'), q = el('input'), picked = el('div', 'sd-filters'), all = btn('Clear Filters', 'ghost sm', () => { v.only = {}; v.find = q.value = ''; list(); }), chosen = el('div', 'sd-chosen'), fold = el('div', 'sd-fold'), press = btn('Filters', 'ghost', () => show(picked.hidden)), t = el('table', 'sd-table'), hd = el('thead'), hr = el('tr'), tb = el('tbody');
     if (!desk.people.length) top.append(el('h2', 'h2', 'Who Is On Your Team?'), el('p', '', 'Copy your agents from your Google Sheet, with their days and hours, and paste them in a Paste Box.'));
-    acts.append(btn('Paste Box', '', () => paste()), btn('Add One Person', 'ghost', () => person())); top.append(acts); body.append(top); if (!desk.people.length) return;
+    acts.append(btn('Paste Box', '', () => paste()), btn('Add One Person', 'ghost', () => person())); if (desk.people.length) acts.append(btn('Move To Google Sheet', 'ghost', move)); top.append(acts); body.append(top); if (!desk.people.length) return;
     const sides = el('div', 'sd-sides'); SIDES.forEach(([k, name, f]) => { const b = el('button', 'sd-side', `${name} (${desk.people.filter(f).length})`); b.type = 'button'; b.setAttribute('aria-pressed', String(k === side)); b.onclick = () => { side = k; draw(); }; sides.append(b); });
     // all the filters behind one button; what is picked stays in sight, and a tap on it takes it off
     const show = (yes) => { picked.hidden = !yes; press.setAttribute('aria-expanded', String(yes)); }; panel = { at: fold, close: () => { if (!picked.hidden) { show(false); press.focus(); } } }; show(false);
