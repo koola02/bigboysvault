@@ -186,7 +186,7 @@ function deskWindow(wide, high, own) {
 
 function deskParts() {
   const data = readDesk(); if (!data.agents.length) throw new Error('Your lists are not here yet. Close this, then in the Shift Desk menu click Bring In My Lists.');
-  return { style: BASE_STYLE + DESK_STYLE, code: '(' + deskPage + ')();', start: '(' + sheetStart + ')();', data: JSON.stringify(data), body: '<section class="sd" id="shiftDesk"><div class="chips sd-tabs" role="tablist" aria-label="Shift Desk"><button type="button" class="chip on" role="tab" data-tab="task">Task Allocation and Reports</button><button type="button" class="chip" role="tab" data-tab="board">Dashboard</button><button type="button" class="chip" role="tab" data-tab="ob">OB Checker</button></div><div class="sd-top"><span class="sd-state" id="sdState" role="status"></span></div><div id="sdBody"></div></section>' };
+  return { style: BASE_STYLE + DESK_STYLE, code: '(' + deskPage + ')();', start: 'window.shiftFar = ' + far + ';(' + sheetStart + ')();', data: JSON.stringify(data), body: '<section class="sd" id="shiftDesk"><div class="chips sd-tabs" role="tablist" aria-label="Shift Desk"><button type="button" class="chip on" role="tab" data-tab="task">Task Allocation and Reports</button><button type="button" class="chip" role="tab" data-tab="board">Dashboard</button><button type="button" class="chip" role="tab" data-tab="ob">OB Checker</button></div><div class="sd-top"><span class="sd-state" id="sdState" role="status"></span></div><div id="sdBody"></div></section>' };
 }
 
 function deskData() { return JSON.stringify(readDesk()); }

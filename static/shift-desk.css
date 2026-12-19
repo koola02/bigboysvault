@@ -201,6 +201,17 @@
 .ob-list ul { display: grid; gap: 1px; margin: 2px 0 0; padding: 0; list-style: none; line-height: 1.35; }
 .sd-box .ob-note, .sd-box .ob-fine { font-size: .8125rem; }
 
+/* The lists: a date and the half of the day outside the filters, and beside the table a list from another file to compare with. */
+.sd-beside { display: grid; gap: 8px; align-items: start; }
+@media (min-width: 1100px) { .sd-beside { grid-template-columns: minmax(0, 1fr) minmax(300px, 400px); } }
+.sd-find { flex-wrap: wrap; align-items: center; }
+.sd-dates { display: flex; align-items: center; gap: 4px; margin-left: 8px; }
+.sd-dates > span { color: var(--muted); font-size: .8125rem; font-weight: 600; }
+.sd-dates .btn { min-width: 30px; padding: 0; font-size: 1.125rem; }
+#sdBody .sd-dates input { width: auto; min-height: 34px; height: 34px; padding: 0 8px; font-size: .8125rem; }
+.sd-half { gap: 4px; }
+.pg-comp .sd-names { min-height: 90px; }
+
 /* The second design (the owner's pictures, 19 Dec 2026), chosen with the gear at the top; the first one is everything above. Paper, clips, rings and a castle at night: all of it is drawn behind
    the text or beside it, so every box is typed in as before and nothing of it is in what is copied. */
 html.look-book .desk-gear { right: 124px; }
@@ -235,7 +246,7 @@ html.look-book [data-tab="task"] { --i: var(--d1); }
 html.look-book [data-tab="board"] { --i: url("data:image/svg+xml,%3Csvg xmlns='http:/%2Fwww.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cg fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 13.5h11M4 11V8M8 11V3.5M12 11V6'/%3E%3C/g%3E%3C/svg%3E"); }
 html.look-book [data-tab="ob"] { --i: url("data:image/svg+xml,%3Csvg xmlns='http:/%2Fwww.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cg fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 2h8M4 14h8M5 2v2.500q0 1.500 3 3.500q3-2 3-3.500V2M5 14v-2.500q0-1.500 3-3.500q3 2 3 3.500V14'/%3E%3C/g%3E%3C/svg%3E"); }
 html.look-book [data-b]::before, html.look-book .sd-tabs .chip::before { content: ""; flex: none; width: 13px; height: 13px; background: currentColor; -webkit-mask: var(--i, none) center / contain no-repeat; mask: var(--i, none) center / contain no-repeat; }
-html.look-book [data-b="Save"]::before, html.look-book [data-b="Close"]::before { display: none; }
+html.look-book [data-b="Save"]::before, html.look-book [data-b="Close"]::before, html.look-book .sd-dates .btn::before { display: none; }
 html.look-book .btn { gap: 6px; border-radius: 6px; background: linear-gradient(180deg, #4f6f99, #2f5080); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 0 0 1px #1c3156, 0 2px 4px rgba(6, 12, 34, .38); color: #fff; text-shadow: 0 1px 0 rgba(12, 28, 70, .4); transition: filter .12s, transform .12s; }
 html.look-book .btn:hover { filter: brightness(1.08); }
 html.look-book .btn:active { transform: translateY(1px); filter: brightness(.96); }
@@ -417,6 +428,14 @@ html.look-book .ob-more { background: rgba(255, 252, 242, .75); box-shadow: inse
 html.look-book .ob-box { gap: 6px !important; }
 html.look-book .ob-box .ob-note, html.look-book .ob-box .ob-fine { padding: 0; }
 /* The lists, the filters and the small windows. */
+html.look-book .pg-comp { --head: linear-gradient(180deg, #d2c1e7, #c4b0de); --p1: #efe6f6; --p2: #e2d5ee; --rule: rgba(120, 85, 165, .25); }
+html.look-book .sd-beside { gap: 14px; padding-right: 4px; }
+html.look-book .pg-comp { margin-top: 24px; }
+html.look-book .pg-comp::after { content: ""; position: absolute; z-index: 2; top: -18px; right: 8px; width: 36px; height: 39px; background: var(--d10) center / contain no-repeat; pointer-events: none; }
+html.look-book .pg-comp .sd-h { padding-right: 48px; }
+html.look-book .pg-comp .sd-names { border-top: 1px solid rgba(120, 85, 165, .35); }
+html.look-book .pg-comp .ob-fine { padding-bottom: 0; color: #14161f; font-weight: 600; }
+html.look-book #sdBody .sd-dates input { border: 1px solid #b48a52; border-radius: 6px; background: #fffdf6; color: #14161f; color-scheme: light; }
 html.look-book .sd-table th { background: #ead7b1; box-shadow: 0 1px 0 #b48a52; }
 html.look-book .sd-table th button { color: #4b3313; }
 html.look-book .sd-table td { border-top-color: #e2cfa8; }

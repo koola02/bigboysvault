@@ -203,12 +203,14 @@
     const t = new Date(when.getTime() + 8 * 3600e3); if (half === 'PM' && t.getUTCHours() < 12) t.setUTCDate(t.getUTCDate() - 1);
     return { date: t.toISOString().slice(0, 10), shift: half };
   }
+  // What somebody does on a day of the week: nobody is on Live Chat on Saturday and Sunday, those agents are in the queues then.
+  const taskOn = (p, d) => (p.task === 'chat' && (d === 0 || d === 6) ? '' : p.task || '');
   /* The report: who has a shift that day, agents by what they do, and what was typed in by hand. Those on leave are out of the rest, but for half a day; the VR POCs are out of the
      queues; those on rest day overtime are added. What is left blank isn't in it. The PM shift is the GY shift in it. `odd`: what to look at again. */
   function report(d, { date, shift: half }, typed = {}) {
     const day = new Date(`${date}T00:00:00Z`), team = d.people.filter((p) => !p.off), due = team.filter((p) => p.shift === half && p.days & (1 << day.getUTCDay())), [leaves, vr, rdot, forDay] = ['leaves', 'vr', 'rdot', 'poc'].map((k) => names(team, typed[k]).map((x) => (k === 'leaves' && SUDDEN.test(x.beside) ? { ...x, line: withTeam(x) } : x)));
-    const away = new Set(leaves.filter((x) => !x.half).map((x) => x.p)), on = due.filter((p) => !away.has(p)), agents = on.filter((p) => !p.lead).sort((a, b) => a.name.localeCompare(b.name)), poc = new Set(vr.map((x) => x.p)), by = (t) => agents.filter((p) => (p.task || '') === t).map((p) => p.name);
-    const bosses = on.filter((p) => p.lead).sort((a, b) => (b.id === d.me) - (a.id === d.me) || a.name.localeCompare(b.name)), leads = bosses.map((p) => p.name.split(' ')[0]), fpoc = by('fpoc'), multi = agents.filter((p) => !p.task && !poc.has(p)).map((p) => p.name), chat = by('chat'), more = rdot.filter((x) => !x.p || !on.includes(x.p));
+    const away = new Set(leaves.filter((x) => !x.half).map((x) => x.p)), on = due.filter((p) => !away.has(p)), agents = on.filter((p) => !p.lead).sort((a, b) => a.name.localeCompare(b.name)), poc = new Set(vr.map((x) => x.p)), task = (p) => taskOn(p, day.getUTCDay()), by = (t) => agents.filter((p) => task(p) === t).map((p) => p.name);
+    const bosses = on.filter((p) => p.lead).sort((a, b) => (b.id === d.me) - (a.id === d.me) || a.name.localeCompare(b.name)), leads = bosses.map((p) => p.name.split(' ')[0]), fpoc = by('fpoc'), multi = agents.filter((p) => !task(p) && !poc.has(p)).map((p) => p.name), chat = by('chat'), more = rdot.filter((x) => !x.p || !on.includes(x.p));
     const some = (name, l) => (l.length ? ['', `${name}: ${l.length}`, ...l.map((x) => x.line || x)] : []), total = agents.length + more.filter((x) => !x.p || !x.p.lead).length;
     const title = `${day.toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })} | ${half === 'PM' ? 'GY' : 'AM'} Shift`, text = [title, '', `SLs on shift: ${leads.join(' ') || 'NA'}`, '', `FPOC: ${fpoc.join(', ') || 'NA'}`, ...(forDay.length ? [`POC: ${forDay.map((x) => x.line).join(', ')}`] : []), ...some('Planned/Unplanned Leaves', leaves), '', `Total HC: ${total}`, '', `MULTI QUEUE TASK: ${multi.length}`, ...multi, ...some('VR POC', vr), '', `LIVE CHAT RV: ${chat.length}`, ...chat, ...some('RDOT', rdot)].join('\n');
     const tell = (l, f, why) => { const x = l.filter(f).map((y) => y.name); return x.length ? [`${why}: ${x.join(', ')}`] : []; }, strange = (l) => tell(l, (x) => !x.p, 'Not on your team list'), extra = new Set(more.map((x) => x.p));
@@ -285,7 +287,20 @@
     return [...shifts.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
   }
 
-  window.shiftDesk = { report, breaks, endorse, withTeam, weave, renew, narrate, lateBy, tidy, shiftFor, names, find, days, hours, shift, spell, nowIs };      // (for the checks: tests/browser/shift-desk.mjs)
+  // ---------------------------------------------------------------- a list from another file, beside this one
+  /* Who is in a pasted list: a name on each line, or rows of a sheet with the name in one of the columns. `like`: how far one name is from another (from the Sheet's code). Nobody is guessed: who is
+     only nearly somebody comes out as `maybe`. */
+  function pasted(list, text, like = () => 9) {
+    const out = [], bare = (c) => squash(c).replace(/^(?:[-–—•*★>]|\d{1,3}[.)])\s*/, ''), HEADING = /^(?:(?:full |agent'?s? ?|sf |employee )?names?|agents?|employees?|no\.?|#)(?:\s*[(:].*)?$/i;
+    for (const l of String(text || '').split(/\r?\n/)) {
+      const c = l.split('\t').map(bare).filter((x) => /[a-z]/i.test(x)); if (!c.length || c.some((x) => HEADING.test(x))) continue;
+      const who = c.map((x) => find(list, x) || (names(list, x)[0] || {}).p || null), p = who.find((x) => x && !x.lead) || who[0]; if (p) { out.push({ p, name: p.name }); continue; }
+      const name = c.find((x) => !/@/.test(x) && /[a-z.]+[\s,]+[a-z]/i.test(x)) || c[0], near = list.map((x) => [x, Math.min(like(name, x.name), x.alias ? like(name, x.alias) : 9)]).filter((x) => x[1] < 9).sort((a, b) => a[1] - b[1])[0];
+      out.push({ p: null, name, maybe: near ? near[0] : null });
+    }
+    return out;
+  }
+  window.shiftDesk = { report, pasted, breaks, endorse, withTeam, weave, renew, narrate, lateBy, tidy, shiftFor, names, find, days, hours, shift, spell, nowIs };      // (for the checks: tests/browser/shift-desk.mjs)
 
   // ---------------------------------------------------------------- the page
   const root = $('shiftDesk'); if (!root) return;
@@ -327,7 +342,6 @@
   const DAYS_OF = ['days', 'Shift', (p) => p.days], HALF = ['shift', 'AM/PM', (p) => p.shift || 'Not Set'], ON = ['on', 'With Shift', (p) => (p.days ? at(p.days, true) : [])], RD = ['rd', 'RD', (p) => (p.days ? at(p.days, false) : [])];
   const LAST = [['off', 'Status', (p) => (p.off ? 'Inactive' : 'Active')], ['fix', 'To Complete', (p) => (!p.off && (!p.days || !p.shift) ? 'Days Or Shift Missing' : [])]];
   const AGENTS = [['team', 'Lead', (p) => p.team || 'Not Set'], DAYS_OF, HALF, ['hours', 'Schedule', (p) => times(hoursOf(p))], ON, RD, ...LAST], FILTERS = new Map([[false, [['task', 'Task', (p) => TASKS.find((x) => x[0] === (p.task || ''))[1]], ...AGENTS]], ['chat', AGENTS], [true, [DAYS_OF, HALF, ON, RD, ...LAST]]]);
-  const today = (p) => (!p.days ? 'Not Set' : p.days & (1 << nowIs(desk.hours).day) ? 'With Shift' : 'RD');
   // A number that opens the repository with those it counts. It looks as any other; none is none to open.
   const cell = (l, go, cls = '') => { const d = el('td', cls), b = l.length ? el('button', 'sd-num', String(l.length)) : '0'; if (l.length) { b.type = 'button'; b.onclick = go; } d.append(b); return d; };
   function drawDays(today) {
@@ -341,7 +355,7 @@
   }
   // ---- the dashboard: what is in the lists, at a glance
   const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
-  const open = (f = {}, lead = false) => { side = lead; left = scrollY; Object.assign(VIEW.get(lead), { find: '', only: Object.fromEntries(Object.entries({ ...f, ...(desk.people.some((p) => p.off) ? { off: ['Active'] } : {}) }).map(([k, l]) => [k, new Set(l)])) }); tab = 'people'; draw(); scrollTo(0, 0); };
+  const open = (f = {}, lead = false) => { side = lead; left = scrollY; Object.assign(VIEW.get(lead), { find: '', only: Object.fromEntries(Object.entries({ ...f, ...(desk.people.some((p) => p.off) ? { off: ['Active'] } : {}) }).map(([k, l]) => [k, new Set(l)])) }); const n = nowIs(desk.hours), d = new Date(n.date); if (f.on) d.setUTCDate(d.getUTCDate() + (f.on[0] - d.getUTCDay() + 7) % 7); dateAt = f.on ? d.toISOString().slice(0, 10) : ''; tab = 'people'; draw(); scrollTo(0, 0); };
   function wording(name, what, value, blanks, about, change) {
     const { n, close } = sheet(`Wording: ${name}`), a = el('textarea', 'sd-paste'), ul = el('ul', 'sd-steps'), go = btn('Save', '', async () => { go.disabled = true; if (await keep(change(a.value))) { close(); draw(); } else go.disabled = false; });
     a.value = value; a.maxLength = 4000; blanks.forEach(([k, t]) => ul.append(el('li', '', `${k}: ${t}`))); n.append(field(what, a), el('p', '', about), ul, go); a.focus();
@@ -419,24 +433,45 @@
     last.append(el('h2', 'h2', 'Still Needed'), el('p', 'sd-todo', `${many(todo.length, 'person', 'people')} without days or shift: ${todo.slice(0, 8).map((p) => p.name).join(', ')}${todo.length > 8 ? '…' : ''}. Complete them in the Sources tab.`)); body.append(last);
   }
   function drawPeople() {
+    const nowAt = nowIs(desk.hours).date.toISOString().slice(0, 10), iso = dateAt || nowAt, theDay = new Date(`${iso}T00:00:00Z`), bit = 1 << theDay.getUTCDay(), dayName = theDay.toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }), there = (p) => (!p.days ? 'Not Set' : p.days & bit ? 'With Shift' : 'RD');
     const v = VIEW.get(side), filters = FILTERS.get(side), [, what, of1] = SIDES.find((x) => x[0] === side), mine = desk.people.filter(of1);
     const acts = el('div', 'sd-acts'), box = el('div', 'sd-box'), head = el('h2', 'h2'), q = el('input'), picked = el('div', 'sd-filters'), all = btn('Clear Filters', 'ghost sm', () => { v.only = {}; v.find = q.value = ''; list(); }), chosen = el('div', 'sd-chosen'), fold = el('div', 'sd-fold'), press = btn('Filters', 'ghost', () => show(picked.hidden)), t = el('table', 'sd-table'), hd = el('thead'), hr = el('tr'), tb = el('tbody');
     acts.append(btn('Back To Dashboard', 'sm', () => { tab = 'board'; draw(); scrollTo(0, left); }), el('span', 'sd-note', 'To change somebody, use the Sources tab of your Sheet.')); body.append(acts);
-    const sides = el('div', 'sd-sides'); SIDES.forEach(([k, name, f]) => { const b = el('button', 'sd-side', `${name} (${desk.people.filter(f).length})`); b.type = 'button'; b.setAttribute('aria-pressed', String(k === side)); b.onclick = () => { side = k; draw(); }; sides.append(b); });
+    const sides = el('div', 'sd-sides'); SIDES.forEach(([k, name, f]) => { const b = el('button', 'sd-side', `${name} (${desk.people.filter(f).length})`); b.type = 'button'; b.setAttribute('aria-pressed', String(k === side)); b.onclick = () => { if (dateAt) VIEW.get(k).only.on = new Set([theDay.getUTCDay()]); side = k; draw(); }; sides.append(b); });
     // all the filters behind one button; what is picked stays in sight, and a tap on it takes it off
     const show = (yes) => { picked.hidden = !yes; press.setAttribute('aria-expanded', String(yes)); }; panel = { at: fold, close: () => { if (!picked.hidden) { show(false); press.focus(); } } }; show(false);
     // a row for each, in the columns of the sheet, and tapping a heading puts them in its order
-    const order = { name: () => 0, today, shift: (p) => p.shift || '~', days: (p) => startOf(p.days) * 200 + p.days, hours: (p) => { const h = hoursOf(p); return h ? h[0] * 1440 + h[1] : 1e9; }, team: (p) => key(p.team) || '\uffff' };
+    const order = { name: () => 0, today: there, shift: (p) => p.shift || '~', days: (p) => startOf(p.days) * 200 + p.days, hours: (p) => { const h = hoursOf(p); return h ? h[0] * 1440 + h[1] : 1e9; }, team: (p) => key(p.team) || '\uffff' };
     const short = (m) => (m ? spell(m).replace(' To ', '–') : 'Not Set');
     const line = (p) => {
       const tr = el('tr', `sd-p${p.off ? ' off' : ''}`), n = el('td'), h = hoursOf(p), d = el('td');
-      n.append(el('b', '', p.name)); const also = [p.off && 'Inactive', p.task === 'fpoc' && 'FPOC', p.task === 'chat' && side === false && 'Live Chat'].filter(Boolean); if (also.length) n.append(el('small', '', also.join(' · ')));
-      d.append(el('span', `sd-s ${p.shift.toLowerCase()}`, p.shift || 'Not Set')); tr.append(n, el('td', '', short(p.days)), d, el('td', '', times(h)), el('td', '', p.team || '–'), el('td')); const w = today(p); tr.lastChild.append(el('span', `sd-tag${w === 'RD' ? ' rd' : w === 'Not Set' ? ' none' : ''}`, w)); return tr;
+      n.append(el('b', '', p.name)); const also = [p.off && 'Inactive', p.task === 'fpoc' && 'FPOC', taskOn(p, theDay.getUTCDay()) === 'chat' && side === false && 'Live Chat'].filter(Boolean); if (also.length) n.append(el('small', '', also.join(' · ')));
+      d.append(el('span', `sd-s ${p.shift.toLowerCase()}`, p.shift || 'Not Set')); tr.append(n, el('td', '', short(p.days)), d, el('td', '', times(h)), el('td', '', p.team || '–'), el('td')); const w = there(p); tr.lastChild.append(el('span', `sd-tag${w === 'RD' ? ' rd' : w === 'Not Set' ? ' none' : ''}`, w)); return tr;
+    };
+    // the date, outside the filters: with another one the list is of those with a shift then
+    const dates = el('div', 'sd-dates'), date = el('input'), half = el('div', 'sd-pick sd-half'), goTo = (d) => { dateAt = d === nowAt ? '' : d; v.only.on = new Set([new Date(`${d}T00:00:00Z`).getUTCDay()]); delete v.only.rd; draw(); }, step = (n, name, sign) => { const b = btn(sign, 'ghost sm', () => { const d = new Date(theDay); d.setUTCDate(d.getUTCDate() + n); goTo(d.toISOString().slice(0, 10)); }); b.setAttribute('aria-label', name); return b; };
+    date.type = 'date'; date.value = iso; date.setAttribute('aria-label', 'Date'); date.onchange = () => { if (date.value) goTo(date.value); }; dates.append(el('span', '', 'Date'), step(-1, 'The Day Before', '‹'), date, step(1, 'The Day After', '›'));
+    const halves = [['All', ''], ['AM', 'AM'], ['PM', 'PM']].map(([name, h]) => { const b = el('button', 'chip', name); b.type = 'button'; b.onclick = () => { v.only.shift = new Set(h ? [h] : []); list(); }; half.append(b); return [b, h]; }); half.setAttribute('role', 'group'); half.setAttribute('aria-label', 'AM/PM');
+    // ---- the list of another file beside it: who is in one and not in the other
+    const side2 = el('div', 'sd-box sd-pg pg-comp'), ch = el('div', 'sd-h'), sum = el('p', 'ob-fine'), diff = el('div', 'ob-list'), a = el('textarea', 'sd-names'), told = [], wipe = btn('Clear', 'ghost sm', () => { file = a.value = ''; list(); fitFile(); a.focus(); }), take = btn('Copy', 'sm', async () => { try { await navigator.clipboard.writeText(told.join('\n').trim()); toast('Copied. Paste it in Slack.'); } catch (_) { toast('Select the text and copy it.', true); } });
+    const fitFile = () => { if (CSS.supports('field-sizing', 'content')) return; a.style.height = '0'; a.style.height = `${a.scrollHeight}px`; };
+    a.value = file; a.spellcheck = false; a.placeholder = 'Paste the agents from your resourcing file here, for the date and shift on the left.'; a.setAttribute('aria-label', 'Resourcing File'); a.oninput = () => { file = a.value; list(); fitFile(); }; ch.append(el('h2', 'h2', 'Compare With Resourcing File'), wipe, take); side2.append(ch, sum, diff, a);
+    const compare = (here) => {
+      diff.replaceChildren(); told.length = 0; const l = pasted(desk.people, file, window.shiftFar), some = l.length > 0; wipe.hidden = !file.trim(); sum.hidden = take.hidden = diff.hidden = !some; if (!some) return;
+      const add = (title, m) => { if (!m.length) return; told.push(`${title}:`, ...m.map((x) => `• ${x}`), ''); const q = el('div'), u = el('ul'); m.forEach((x) => u.append(el('li', '', x))); q.append(el('b', '', `${title} (${m.length})`), u); diff.append(q); };
+      const only = v.only.shift && v.only.shift.size === 1 ? [...v.only.shift][0] : '', typedIn = (p, k) => { const y = names(desk.people, (desk.alloc[`${iso} ${p.shift}`] || {})[k]).find((z) => z.p === p); return y ? (k === 'rdot' ? ', RDOT' : y.beside.replace(/^\s*-\s*/, '').trim() || 'On leave') : ''; };
+      const known = l.filter((x) => x.p).map((x) => x.p), inFile = new Set(known), close = l.filter((x) => x.maybe && !inFile.has(x.maybe)), maybe = new Set(close.map((x) => x.maybe)), base = new Set(here), team = (p) => (p.team && !p.lead ? ` (Team ${p.team.replace(/^team\s+/i, '')})` : '');
+      const why = (p) => (p.off ? 'Inactive' : p.lead && side !== true ? 'Shift Lead' : !p.days ? 'no days in Sources' : !(p.days & bit) ? `RD on ${dayName}${typedIn(p, 'rdot')}` : only && p.shift !== only ? `${p.shift || 'no'} shift` : 'not in the filters you picked');
+      const missing = here.filter((p) => !inFile.has(p) && !maybe.has(p)), extra = [...inFile].filter((p) => !base.has(p)), strange = l.filter((x) => !x.p && !close.includes(x)), twice = [...inFile].filter((p) => known.filter((x) => x === p).length > 1), count = new Set([...known, ...l.filter((x) => !x.p).map((x) => key(x.name))]).size;
+      sum.textContent = `${dayName}${only ? ` ${only}` : ''}: ${here.length} in Shift Desk, ${count} in your file, ${[...inFile].filter((p) => base.has(p)).length} in both.`; told.push(sum.textContent, '');
+      add('In Shift Desk, Not In Your File', missing.map((p) => { const y = typedIn(p, 'leaves'); return `${p.name}${team(p)}${y ? `: ${y}` : ''}`; })); add('In Your File, Not In Shift Desk', extra.map((p) => `${p.name}${team(p)}: ${why(p)}`));
+      add('Is This The Same Person?', close.map((x) => `${x.name}: maybe ${x.maybe.name}`)); add('Not In Your Sources Tab', strange.map((x) => x.name)); add('Twice In Your File', twice.map((p) => p.name)); if (!diff.children.length) diff.append(el('b', '', 'No discrepancies.'));
     };
     const list = () => {
       // Several may be picked: any of them in one row of filters, and every row that has one picked.
       const { only, sort } = v, w = key(v.find), by = order[sort.by], yes = (p, but) => filters.every(([k, , of]) => k === but || !only[k] || !only[k].size || [].concat(of(p)).some((x) => only[k].has(x))) && (!w || [p.name, p.alias, p.team].some((s) => key(s).includes(w))), l = mine.filter((p) => yes(p));
       l.sort((a, b) => { const x = by(a), y = by(b); return (x < y ? -1 : x > y ? 1 : 0) * sort.way || a.name.localeCompare(b.name) * (sort.by === 'name' ? sort.way : 1); });
+      halves.forEach(([b, h]) => b.setAttribute('aria-pressed', String(h ? !!only.shift && only.shift.size === 1 && only.shift.has(h) : !only.shift || !only.shift.size))); compare(l.filter((p) => !p.off && p.days & bit));
       const none = el('tr'), c = el('td', 'sd-none', 'Nobody here.'); c.colSpan = 6; none.append(c);
       head.textContent = l.length === mine.length ? `${what} (${l.length})` : `${what} (${l.length} Of ${mine.length})`; tb.replaceChildren(...(l.length ? l.map(line) : [none])); all.hidden = !w && !Object.values(only).some((x) => x.size);
       // each choice with how many it would show beside what is picked in the other rows
@@ -450,11 +485,11 @@
       chosen.replaceChildren(...on.map(([k, v]) => { const name = k === 'on' ? `With Shift ${DAYS[v]}` : k === 'rd' ? `RD ${DAYS[v]}` : k === 'days' ? short(v) : v, c = el('button', 'chip on', name); c.type = 'button'; c.append(el('span', '', '✕')); c.setAttribute('aria-label', `Remove ${name}`); c.onclick = () => { only[k].delete(v); list(); }; return c; }));
       [...hr.children].filter((h) => h.dataset.by).forEach((h) => { const on = h.dataset.by === sort.by; h.setAttribute('aria-sort', on ? (sort.way > 0 ? 'ascending' : 'descending') : 'none'); });
     };
-    for (const [by, name] of [['name', 'Name'], ['days', 'Shift'], ['shift', 'AM/PM'], ['hours', 'Schedule'], ['team', side === true ? 'Team' : 'Lead'], ['today', 'Today']]) { const h = el('th'), b = el('button', '', name); h.scope = 'col'; h.dataset.by = by; b.type = 'button'; b.onclick = () => { v.sort = { by, way: v.sort.by === by ? -v.sort.way : 1 }; list(); }; h.append(b); hr.append(h); } hd.append(hr); t.append(hd, tb);
-    q.type = 'search'; q.placeholder = side === true ? 'Find A Shift Lead' : 'Find A Name Or Team Leader'; q.setAttribute('aria-label', q.placeholder); q.value = v.find; q.oninput = () => { v.find = q.value; list(); }; { const bar = el('div', 'sd-h'); bar.append(head, all); fold.append(press, picked); const find1 = el('div', 'sd-find'); find1.append(q, fold); box.append(bar, find1, chosen, t); } list(); body.append(sides, box);
+    for (const [by, name] of [['name', 'Name'], ['days', 'Shift'], ['shift', 'AM/PM'], ['hours', 'Schedule'], ['team', side === true ? 'Team' : 'Lead'], ['today', iso === nowAt ? 'Today' : dayName]]) { const h = el('th'), b = el('button', '', name); h.scope = 'col'; h.dataset.by = by; b.type = 'button'; b.onclick = () => { v.sort = { by, way: v.sort.by === by ? -v.sort.way : 1 }; list(); }; h.append(b); hr.append(h); } hd.append(hr); t.append(hd, tb);
+    q.type = 'search'; q.placeholder = side === true ? 'Find A Shift Lead' : 'Find A Name Or Team Leader'; q.setAttribute('aria-label', q.placeholder); q.value = v.find; q.oninput = () => { v.find = q.value; list(); }; { const bar = el('div', 'sd-h'); bar.append(head, all); fold.append(press, picked); const find1 = el('div', 'sd-find'); find1.append(q, fold, dates, half); box.append(bar, find1, chosen, t); } const two = el('div', 'sd-beside'); two.append(box, side2); list(); body.append(sides, two); fitFile();
   }
   // ---- the OB checker: the report is pasted, read, and not kept anywhere
-  let ob = null;
+  let ob = null, dateAt = '', file = '';      // (and for the repository: the date that is looked at, '' for now, and the list pasted beside it)
   function drawOb() {
     const v = ob || { text: '', pick: '', hand: {} }, set = (x) => { ob = { ...v, ...x }; draw(); }, mins = (s) => Math.floor(s / 60), said = (n) => `${n} min${n === 1 ? '' : 's'}`, hm = (t) => clock(Math.floor((t % 86400) / 60));
     const found = v.text ? breaks(desk, v.text, v.when) : [], g = found.find((x) => x.id === v.pick) || found[found.length - 1], dayName = (x) => new Date(`${x.date}T00:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' });
