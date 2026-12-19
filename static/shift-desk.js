@@ -332,7 +332,9 @@
       agents: d.people.filter((p) => !p.lead).map((p) => [p.name, p.alias || p.name, mails.get(p.id) || '', ...when(p), p.team, { chat: 'Live Chat', fpoc: 'FPOC' }[p.task] || 'Multi Queue', ...end(p)]),
       leads: d.people.filter((p) => p.lead).map((p) => [p.name, mails.get(p.id) || '', ...when(p), p.team, ...end(p)]) };
   }
-  window.shiftDesk = { forSheet, report, endorse, withTeam, weave, renew, narrate, lateBy, tidy, shiftFor, names, find, read, merge, mend, unpack, days, hours, shift, spell, nowIs };      // (for the checks: tests/browser/shift-desk.mjs)
+  /* The code for the Sheet in one piece: what runs there, with this page and its looks put in at the mark. */
+  const forScript = (gs, js, css) => gs.replace('/*:DESK:*/\n', () => `/* ---- The desk itself: the same page as on the website. */\nfunction deskPage() {\n${js.trim()}\n}\n\nconst DESK_STYLE = \`\n${css.trim()}\n\`;\n\n`);
+  window.shiftDesk = { forSheet, forScript, report, endorse, withTeam, weave, renew, narrate, lateBy, tidy, shiftFor, names, find, read, merge, mend, unpack, days, hours, shift, spell, nowIs };      // (for the checks: tests/browser/shift-desk.mjs)
 
   // ---------------------------------------------------------------- the page
   const root = $('shiftDesk'); if (!root) return;
@@ -346,6 +348,7 @@
   const toast = (t, bad) => { if (window.bbvToast) window.bbvToast(t, bad); };
   const say = (t, bad) => { state.textContent = t; state.classList.toggle('bad', !!bad); };
   async function ask(url, what) {
+    if (window.shiftStore) return window.shiftStore(url, what);      // (in a Google Sheet: static/shift-sheet.txt)
     const r = await fetch(url, { credentials: 'same-origin', ...(what ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(what) } : {}) });
     if (r.status === 404) throw new Error('You’re signed out. Log in again, then come back.');
     const j = await r.json(); if (!r.ok) throw new Error(j.error || 'That didn’t work. Please try again.'); return j;
@@ -430,10 +433,11 @@
 
   // Out of here, into a Google Sheet of their own: what to do, with the two things to copy.
   function move() {
-    const { n } = sheet('Move To Google Sheet'), ol = el('ol', 'sd-steps'), code = fetch('/static/shift-sheet.txt?v=1').then((r) => (r.ok ? r.text() : Promise.reject(new Error('The code didn’t load. Please try again.'))));
+    const file = (u) => fetch(u).then((r) => (r.ok ? r.text() : Promise.reject(new Error('The code didn’t load. Please try again.')))), at = (sel, of) => document.querySelector(sel)[of];
+    const { n } = sheet('Move To Google Sheet'), ol = el('ol', 'sd-steps'), code = Promise.all([file('/static/shift-sheet.txt?v=2'), file(at('script[src*="/shift-desk.js"]', 'src')), file(at('link[href*="/shift-desk.css"]', 'href'))]).then((l) => forScript(...l));
     const copy = (name, what) => btn(name, 'sm', async () => { try { await navigator.clipboard.writeText(await what()); toast('Copied.'); } catch (_) { toast('That didn’t copy. Please try again.', true); } }); code.catch(() => {});
-    [['In your Google Sheet, click Extensions, then Apps Script. Delete everything in there.'], ['Copy the code, paste it there, then click Save.', copy('Copy The Code', () => code)], ['Go back to the Sheet and refresh it. In the Shift Desk menu, click Bring In My Lists. If Google asks, allow it, then click it again.'],
-      ['Copy your lists, paste them in that window, then click Bring In.', copy('Copy My Lists', async () => JSON.stringify(forSheet(desk)))]].forEach(([t, b]) => { const li = el('li'); li.append(el('p', '', t)); if (b) li.append(b); ol.append(li); });
+    [['In your Google Sheet, click Extensions, then Apps Script. Delete everything in there.'], ['Copy the code, paste it there, then click Save.', copy('Copy The Code', () => code)], ['Go back to the Sheet and refresh it. In the Shift Desk menu, click Open Shift Desk. If Google asks, allow it, then click it again.'],
+      ['Only if your lists aren’t in the Sheet yet: copy them, click Bring In My Lists in that menu, and paste them there.', copy('Copy My Lists', async () => JSON.stringify(forSheet(desk)))]].forEach(([t, b]) => { const li = el('li'); li.append(el('p', '', t)); if (b) li.append(b); ol.append(li); });
     n.append(ol, el('p', '', 'Nothing here changes: your Shift Desk stays as it is.'));
   }
 

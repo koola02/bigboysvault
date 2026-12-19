@@ -1,5 +1,5 @@
 /**
- * Shift Desk, in a Google Sheet. Part 1: the lists.
+ * Shift Desk, in a Google Sheet: the lists, and the page that makes the reports from them.
  * It can only see and change the Sheet it is in.
  * @OnlyCurrentDoc
  */
@@ -9,7 +9,7 @@ const DAYS = ['Sun - Wed', 'Mon - Thu', 'Tue - Fri', 'Wed - Sat', 'Thu - Sun', '
 const CHOICES = { 'Shift': DAYS, 'AM/PM': ['AM', 'PM'], 'Task': ['Multi Queue', 'Live Chat', 'FPOC'], 'Status': ['Active', 'Inactive'] };
 
 function onOpen() {
-  SpreadsheetApp.getUi().createMenu('Shift Desk').addItem('Bring In My Lists', 'openBringIn').addToUi();
+  SpreadsheetApp.getUi().createMenu('Shift Desk').addItem('Open Shift Desk', 'openShiftDesk').addSeparator().addItem('Bring In My Lists', 'openBringIn').addToUi();
 }
 
 function openBringIn() {
@@ -61,7 +61,7 @@ function table(book, name, heads, rows) {
   const sheet = book.getSheetByName(name) || book.insertSheet(name, book.getNumSheets());
   if (sheet.getFilter()) sheet.getFilter().remove();
   sheet.clear(); sheet.getRange(1, 1, sheet.getMaxRows(), sheet.getMaxColumns()).clearDataValidations();
-  const wide = Math.max(...(heads ? [heads] : []).concat(rows).map((r) => r.length)), all = (heads ? [heads] : []).concat(rows).map((r) => Array.from({ length: wide }, (_, i) => plain(r[i])));
+  const wide = Math.max(...(heads ? [heads] : []).concat(rows).map((x) => x.length)), all = (heads ? [heads] : []).concat(rows).map((x) => Array.from({ length: wide }, (_, i) => plain(x[i])));
   const room = sheet.getRange(1, 1, all.length, wide);
   room.setNumberFormat('@').setValues(all).setFontSize(9).setVerticalAlignment('middle').setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP);
   if (heads) {
@@ -81,5 +81,109 @@ function liveChat(book) {
   sheet.getRange(1, 1, 40, last).setFontSize(9); sheet.setRowHeightsForced(1, 40, 18); [170, 170, 210, 75, 55, 80, 70, 80, 110, 60].forEach((w, i) => sheet.setColumnWidth(i + 1, w));
 }
 
+/* ---- The page. It is sent in one piece with what is in the tabs, and saves by itself. */
+const SHIFTS = [['leaves', 'Leaves'], ['vr', 'VR POC'], ['rdot', 'RDOT'], ['lates', 'Lates'], ['ob', 'OB'], ['huddle', 'Huddle'], ['fyi', 'FYIs'], ['notable', 'Other Issues'], ['backlog', 'Queues Backlog'], ['edit', 'Task Allocation Edits'], ['ends', 'Endorsement Edits'], ['narr', 'Narrative Edits']];
+
+function openShiftDesk() {
+  const page = HtmlService.createHtmlOutput(`
+    <body style="margin:0;background:#0e1630;color:#f4f1ea;font:15px Arial,sans-serif">
+    <p id="wait" style="padding:24px">Opening Shift Desk...</p>
+    <script>
+      google.script.run
+        .withSuccessHandler(function (p) {
+          const s = document.createElement('style'), a = document.createElement('script'), b = document.createElement('script');
+          s.textContent = p.style; document.head.append(s); document.body.innerHTML = p.body; window.sheetData = p.data;
+          a.textContent = p.start; b.textContent = p.code; document.body.append(a, b);
+        })
+        .withFailureHandler(function (e) { document.getElementById('wait').textContent = e.message; })
+        .deskParts();
+    </script></body>`).setWidth(1280).setHeight(640);
+  SpreadsheetApp.getUi().showModalDialog(page, 'Shift Desk');
+}
+
+function deskParts() {
+  const data = readDesk(); if (!data.agents.length) throw new Error('Your lists are not here yet. Close this, then in the Shift Desk menu click Bring In My Lists.');
+  return { style: BASE_STYLE + DESK_STYLE, code: '(' + deskPage + ')();', start: '(' + sheetStart + ')();', data: JSON.stringify(data), body: '<section class="sd" id="shiftDesk"><div class="sd-top"><span class="sd-state" id="sdState" role="status"></span><button type="button" id="sdUndo" hidden></button></div><div id="sdBody"></div></section>' };
+}
+
+/* What is in the tabs, each row by its headings, so the columns may stand in any order. */
+function readDesk() {
+  const book = SpreadsheetApp.getActive(), settings = {}, shifts = {};
+  const rows = (name) => { const s = book.getSheetByName(name); if (!s || s.getLastRow() < 2) return []; const [heads, ...l] = s.getDataRange().getDisplayValues(); return l.map((x) => { const o = {}; heads.forEach((h, i) => { o[String(h).trim()] = x[i]; }); return o; }); };
+  rows('Settings').forEach((x) => { if (x.Name) settings[x.Name] = x.Value; });
+  rows('Shifts').slice(-40).forEach((x) => { if (!x.Shift) return; const o = shifts[x.Shift] = {}; SHIFTS.forEach(([k, h]) => { o[k] = x[h] || ''; }); });
+  return { agents: rows('Agents').filter((x) => x['Full Name']), leads: rows('Shift Leads').filter((x) => x['Full Name']), settings, shifts };
+}
+
+/* Only what was changed comes here: the row of a shift, and lines of the Settings tab. */
+function saveDesk(text) {
+  const { shifts, settings } = JSON.parse(text), book = SpreadsheetApp.getActive(), heads = ['Shift'].concat(SHIFTS.map((x) => x[1]));
+  Object.keys(shifts).concat(Object.keys(settings)).forEach((k) => { const v = shifts[k] || { v: settings[k] }; Object.keys(v).forEach((f) => { if (String(v[f]).length > 49000) throw new Error('That is too long for one cell of a Google Sheet. Please make it shorter.'); }); });
+  if (Object.keys(shifts).length) {
+    const sheet = book.getSheetByName('Shifts') || table(book, 'Shifts', heads, []), have = sheet.getDataRange().getDisplayValues(), order = have[0].map((h) => String(h).trim());
+    Object.keys(shifts).sort().forEach((id) => {
+      let i = have.findIndex((x, n) => n && x[0] === id); if (i < 0) { i = have.length; have.push([id]); }
+      const row = order.map((h, c) => { const of = SHIFTS.find((x) => x[1] === h); return plain(h === 'Shift' ? id : of ? shifts[id][of[0]] : have[i][c]); });
+      sheet.getRange(i + 1, 1, 1, row.length).setNumberFormat('@').setValues([row]).setFontSize(9).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP); sheet.setRowHeightsForced(i + 1, 1, 18);
+    });
+  }
+  if (Object.keys(settings).length) {
+    const sheet = book.getSheetByName('Settings') || table(book, 'Settings', ['Name', 'Value'], []), have = sheet.getDataRange().getDisplayValues();
+    Object.keys(settings).forEach((k) => { let i = have.findIndex((x, n) => n && x[0] === k); if (i < 0) { i = have.length; have.push([k]); } sheet.getRange(i + 1, 1, 1, 2).setNumberFormat('@').setValues([[plain(k), plain(settings[k])]]).setFontSize(9); });
+  }
+  return true;
+}
+
+/* This runs in the page, before the desk itself: the tabs take the place of the website it was made for. */
+function sheetStart() {
+  const key = (s) => String(s || '').trim().toLowerCase(), STARTS = { huddle: 'Huddle Default', notable: 'Other Issues Default', backlog: 'Queues Backlog Default', narrative: 'EOS Narrative Wording' }, EMPTY = '(Empty)';
+  const hours = [[false, false, 8, 20], [false, true, 20, 8], [true, false, 7, 19], [true, true, 19, 7]].map(([lead, pm, from, to]) => ({ lead, pm, from: from * 60, to: to * 60 }));
+  // the tabs, as the desk knows them
+  function fromSheet(d) {
+    const { days, hours: span, shift } = window.shiftDesk, S = d.settings;
+    const one = (x, lead, id) => {
+      const half = key(x['AM/PM']) === 'am' ? 'AM' : key(x['AM/PM']) === 'pm' ? 'PM' : shift(x.Schedule || ''), h = span(x.Schedule || ''), of = hours.find((y) => y.lead === lead && y.pm === (half === 'PM')), own = h && (h[0] !== of.from || h[1] !== of.to), name = x['Full Name'].trim(), sf = (x['SF Name'] || '').trim();
+      return { id, name, alias: key(sf) === key(name) ? '' : sf, lead, task: lead ? '' : { 'live chat': 'chat', fpoc: 'fpoc' }[key(x.Task)] || '', tag: (x['Slack Name'] || '').trim().replace(/^@/, ''), days: /^every ?day$/i.test((x.Shift || '').trim()) ? 127 : days(x.Shift || ''), shift: half, team: (x[lead ? 'Team' : 'Lead'] || '').trim(), off: key(x.Status) === 'inactive', from: own ? h[0] : null, to: own ? h[1] : null };
+    };
+    const people = [...d.agents.map((x, i) => one(x, false, i + 1)), ...d.leads.map((x, i) => one(x, true, 10001 + i))], me = people.find((p) => p.lead && key(p.name) === key(S['My Name'])), messages = [];
+    for (let i = 1; S[`Message ${i} Name`] || S[`Message ${i} Text`]; i++) messages.push({ id: i, name: S[`Message ${i} Name`] || `Message ${i}`, top: S[`Message ${i} Text`] || '', tasks: /^from/i.test(S[`Message ${i} Report Under It`] || '') });
+    const read = (t) => { try { const e = JSON.parse(t); return e && typeof e.text === 'string' && typeof e.base === 'string' ? e : null; } catch (_) { return null; } }, alloc = {};
+    Object.entries(d.shifts).forEach(([id, x]) => { const a = { ...x }; ['huddle', 'notable', 'backlog'].forEach((k) => { a[k] = x[k] === '' ? null : x[k] === EMPTY ? '' : x[k]; }); ['edit', 'ends', 'narr'].forEach((k) => { a[k] = read(x[k]); }); alloc[id] = a; });
+    return { people, queues: [], counts: [], hours, notes: '', boxes: [], me: me ? me.id : 0, alloc, messages, starts: Object.fromEntries(Object.entries(STARTS).map(([k, n]) => [k, S[n] || ''])) };
+  }
+  // and the other way round
+  const rowOf = (a) => Object.fromEntries(['leaves', 'vr', 'rdot', 'lates', 'ob', 'huddle', 'fyi', 'notable', 'backlog', 'edit', 'ends', 'narr'].map((k) => [k, k === 'edit' || k === 'ends' || k === 'narr' ? (a[k] ? JSON.stringify(a[k]) : '') : ['huddle', 'notable', 'backlog'].includes(k) ? (a[k] == null ? '' : a[k] === '' ? EMPTY : a[k]) : a[k] || '']));
+  const linesOf = (d) => { const me = d.people.find((p) => p.id === d.me), o = { 'My Name': me ? me.name : '' }; d.messages.forEach((m, i) => { o[`Message ${i + 1} Name`] = m.name; o[`Message ${i + 1} Text`] = m.top; o[`Message ${i + 1} Report Under It`] = m.tasks ? 'From Multi Queue' : 'Whole'; }); Object.entries(STARTS).forEach(([k, n]) => { o[n] = d.starts[k] || ''; }); return o; };
+  let last = null;
+  window.shiftStore = async (_, what) => {
+    if (!what) { last = fromSheet(JSON.parse(window.sheetData)); return { rev: 1, desk: last, undo: false }; }
+    const desk = { ...what.desk, people: last.people }, news = (a, b) => Object.fromEntries(Object.entries(a).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(b[k]))), all = (l) => Object.fromEntries(Object.entries(l).map(([id, a]) => [id, rowOf(a)]));
+    const body = { shifts: news(all(desk.alloc), all(last.alloc)), settings: news(linesOf(desk), linesOf(last)) };
+    if (Object.keys(body.shifts).length || Object.keys(body.settings).length) await new Promise((ok, no) => google.script.run.withSuccessHandler(ok).withFailureHandler((e) => no(new Error((e && e.message) || 'That didn’t save. Please try again.'))).saveDesk(JSON.stringify(body)));
+    last = desk; return { rev: what.rev + 1, desk, undo: false };
+  };
+  window.bbvToast = (msg, bad) => { let t = document.querySelector('.cart-toast'); if (!t) { t = document.createElement('div'); t.className = 'cart-toast'; t.setAttribute('role', 'status'); document.body.append(t); } t.textContent = msg; t.classList.toggle('bad', !!bad); t.classList.add('on'); clearTimeout(window.bbvToast.t); window.bbvToast.t = setTimeout(() => t.classList.remove('on'), 3200); };
+  // a window in a Sheet may not write to the clipboard by itself: the older way is let through
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => { const a = document.createElement('textarea'), y = scrollY; a.value = text; a.style.cssText = 'position:fixed;top:0;left:0;opacity:0'; document.body.append(a); a.select(); const ok = document.execCommand('copy'); a.remove(); scrollTo(0, y); if (!ok) throw new Error('no'); } } });
+}
+
+const BASE_STYLE = `
+:root { color-scheme: dark; --bg: #0e1630; --surface: rgba(21,31,58,.86); --surface-2: rgba(42,56,94,.86); --surface-3: rgba(58,74,118,.86); --line: rgba(150,178,232,.16); --line-2: rgba(150,178,232,.28); --fill: rgba(255,255,255,.06); --text: #f4f1ea; --muted: #c6cee2;
+  --gold: #b3cbf7; --gold-hi: #d6e3fd; --gold-ink: #ffffff; --gold-tint: rgba(140,175,240,.16); --acc-fill: #3a64b8; --font: "Segoe UI", system-ui, Roboto, Arial, sans-serif; --display: var(--font); --r: 8px; --r-sm: 6px; --pill: 999px; --sat: 0px; --hd-h: 0px; }
+*, *::before, *::after { box-sizing: border-box; }
+html { background: var(--bg); scrollbar-color: var(--surface-3) transparent; } html.sheet-open { overflow: hidden; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 400 15px/1.4 var(--font); }
+button, input, select, textarea { font: inherit; color: inherit; } button { cursor: pointer; }
+.h2, h2 { font: 700 1.0625rem/1.25 var(--font); }
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 16px; border: 0; border-radius: var(--r-sm); background: linear-gradient(180deg, #3f6ac0, #2c4f93); color: #fff; font: 700 .9375rem/1 var(--font); white-space: nowrap; }
+.btn:hover { filter: brightness(1.06); } .btn.ghost { background: var(--surface-3); color: var(--text); } .btn.sm { min-height: 32px; padding: 0 12px; font-size: .8125rem; } .btn[disabled] { opacity: .5; pointer-events: none; }
+input[type="text"], select, textarea { padding: 8px 12px; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: #26345a; color: var(--text); } textarea { width: 100%; }
+input::placeholder, textarea::placeholder { color: #a2adc6; } input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+.chip { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border: 0; border-radius: var(--pill); background: var(--surface-3); color: var(--text); font: 600 .875rem/1 var(--font); }
+.cart-toast { position: fixed; z-index: 999; left: 50%; bottom: 24px; padding: 12px 16px; border-radius: var(--r-sm); background: #f4f1ea; color: #14203f; font-weight: 600; opacity: 0; translate: -50% 10px; transition: opacity .15s, translate .15s; pointer-events: none; } .cart-toast.on { opacity: 1; translate: -50% 0; } .cart-toast.bad { background: #ffd8d2; }
+.sd { padding: 10px 12px 16px; } .sd-top { position: absolute; z-index: 2; top: 18px; right: 26px; pointer-events: none; } .me-empty { padding: 12px; }
+`;
+
+/*:DESK:*/
 // Words as they are: never a formula.
 function plain(v) { const t = v == null ? '' : String(v); return /^[=+']/.test(t) ? "'" + t : t; }
