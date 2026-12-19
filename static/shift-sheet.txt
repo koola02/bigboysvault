@@ -99,6 +99,8 @@ function table(book, name, heads) {
 }
 
 /* ---- The page. It is sent in one piece with what is in the tabs, and saves by itself. */
+// The wording of the EOS Attendance Narrative, as it was in Shift Desk when this was copied: for a Sheet that has none.
+const WORDING = '';
 const SHIFTS = [['leaves', 'Leaves'], ['vr', 'VR POC'], ['rdot', 'RDOT'], ['lates', 'Lates'], ['ob', 'OB'], ['huddle', 'Huddle'], ['fyi', 'FYIs'], ['notable', 'Other Issues'], ['backlog', 'Queues Backlog'], ['edit', 'Task Allocation Edits'], ['ends', 'Endorsement Edits'], ['narr', 'Narrative Edits']];
 
 // A first small window measures the screen, then the desk opens in one that fills it: Google puts a window in the
@@ -148,6 +150,7 @@ function readDesk() {
   }
   const { people, settings: lines } = inSources(book), lead = (x) => /^shift lead$/i.test(String(x.Role || '').trim());
   lines.forEach(([k, v]) => { settings[k] = v; });
+  if (WORDING && !(settings['EOS Narrative Wording'] || '').trim()) { settings['EOS Narrative Wording'] = WORDING; saveDesk(JSON.stringify({ shifts: {}, settings: { 'EOS Narrative Wording': WORDING } })); }
   rowsOf(book, 'Shifts').slice(-40).forEach((x) => { if (!x.Shift) return; const o = shifts[x.Shift] = {}; SHIFTS.forEach(([k, h]) => { o[k] = x[h] || ''; }); });
   return { agents: people.filter((x) => !lead(x)), leads: people.filter(lead), settings, shifts };
 }
