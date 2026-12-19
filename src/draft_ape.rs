@@ -4,7 +4,7 @@
 //!
 //! Unlike the eight titans (src/draft_titan.rs) he is the server's, as the creeps are (src/draft_creep.rs): where he is, whom he goes for, when a blow of his begins, where it comes down and when. Each player's own game judges
 //! whether it reaches them, as it shows him (the dodge they see is the dodge they get); the server judges it for the AI players. Nothing is drawn on the ground before a blow: only his body and his sounds tell.
-//! The page's side is draft-ape.js, in the game. All his numbers are here and can be set by the admins (`ape.…`); `rule.ape` is the one switch: without it there is no Ape Titan and nothing is different.
+//! The page's side is draft-ape.js, in the game. All his numbers are here and can be set by the admins (`ape.…`); `rule.ape` is the one switch: 1 unless the admins set it to 0, and then there is no Ape Titan (his ring in the middle stays free of rocks).
 
 use crate::draft_bot::{cell, clear, gap, high, open, toward, turned};
 use crate::draft_plan::AT;
@@ -26,7 +26,7 @@ static ON: AtomicBool = AtomicBool::new(false);
 #[cfg(test)]
 pub static ALWAYS: AtomicBool = AtomicBool::new(false);
 pub fn look() -> bool {
-    let v = get("rule.ape", 0.0) >= 0.5;
+    let v = get("rule.ape", 1.0) >= 0.5;
     #[cfg(test)]
     let v = v || ALWAYS.load(Ordering::Relaxed);
     ON.store(v, Ordering::Relaxed);
