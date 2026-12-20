@@ -162,7 +162,7 @@ const KITS: [Kit; 9] = [
     Kit { id: "ray", name: "AI Kairi", basic: &[("attack_volt", 10.8, 1.2)], far: 13.0, taken: 1.04, speed: 5.0, stats: [5.5, 4.0, 5.0, 5.0], said: [6.0, ORB, 10.0], mana: [120.0, 4.0, 30.0, 45.0] },
     Kit { id: "emissary", name: "AI Emisari", basic: &[("attack_fan", 10.0, 1.7)], far: 12.0, taken: 1.0, speed: 5.0, stats: [5.5, 5.0, 5.0, 5.0], said: [5.0, 0.0, 0.0], mana: [120.0, 4.0, 30.0, 45.0] },
     // (the owner, 20 Dec 2026) Nerea, the Tide Archer: two arrows and a third that hits harder
-    Kit { id: "nerea", name: "AI Nerea", basic: &[("attack_loose1", 8.0, 0.9), ("attack_loose2", 8.0, 0.9), ("attack_loose3", 12.0, 1.0)], far: 13.0, taken: 1.04, speed: 5.0, stats: [6.0, 4.0, 5.0, 5.0], said: [8.0, tide::FULL, tide::SEVENTH], mana: [100.0, 3.0, 20.0, 35.0] },
+    Kit { id: "nerea", name: "AI Nerea", basic: &[("attack_loose1", 7.0, 0.9), ("attack_loose2", 7.0, 0.9), ("attack_loose3", 10.5, 1.0)], far: 13.0, taken: 1.04, speed: 5.0, stats: [6.0, 4.0, 5.0, 5.0], said: [7.0, tide::FULL, tide::SEVENTH], mana: [100.0, 3.0, 20.0, 35.0] },
 ];
 /// Nerea's two skills in numbers, the same as on the page (static/draft-nerea.js TIDE and WAVES; VaultWarUnity docs/NEREA-DESIGN.md).
 pub mod tide {
