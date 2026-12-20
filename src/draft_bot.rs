@@ -162,7 +162,7 @@ const KITS: [Kit; 9] = [
     Kit { id: "ray", name: "AI Kairi", basic: &[("attack_volt", 10.8, 1.2)], far: 13.0, taken: 1.04, speed: 5.0, stats: [5.5, 4.0, 5.0, 5.0], said: [6.0, ORB, 10.0], mana: [120.0, 4.0, 30.0, 45.0] },
     Kit { id: "emissary", name: "AI Emisari", basic: &[("attack_fan", 10.0, 1.7)], far: 12.0, taken: 1.0, speed: 5.0, stats: [5.5, 5.0, 5.0, 5.0], said: [5.0, 0.0, 0.0], mana: [120.0, 4.0, 30.0, 45.0] },
     // (the owner, 20 Dec 2026) Nerea, the Tide Archer: two arrows and a third that hits harder
-    Kit { id: "nerea", name: "AI Nerea", basic: &[("attack_loose1", 8.0, 0.9), ("attack_loose2", 8.0, 0.9), ("attack_loose3", 12.0, 1.0)], far: 16.0, taken: 1.04, speed: 5.0, stats: [6.0, 4.0, 5.0, 5.0], said: [8.0, tide::FULL, tide::SEVENTH], mana: [100.0, 3.0, 20.0, 35.0] },
+    Kit { id: "nerea", name: "AI Nerea", basic: &[("attack_loose1", 8.0, 0.9), ("attack_loose2", 8.0, 0.9), ("attack_loose3", 12.0, 1.0)], far: 13.0, taken: 1.04, speed: 5.0, stats: [6.0, 4.0, 5.0, 5.0], said: [8.0, tide::FULL, tide::SEVENTH], mana: [100.0, 3.0, 20.0, 35.0] },
 ];
 /// Nerea's two skills in numbers, the same as on the page (static/draft-nerea.js TIDE and WAVES; VaultWarUnity docs/NEREA-DESIGN.md).
 pub mod tide {
@@ -170,7 +170,7 @@ pub mod tide {
     pub const TAP: f64 = 14.0;
     pub const FULL: f64 = 34.0;
     pub const DRAW: f64 = 0.9;
-    pub const FAR: (f64, f64) = (14.0, 27.0);
+    pub const FAR: (f64, f64) = (10.0, 19.12);
     pub const FAST: (f64, f64) = (34.0, 48.0);
     pub const WIDE: f64 = 0.45;
     pub const THROUGH: (f64, f64) = (0.85, 0.55);
@@ -704,7 +704,7 @@ fn burst_of(id: &str) -> Option<Burst> {
         "russguy" => Burst { send: 0.66, busy: 1.6, fly: |d| 0.6 + (d * 0.026).min(0.62), wide: |_| 2.05, far: 16.0 },
         "taurion" => Burst { send: 1.3, busy: 1.9, fly: |d| 0.38 + (d * 0.032).min(0.8), wide: |_| 6.5, far: 16.0 },
         "reaper" => Burst { send: 1.3, busy: 1.5, fly: |d| 1.25 * (d / 13.0).clamp(0.35, 1.7), wide: |_| 2.0, far: 17.0 },
-        "nerea" => Burst { send: tide::SEND, busy: 1.6, fly: |d| d / tide::FLY + tide::STILL, wide: |_| tide::SEVENTH_WIDE - 0.35, far: 20.0 },
+        "nerea" => Burst { send: tide::SEND, busy: 1.6, fly: |d| d / tide::FLY + tide::STILL, wide: |_| tide::SEVENTH_WIDE - 0.35, far: 17.5 },
         _ => return None,
     })
 }

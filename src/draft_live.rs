@@ -2472,13 +2472,24 @@ mod tests {
     }
 
     /// Whole battles of ten AI players, one of them somebody (HERO, else Nerea) who is in it once, the other nine drawn by lot from the rest, nobody twice on a side; every line-up is fought twice, the second time from the other ends of the map. How
-    /// often each hero's side wins, counted where only one side has them: `HERO_PAIRS=500 cargo test --release how_the_heroes_decide -- --ignored --nocapture` (by itself; TUNE="c.nerea.hp=110,..." sets numbers for all).
+    /// often each hero's side wins, counted where only one side has them: `HERO_PAIRS=500 cargo test --release how_the_heroes_decide -- --ignored --nocapture` (by itself; TUNE="c.nerea.hp=110,p.nerea.basic=7,..." sets numbers for all).
     #[test]
     #[ignore]
     fn how_the_heroes_decide() {
-        for (k, v) in std::env::var("TUNE").unwrap_or_default().split(',').filter_map(|s| s.split_once('=')) {
-            crate::draft_tune::put(k, v.parse().unwrap());
+        // (LIVE=a copy of what GET /arcade/draft-game/tune answers: the owner's own numbers, by which the game really goes. What TUNE says counts over it; "p.kaede.basic=8" is a character's stat)
+        let live: Value = std::env::var("LIVE").ok().map_or(Value::Null, |f| serde_json::from_str(&std::fs::read_to_string(f).unwrap()).unwrap());
+        let mut people = live["people"].as_object().cloned().unwrap_or_default();
+        for (k, v) in live["set"].as_object().into_iter().flatten() {
+            crate::draft_tune::put(k, v.as_f64().unwrap());
         }
+        for (k, v) in std::env::var("TUNE").unwrap_or_default().split(',').filter_map(|s| s.split_once('=')) {
+            let v: f64 = v.parse().unwrap();
+            match k.strip_prefix("p.").and_then(|k| k.split_once('.')) {
+                Some((id, stat)) => drop(people.entry(id).or_insert(json!({})).as_object_mut().unwrap().insert(stat.into(), json!(v))),
+                None => crate::draft_tune::put(k, v),
+            }
+        }
+        crate::draft_tune::people(Value::Object(people));
         let (pairs, first): (u32, u32) = (std::env::var("HERO_PAIRS").ok().and_then(|s| s.parse().ok()).unwrap_or(60), std::env::var("HERO_FROM").ok().and_then(|s| s.parse().ok()).unwrap_or(0));
         let hero: &'static str = std::env::var("HERO").map_or("nerea", |s| s.leak());
         let all: Vec<&'static str> = draft_bot::cast().filter(|c| *c != hero).collect();
