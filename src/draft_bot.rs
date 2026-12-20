@@ -129,6 +129,18 @@ impl Kit {
     fn own(&self, key: &str, own: f64) -> f64 {
         tune::within(&format!("c.{}.{key}", self.id), own, 0.0, 10_000.0)
     }
+    /// How far off it uses its basic attack, in map squares: no further than a person with the same character can (the owner has set it for people, in metres; or the game's own, static/draft-stats.js FARS), so that nobody is shot by an AI player
+    /// from where they could not shoot back. Where nothing is set it keeps to the distance it likes, if that is less.
+    fn arm(&self) -> f64 {
+        let people = match self.id {
+            "russguy" => 1.4,
+            "taurion" => 2.0,
+            "reaper" => 1.6,
+            "nerea" => 13.24,
+            _ => 22.0,
+        };
+        tune::stat(self.id, "basicFar").map_or(self.far.min(people), |m| (m / METRE).clamp(1.0, SEE))
+    }
     /// Does it fight with a blade, close by?
     fn blade(&self) -> bool {
         self.far < 3.0
@@ -727,6 +739,8 @@ const UP: f64 = 7.5;
 /// What it has to go by this moment, worked out once.
 struct Now<'a> {
     kit: &'static Kit,
+    /// How far off it uses its basic attack (Kit::arm).
+    far: f64,
     k: u32,
     side: u8,
     sides: bool,
@@ -1398,7 +1412,7 @@ impl Brain {
         pace *= if self.doing.as_ref().is_some_and(|d| matches!(d.what, What::Bend(_))) { tide::SLOW } else { 1.0 };
         let anger = if self.cat.is_some() { 1.0 + tune::get("c.felis.fury", 20.0) / 100.0 } else { 1.0 };
         let dark = if self.called == Some(true) { 1.0 + tune::get("c.emissary.fan", 60.0) / 100.0 } else { 1.0 };
-        let n = Now { kit, k, side, sides, foes: &foes, mates: &mates, hits: [basic * anger * dark, second, power], mend: s.ranks.map_or(1.0, |r| crate::draft_kits::grown(2, r)), quick, go: dt * pace, dt, free: &free, towers, aims: s.aims, ape, at: (me.x, me.y), plus: s.plus, lane: lane_of(k, side, s.all), wave: &wave, theirs: &theirs, tower: reach_of_tower(), hp: self.hp };
+        let n = Now { kit, far: kit.arm(), k, side, sides, foes: &foes, mates: &mates, hits: [basic * anger * dark, second, power], mend: s.ranks.map_or(1.0, |r| crate::draft_kits::grown(2, r)), quick, go: dt * pace, dt, free: &free, towers, aims: s.aims, ape, at: (me.x, me.y), plus: s.plus, lane: lane_of(k, side, s.all), wave: &wave, theirs: &theirs, tower: reach_of_tower(), hp: self.hp };
         self.beware(s.all, (me.x, me.y), side);
         if self.go_on(me, &n, &mut out, again, reload) {
             self.leap = None;
@@ -1526,7 +1540,7 @@ impl Brain {
             "frostnova" if n.round(at, m("near") * 0.85) > usize::from(!self.weak && target.is_none()) => {}
             "link" if n.round(at, 10.0) > 0 && ((hit && self.hp < 55.0) || n.mates.iter().any(|q| q.k != n.k && q.alive && q.hp < 50.0 && gap((q.x, q.y), at) < m("far"))) => {}
             "rush" if !self.weak && self.hp > 40.0 => {
-                let f = target.filter(|f| (n.kit.far.min(m("far")) + 0.4..m("far") + 1.5).contains(&gap(at, f.at())) && n.under(f.at()).is_none())?;
+                let f = target.filter(|f| (n.far.min(m("far")) + 0.4..m("far") + 1.5).contains(&gap(at, f.at())) && n.under(f.at()).is_none())?;
                 let way = toward(at, f.at());
                 let to = n.till(at, (at.0 + way.cos() * m("far"), at.1 + way.sin() * m("far")));
                 (me.x, me.y) = to;
@@ -1552,12 +1566,12 @@ impl Brain {
                 SHIELDED
             }
             "vengeance" if hit && self.hp < 65.0 && n.round(at, 5.0) > 0 => VENGEFUL,
-            "inspire" if !self.weak && self.hp > 25.0 && target.is_some_and(|f| f.m.left > 22.0 && f.off(at) < n.kit.far + 0.5) => INSPIRED,
+            "inspire" if !self.weak && self.hp > 25.0 && target.is_some_and(|f| f.m.left > 22.0 && f.off(at) < n.far + 0.5) => INSPIRED,
             "flicker" => {
                 let far = spell(id, "power") / METRE;
                 // out of somebody's reach, towards home; or after whoever one more blow would finish
                 let flee = self.hp < 42.0 && hit && close.is_some_and(|f| gap(at, f.at()) < 5.5);
-                let last = target.filter(|f| self.hp > 35.0 && f.m.left < 14.0 && (n.kit.far + 0.4..n.kit.far + far).contains(&gap(at, f.at())) && n.under(f.at()).is_none());
+                let last = target.filter(|f| self.hp > 35.0 && f.m.left < 14.0 && (n.far + 0.4..n.far + far).contains(&gap(at, f.at())) && n.under(f.at()).is_none());
                 let way = match (flee, last) {
                     (true, _) => close.map(|f| toward(f.at(), at)),
                     (_, Some(f)) => Some(toward(at, f.at())),
@@ -1915,10 +1929,10 @@ impl Brain {
             v
         };
         // (under their own tower they are let be, unless it has creeps to strike, or one more blow or two is enough)
-        let safe = |f: &&Foe| n.under(f.at()).is_none_or(|i| n.covered(i) || (f.person() && f.m.left < 18.0) || gap(at, f.at()) < n.kit.far && n.under(at).is_none());
+        let safe = |f: &&Foe| n.under(f.at()).is_none_or(|i| n.covered(i) || (f.person() && f.m.left < 18.0) || gap(at, f.at()) < n.far && n.under(at).is_none());
         // (over the titans' ground nobody is followed, but for a blow or two that finishes them)
         let here = den(cell(at.0, at.1));
-        let led = |f: &&Foe| !n.sides || here || !den(cell(f.m.x, f.m.y)) || gap(at, f.at()) < n.kit.far + 0.4 || (f.person() && f.m.left < 15.0 && gap(at, f.at()) < 7.0);
+        let led = |f: &&Foe| !n.sides || here || !den(cell(f.m.x, f.m.y)) || gap(at, f.at()) < n.far + 0.4 || (f.person() && f.m.left < 15.0 && gap(at, f.at()) < 7.0);
         let best = n.foes.iter().filter(|f| !f.ape() && gap(at, f.at()) < if f.person() { SEE } else { 13.0 }).filter(safe).filter(led).min_by(|a, b| score(a).total_cmp(&score(b))).copied();
         self.after = best.map(|f| f.m.who);
         self.look = self.t + 0.25 + 0.2 * self.chance();
@@ -2189,7 +2203,7 @@ impl Brain {
         }
         self.said = self.said.filter(|q| t < q.2);
         let back = n.sides && self.said.is_some_and(|q| q.0 == 2);
-        if (self.weak || back) && near.is_none_or(|d| own > 9.5 || d > n.kit.far) {
+        if (self.weak || back) && near.is_none_or(|d| own > 9.5 || d > n.far) {
             let (x, y, way) = AT[side];
             let a = (me.y - y).atan2(me.x - x);
             // far from home and nobody near: by Recall
@@ -2236,7 +2250,7 @@ impl Brain {
             let (d, to) = (f.off(at), f.at());
             let blade = n.kit.blade();
             // (not from the very end of their reach at the Ape Titan: from inside his ring, where their side stands)
-            let far = if f.ape() && !blade { n.kit.far.min(8.0) } else { n.kit.far * if t < self.grown { 1.5 } else { 1.0 } };
+            let far = if f.ape() && !blade { n.far.min(8.0) } else { n.far * if t < self.grown { 1.5 } else { 1.0 } };
             if d <= far + 0.3 && (blade || clear(at, to)) && (!f.ape() || crate::draft_ape::inside(at)) {
                 if plain {
                     me.f = toward(at, to);
@@ -2308,7 +2322,7 @@ impl Brain {
         let part = next(&n.towers[foe], lane);
         if let Some(i) = part.filter(|i| to_tower(foe, *i, at.0, at.1) < n.tower + 6.0 && n.covered(*i)) {
             let p = TOWERS[foe][i];
-            let reach = 1.32 + n.kit.far.clamp(1.4, 11.0);
+            let reach = 1.32 + n.far.clamp(1.4, 11.0);
             if gap(at, p) <= reach + 0.4 {
                 if plain {
                     me.f = toward(at, p);
@@ -2660,6 +2674,36 @@ mod tests {
             }
         }
         (moves, harm, fates)
+    }
+
+    /// The owner sets how far a basic attack goes for people: it holds for the AI players too, whoever they are, whether it is less than they like or more.
+    #[test]
+    fn its_basic_attack_goes_no_further_than_a_persons() {
+        for (c, metres) in cast().flat_map(|c| if kit(c).blade() { [(c, 2.0), (c, 3.0)] } else { [(c, 8.0), (c, 15.0)] }) {
+            tune::only_here(c, "basicFar", metres);
+            let k = AI + 1;
+            let (mut now, mut b) = (Instant::now(), Brain::new(1, k));
+            let mut me = Live { c: c.into(), ..Default::default() };
+            b.step(&mut me, &scene(k, &[]), &Told::default(), now);
+            let spot = (0..W * 212).map(middle).filter(|p| p.0 > 10.0 && p.0 < 46.0 && p.1 > 10.0 && p.1 < 60.0 && (-1..16).all(|i| (-2..3).all(|j| open(cell(p.0 + f64::from(j), p.1 + f64::from(i))) == 255))).next().unwrap();
+            (me.x, me.y, b.two, b.sup) = (spot.0, spot.1, 1e9, 1e9);
+            let there = [body(1, 1, spot.0, spot.1 + 14.0, 100.0)];
+            let (mut furthest, mut g) = (0.0f64, me.g);
+            for _ in 0..150 {
+                now += Duration::from_millis(50);
+                (b.two, b.sup) = (1e9, 1e9);
+                b.step(&mut me, &scene(k, &there), &Told::default(), now);
+                if me.g != g && kit(c).basic.iter().any(|a| a.0 == me.emo) {
+                    furthest = furthest.max(gap((me.x, me.y), (there[0].x, there[0].y)));
+                }
+                g = me.g;
+            }
+            let most = metres / METRE;
+            assert!(furthest > most - 1.2 && furthest < most + 0.7, "{c}, {metres} m: struck from {furthest:.1} squares, people reach {most:.1}");
+            tune::only_here(c, "basicFar", f64::NAN);
+        }
+        // nothing set: as it likes, but never beyond the game's own
+        assert!(cast().all(|c| kit(c).arm() <= kit(c).far) && kit("taurion").arm() == 1.9 && kit("ray").arm() == 13.0);
     }
 
     #[test]

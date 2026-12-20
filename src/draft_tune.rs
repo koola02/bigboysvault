@@ -37,6 +37,15 @@ pub fn get(key: &str, own: f64) -> f64 {
 pub fn put(key: &str, v: f64) {
     NOW.write().unwrap().insert(key.into(), v);
 }
+#[cfg(test)]
+thread_local! {
+    static HERE: std::cell::RefCell<Map> = const { std::cell::RefCell::new(BTreeMap::new()) };
+}
+/// (for a check: one of a character's stats as if the admins had set it, for this check alone; not a number: no more)
+#[cfg(test)]
+pub fn only_here(id: &str, key: &str, v: f64) {
+    HERE.with_borrow_mut(|h| if v.is_nan() { h.remove(&format!("{id}.{key}")) } else { h.insert(format!("{id}.{key}"), v) });
+}
 /// The same, between these two whatever was set: where the server's own sums would break.
 pub fn within(key: &str, own: f64, least: f64, most: f64) -> f64 {
     get(key, own).clamp(least, most)
@@ -62,6 +71,10 @@ pub fn people(all: Value) {
 }
 /// One of a character's stats, if the admins set it.
 pub fn stat(id: &str, key: &str) -> Option<f64> {
+    #[cfg(test)]
+    if let Some(v) = HERE.with_borrow(|h| h.get(&format!("{id}.{key}")).copied()) {
+        return Some(v);
+    }
     PEOPLE.read().ok()?.get(id)?.get(key).copied()
 }
 
