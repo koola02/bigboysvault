@@ -157,14 +157,14 @@ mod tests {
         for id in ["ray", "emissary", "yuna"] {
             assert_eq!(of(id, BASIC).magic, 100.0, "{id}");
         }
-        for id in ["kaede", "russguy"] {
+        for id in ["kaede", "russguy", "nerea"] {
             assert!(of(id, BASIC).magic == 0.0 && of(id, SECOND).magic < 50.0, "{id}");
         }
         for id in ["felis", "reaper"] {
             let all: f64 = (0..3).map(|k| of(id, k).magic).sum();
             assert!(all > 60.0 && all < 240.0 && crit(id) >= 20.0, "{id}");
         }
-        assert!(crit("kaede") > crit("russguy") && crit("ray") == 5.0);
+        assert!(crit("kaede") > crit("nerea") && crit("nerea") > crit("russguy") && crit("ray") == 5.0);
         // every attack that does harm can be critical, a second attack and a super seldom
         for (id, p) in &DATA.people {
             for (k, a) in [(SECOND, &p.second), (2, &p.power)] {

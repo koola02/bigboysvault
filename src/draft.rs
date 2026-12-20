@@ -257,7 +257,7 @@ pub fn load(c: &rusqlite::Connection) -> rusqlite::Result<Library> {
 /// The owner, 7 Dec 2026: "Deploy kaede in the game draft first so i can check there. Deploy the rest of the 2d characters
 /// as well there so i can decide. In the game menu, list all of them there as well with their image and name, and an
 /// option for me to edit their name and height". All are 3D models now (static/draft-people). Each: id, name.
-const PEOPLE: [(&str, &str); 8] = [
+const PEOPLE: [(&str, &str); 9] = [
     ("kaede", "Kaede"),
     ("russguy", "Uzuke"),
     ("felis", "Sora"),
@@ -270,10 +270,23 @@ const PEOPLE: [(&str, &str); 8] = [
     ("ray", "Kairi"),
     // (the owner, 12 Dec 2026) the White Emissary, a mage who hovers and calls four shadows (GPTcode/3d/out/white_emissary; the shadows are static/draft-people/shade_*.glb)
     ("emissary", "Emisari"),
+    // (the owner, 20 Dec 2026) Nerea, the Tide Archer (VaultWarUnity docs/NEREA-DESIGN.md; GPTcode/3d/out/nerea). Last in the list: see NEREA
+    ("nerea", "Nerea"),
 ];
+/// Is Nerea's own model here (static/draft-people/nerea.glb, nerea-face.webp, static/draft-falls/nerea.glb)? Till then nobody meets her: she is in no list and no AI player is her.
+pub const NEREA: bool = false;
+/// Is she in the game? To try her before her own model is there, a copy of the server is started with NEREA_STANDIN=1: then she wears Kaede's. (The checks have her as well.) Never set on the live site.
+pub fn nerea() -> bool {
+    static TRIED: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var("NEREA_STANDIN").is_ok_and(|v| v == "1"));
+    NEREA || cfg!(test) || *TRIED
+}
+/// The game's own people who are in it.
+fn cast() -> impl Iterator<Item = (&'static str, &'static str)> {
+    PEOPLE.into_iter().filter(|p| p.0 != "nerea" || nerea())
+}
 /// Who can be picked for a match (src/draft_live.rs).
-pub fn playable() -> [&'static str; 8] {
-    PEOPLE.map(|p| p.0)
+pub fn playable() -> Vec<&'static str> {
+    cast().map(|p| p.0).collect()
 }
 /// The old picture characters (the owner, 12 Dec 2026: "delete the old characters from the menu"): the uploaded trainers leave the library too.
 const GONE: [&str; 5] = ["origkai", "origcoral", "origtobin", "origwren", "orighale"];
@@ -298,6 +311,8 @@ const YUNA_STEPS: (f64, f64) = (0.4831, 2.2162);
 const KAIRI_STEPS: (f64, f64) = (0.4865, 2.4);
 /// The White Emissary hovers: how far she goes in one round of her hovering moves (3d/out/white_emissary/game/em_moves.py).
 const EMISSARY_STEPS: (f64, f64) = (2.8, 7.9);
+/// Nerea's: quiet whole soles, and a long, low run as over wet rock (docs/NEREA-DESIGN.md; to be measured on her own moves). In another's body she goes by that one's.
+const NEREA_STEPS: (f64, f64) = (0.49, 2.3);
 
 fn steps(id: &str) -> (f64, f64) {
     match id {
@@ -308,6 +323,7 @@ fn steps(id: &str) -> (f64, f64) {
         "yuna" => YUNA_STEPS,
         "emissary" => EMISSARY_STEPS,
         "ray" => KAIRI_STEPS,
+        "nerea" if NEREA => NEREA_STEPS,
         _ => KAEDE_STEPS,
     }
 }
@@ -341,13 +357,13 @@ impl Person {
 
 /// The game's own people, with the owner's names and heights.
 fn people(edits: &Edits) -> Vec<Asset> {
-    PEOPLE
-        .iter()
-        .map(|&(id, name)| {
+    cast()
+        .map(|(id, name)| {
             let p = edits.get(id).and_then(Person::clean).unwrap_or(Person { id: String::new(), name: name.into(), size: match id { "russguy" => 1.324, "taurion" => 1.765, _ => 1.25 }, stats: Stats::default() });
             // (release 157, the owner's table, 10 Dec 2026: Kaede, Uzuke, Sora, Kurohime) a name the menu kept from before is the new one now
             let p = if RETIRED.iter().any(|&(i, old)| i == id && p.name.eq_ignore_ascii_case(old)) { Person { name: name.into(), ..p } } else { p };
-            let file = |tail: &str| format!("/static/draft-people/{id}{tail}?v={PEOPLE_V}");
+            let body = if id == "nerea" && !NEREA { "kaede" } else { id };
+            let file = |tail: &str| format!("/static/draft-people/{body}{tail}?v={PEOPLE_V}");
             Asset {
                 id: id.into(),
                 kind: "character".into(),
@@ -356,7 +372,7 @@ fn people(edits: &Edits) -> Vec<Asset> {
                 stats: p.stats,
                 url: String::new(),
                 model: file(".glb"),
-                face: format!("/static/draft-people/{id}-face.webp?v={FACE_V}"),
+                face: format!("/static/draft-people/{body}-face.webp?v={FACE_V}"),
                 cols: 1,
                 rows: 5,
                 dirs: ["down", "none", "none", "none", "none"].map(String::from).to_vec(),
@@ -718,6 +734,7 @@ mod tests {
         assert!(all[0].model.starts_with("/static/draft-people/kaede.glb?v="));
         assert!(all[PEOPLE.len()].face.is_empty(), "an uploaded character has no close-up of its own");
         assert!(all.iter().all(|a| a.id != "origkai"), "the old trainers are gone");
+        assert!(all.iter().any(|a| a.id == "nerea" && a.name == "Nerea" && a.model.contains("nerea") == NEREA), "in her own body or, in the checks, in Kaede's");
         for (a, p) in all.iter().zip(PEOPLE) {
             assert!(a.dirs.iter().all(|d| dir_ok(d)), "{}", p.0);
             for f in [&a.url, &a.model, &a.face] {

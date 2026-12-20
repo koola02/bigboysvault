@@ -1970,7 +1970,7 @@ mod tests {
     #[test]
     fn a_battle_of_ai_players_is_a_fight_with_every_attack() {
         let mut used: HashMap<String, HashMap<String, u32>> = HashMap::new();
-        for (pals, foes) in [(["yuna", "russguy", "kaede", "emissary"], ["felis", "reaper", "taurion", "ray"]), (["felis", "reaper", "taurion", "ray"], ["yuna", "russguy", "kaede", "emissary"])] {
+        for (pals, foes) in [(["yuna", "russguy", "kaede", "emissary"], ["felis", "reaper", "taurion", "ray"]), (["felis", "reaper", "taurion", "ray"], ["yuna", "russguy", "kaede", "emissary"]), (["nerea", "russguy", "yuna", "taurion"], ["nerea", "kaede", "reaper", "ray"])] {
             let (mut s, mut t) = (Stage::new(), Instant::now());
             let (a, b) = casual_with(&mut s, &mut t, &pals, &foes);
             let mut g: HashMap<u32, u32> = HashMap::new();
@@ -1981,7 +1981,7 @@ mod tests {
                 for p in s.players.values().filter(|p| p.bot.is_some()) {
                     if g.insert(p.k, p.s.g) != Some(p.s.g) {
                         let m = p.s.emo.split(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']).next().unwrap().to_string();
-                        let m = if p.s.emo.starts_with("attack_power_h") { "HEAL".into() } else if p.s.emo.starts_with("attack_power") { "attack_power".into() } else if p.s.emo.starts_with("attack_call") { "attack_call".into() } else if p.s.emo.starts_with("attack_string") { "attack_string".into() } else { m };
+                        let m = if p.s.emo.starts_with("attack_power_h") { "HEAL".into() } else if p.s.emo.starts_with("attack_power") { "attack_power".into() } else if p.s.emo.starts_with("attack_call") { "attack_call".into() } else if p.s.emo.starts_with("attack_string") { "attack_string".into() } else if p.s.emo.starts_with("attack_tide") { "attack_tide".into() } else { m };
                         *used.entry(p.s.c.clone()).or_default().entry(m).or_default() += 1;
                     }
                 }
@@ -1996,7 +1996,7 @@ mod tests {
         for (c, l) in &used {
             println!("{c} {l:?}");
         }
-        for (c, two) in [("kaede", "attack_laser"), ("russguy", "attack_omni"), ("felis", "attack_pounce"), ("reaper", "attack_reap"), ("taurion", "attack_grow"), ("yuna", "attack_string"), ("ray", "attack_orb"), ("emissary", "attack_call")] {
+        for (c, two) in [("kaede", "attack_laser"), ("russguy", "attack_omni"), ("felis", "attack_pounce"), ("reaper", "attack_reap"), ("taurion", "attack_grow"), ("yuna", "attack_string"), ("ray", "attack_orb"), ("emissary", "attack_call"), ("nerea", "attack_tide")] {
             let n = |m: &str| used.get(c).and_then(|l| l.get(m)).copied().unwrap_or(0);
             assert!(n(two) >= 3 && n("attack_power") + n("HEAL") >= 3, "{c} {:?}", used.get(c));
         }
@@ -2471,6 +2471,111 @@ mod tests {
         println!("the side that took him first won {} of {}; taken {:.1} times a battle, {} of {n} by the side that was behind; a battle is {:.1} min (middle)", first[1], first[0] + first[1], n as f64 / f64::from(many), behind, all[all.len() / 2]);
     }
 
+    /// Whole battles of ten AI players, one of them somebody (HERO, else Nerea) who is in it once, the other nine drawn by lot from the rest, nobody twice on a side; every line-up is fought twice, the second time from the other ends of the map. How
+    /// often each hero's side wins, counted where only one side has them: `HERO_PAIRS=500 cargo test --release how_the_heroes_decide -- --ignored --nocapture` (by itself; TUNE="c.nerea.hp=110,..." sets numbers for all).
+    #[test]
+    #[ignore]
+    fn how_the_heroes_decide() {
+        for (k, v) in std::env::var("TUNE").unwrap_or_default().split(',').filter_map(|s| s.split_once('=')) {
+            crate::draft_tune::put(k, v.parse().unwrap());
+        }
+        let (pairs, first): (u32, u32) = (std::env::var("HERO_PAIRS").ok().and_then(|s| s.parse().ok()).unwrap_or(60), std::env::var("HERO_FROM").ok().and_then(|s| s.parse().ok()).unwrap_or(0));
+        let hero: &'static str = std::env::var("HERO").map_or("nerea", |s| s.leak());
+        let all: Vec<&'static str> = draft_bot::cast().filter(|c| *c != hero).collect();
+        // who wins (0 the blue side, 1 the red), after how many minutes, and the hero's kills, falls and helps
+        let one = |seed: u32, turned: bool| {
+            let mut dice = u64::from(seed) * 0x9E37_79B9_7F4A_7C15 + 0x1234_5678_9ABC_DEF1;
+            let mut roll = |n: usize| {
+                dice ^= dice << 13;
+                dice ^= dice >> 7;
+                dice ^= dice << 17;
+                ((dice >> 20) % n as u64) as usize
+            };
+            let mut sides: [Vec<&'static str>; 2] = [vec![hero], vec![]];
+            for side in &mut sides {
+                while side.len() < 5 {
+                    let c = all[roll(all.len())];
+                    if !side.contains(&c) {
+                        side.push(c);
+                    }
+                }
+                for i in (1..5).rev() {
+                    side.swap(i, roll(i + 1));
+                }
+            }
+            if turned {
+                sides.swap(0, 1);
+            }
+            let (mut s, t) = (Stage::new(), Instant::now());
+            s.join("aaa".into(), Some(1), "Ana".into(), String::new(), t);
+            let (mut mem, mut me) = (vec![(1, 2)], 0);
+            for i in 0..10u32 {
+                let (k, c) = (draft_bot::AI + 1 + i + seed % 100_000 * 16, sides[(i % 2) as usize][(i / 2) as usize]);
+                if c == hero {
+                    me = k;
+                }
+                let live = Live { c: c.into(), r: "m7".into(), m: "stand".into(), h: Some(100.0), ..Default::default() };
+                let p = Player { k, who: None, name: draft_bot::name(c).into(), pic: String::new(), at: t, checked: t, hurt: 0.0, shurt: [0.0; SHADES], dark: [None; SHADES], slow: 0, push: (0, 0.0, 0.0), mend: 0.0, chill: 0, cold: (0.0, 0.0), cover: (0, 0.0, 0.0), crits: (0, 0), spoke: None, camp: None, bot: Some(Brain::new(1, k)), away: false, stand: None, last: t, fell: None, s: live };
+                s.players.insert(format!("ai {k}"), p);
+                mem.push((k, (i % 2) as u8));
+            }
+            s.matches.insert(7, Match { mode: "custom".into(), host: 1, mem, inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: None, rd: vec![], began: true });
+            let mut end = (None, 40.0, [0.0; 3]);
+            for j in 0..24_000u32 {
+                let now = t + Duration::from_millis(100 * u64::from(j));
+                let told = s.tick("aaa", Live { r: "m7".into(), y: 134.0, h: Some(0.0), ..at(73.0) }.clean(), now).unwrap();
+                if j == 0 {
+                    s.wars.get_mut("m7").unwrap().shop.luck(u64::from(seed) + 5);
+                }
+                let won = s.wars["m7"].won;
+                if won.is_some() || j == 23_999 {
+                    let kd = told["war"]["kd"].as_array().and_then(|l| l.iter().find(|q| q[0].as_u64() == Some(u64::from(me))).cloned()).unwrap_or(Value::Null);
+                    end = (won.map(|w| w.0), f64::from(j) / 600.0, [4, 5, 6].map(|i| kd[i].as_f64().unwrap_or(0.0)));
+                    break;
+                }
+            }
+            (sides, end)
+        };
+        let next = std::sync::atomic::AtomicU32::new(0);
+        let (one, next) = (&one, &next);
+        let played: Vec<_> = std::thread::scope(|s| {
+            let l: Vec<_> = (0..6).map(|_| s.spawn(move || {
+                let mut l = Vec::new();
+                loop {
+                    let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    if i >= pairs * 2 {
+                        return l;
+                    }
+                    l.push(one(first + i / 2, i % 2 == 1));
+                }
+            })).collect();
+            l.into_iter().flat_map(|h| h.join().unwrap()).collect()
+        });
+        let (mut of, mut blue, mut none, mut long, mut did): (std::collections::BTreeMap<&str, (u32, u32)>, u32, u32, f64, [f64; 3]) = (Default::default(), 0, 0, 0.0, [0.0; 3]);
+        for (sides, (won, min, kd)) in &played {
+            long += min;
+            (0..3).for_each(|i| did[i] += kd[i]);
+            let Some(w) = won else {
+                none += 1;
+                continue;
+            };
+            blue += u32::from(*w == 0);
+            for c in all.iter().copied().chain([hero]) {
+                let has = [0, 1].map(|b| sides[b].contains(&c));
+                if has[0] != has[1] {
+                    let e = of.entry(c).or_default();
+                    (e.0, e.1) = (e.0 + u32::from(has[usize::from(*w)]), e.1 + 1);
+                }
+            }
+        }
+        let n = played.len() as f64;
+        println!("{} battles, {none} without an end, {:.1} min each; blue wins {:.1}%; {hero} a battle: {:.1?} (kills, falls, helps as the page has them)", played.len(), long / n, 100.0 * f64::from(blue) / (n - f64::from(none)), did.map(|d| d / n));
+        for (c, (w, n)) in of {
+            let (p, n) = (f64::from(w) / f64::from(n), f64::from(n));
+            println!("  {c:9} {:.1}% of {n}, give or take {:.1}", p * 100.0, 196.0 * (p * (1.0 - p) / n).sqrt());
+        }
+    }
+
     /// Through the pages' own messages: a person's blows, holds and blessing, an AI player beside them who is struck, and what everybody is told.
     #[test]
     fn the_ape_titan_by_message() {
@@ -2771,14 +2876,13 @@ mod tests {
             assert!(m.free(k, c) && all[..i].iter().all(|x| !m.free(k, x)), "what is picked is gone, for both sides");
             m.choose(k, c, t);
         }
-        // ten players, eight characters: the last two have one their own side doesn't
-        assert_eq!(m.turn(), Some(5));
+        // ten players, nine characters: the last has one their own side doesn't
+        assert_eq!((all.len(), m.turn()), (9, Some(10)));
         let side = |m: &Match, t: u8| m.picks.iter().filter(|p| m.mem.iter().any(|x| x.0 == p.0 && x.1 == t)).map(|p| p.1.clone()).collect::<Vec<_>>();
-        assert!(all.iter().all(|c| m.free(5, c) != side(&m, 0).contains(&c.to_string())));
+        assert!(all.iter().all(|c| m.free(10, c) != side(&m, 1).contains(&c.to_string())));
         // somebody who leaves has no turn any more
-        m.mem.retain(|x| x.0 != 5);
-        assert_eq!(m.turn(), Some(10));
         m.mem.retain(|x| x.0 != 10);
+        assert_eq!(m.turn(), None);
         m.check(t, &HashMap::new());
         assert!(m.wait.is_some() && !m.began);
     }

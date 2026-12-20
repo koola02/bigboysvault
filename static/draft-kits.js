@@ -18,7 +18,8 @@ export const DATA = /*{*/ {
     "reaper": {"mdef": 4, "crit": 25, "basic": {"pen": 10}, "second": {"magic": 40, "breaks": 15, "lasts": 2, "crits": 15}, "power": {"magic": 70, "finish": 20, "under": 40, "crits": 10}},
     "ray": {"mdef": 6, "crit": 5, "basic": {"magic": 100}, "second": {"magic": 100, "mbreaks": 20, "lasts": 3, "crits": 5}, "power": {"magic": 100, "mpen": 20, "crits": 5}},
     "emissary": {"mdef": 6, "crit": 5, "basic": {"magic": 100, "slow": 15, "secs": 1}, "second": {}, "power": {}},
-    "yuna": {"mdef": 8, "crit": 5, "basic": {"magic": 100, "weak": 10, "lasts": 2}, "second": {}, "power": {}}
+    "yuna": {"mdef": 8, "crit": 5, "basic": {"magic": 100, "weak": 10, "lasts": 2}, "second": {}, "power": {}},
+    "nerea": {"mdef": 4, "crit": 20, "basic": {"pen": 10}, "second": {"magic": 20, "slow": 30, "secs": 1.5, "crits": 10}, "power": {"magic": 50, "slow": 40, "secs": 1.5, "crits": 10}}
   },
   "shades": [["spear", {"pen": 20, "crits": 5}], ["great", {"weak": 15, "lasts": 2, "crits": 5}], ["warlock", {"magic": 100, "slow": 20, "secs": 1, "crits": 5}], ["monk", {"magic": 50, "crits": 5}]]
 } /*}*/;

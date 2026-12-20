@@ -134,7 +134,7 @@ impl Kit {
         self.far < 3.0
     }
 }
-const KITS: [Kit; 8] = [
+const KITS: [Kit; 9] = [
     Kit { id: "kaede", name: "AI Kaede", basic: &[("attack_aim", 4.0, 0.67)], far: 15.0, taken: 1.0, speed: 5.0, stats: [6.0, 5.0, 5.0, 5.0], said: [4.0, 32.0, 45.0], mana: [100.0, 3.0, 20.0, 35.0] },
     Kit {
         id: "russguy",
@@ -161,13 +161,45 @@ const KITS: [Kit; 8] = [
     Kit { id: "yuna", name: "AI Yuna", basic: &[("attack_shear1", 8.0, 1.4)], far: 12.0, taken: 0.86, speed: 4.8, stats: [4.0, 6.0, 7.0, 4.0], said: [5.0, 0.0, 0.0], mana: [120.0, 4.5, 25.0, 45.0] },
     Kit { id: "ray", name: "AI Kairi", basic: &[("attack_volt", 10.8, 1.2)], far: 13.0, taken: 1.04, speed: 5.0, stats: [5.5, 4.0, 5.0, 5.0], said: [6.0, ORB, 10.0], mana: [120.0, 4.0, 30.0, 45.0] },
     Kit { id: "emissary", name: "AI Emisari", basic: &[("attack_fan", 10.0, 1.7)], far: 12.0, taken: 1.0, speed: 5.0, stats: [5.5, 5.0, 5.0, 5.0], said: [5.0, 0.0, 0.0], mana: [120.0, 4.0, 30.0, 45.0] },
+    // (the owner, 20 Dec 2026) Nerea, the Tide Archer: two arrows and a third that hits harder
+    Kit { id: "nerea", name: "AI Nerea", basic: &[("attack_loose1", 8.0, 0.9), ("attack_loose2", 8.0, 0.9), ("attack_loose3", 12.0, 1.0)], far: 16.0, taken: 1.04, speed: 5.0, stats: [6.0, 4.0, 5.0, 5.0], said: [8.0, tide::FULL, tide::SEVENTH], mana: [100.0, 3.0, 20.0, 35.0] },
 ];
+/// Nerea's two skills in numbers, the same as on the page (static/draft-nerea.js TIDE and WAVES; VaultWarUnity docs/NEREA-DESIGN.md).
+pub mod tide {
+    /// Moonpull: what a tap takes and what a full draw does, how long that is, how far both go, how fast; how far beside its line it touches; what is left of it after each body, and at least; how fast she is meanwhile.
+    pub const TAP: f64 = 14.0;
+    pub const FULL: f64 = 34.0;
+    pub const DRAW: f64 = 0.9;
+    pub const FAR: (f64, f64) = (14.0, 27.0);
+    pub const FAST: (f64, f64) = (34.0, 48.0);
+    pub const WIDE: f64 = 0.45;
+    pub const THROUGH: (f64, f64) = (0.85, 0.55);
+    pub const SLOW: f64 = 0.65;
+    pub const AGAIN: f64 = 10.0;
+    /// The Seventh Wave: when the arrow leaves, how fast it is, how long the sea is still before the last one; what the small ones take, how wide, how many of them one body can meet; what the seventh takes, how wide, how far it drags.
+    pub const SEND: f64 = 1.15;
+    pub const FLY: f64 = 22.0;
+    pub const STILL: f64 = 0.3;
+    pub const SMALL: f64 = 8.0;
+    pub const SMALL_WIDE: f64 = 1.2;
+    pub const MOST: u8 = 2;
+    pub const SEVENTH: f64 = 40.0;
+    pub const SEVENTH_WIDE: f64 = 2.9;
+    pub const DRAG: f64 = 2.2;
+    /// How much of a full draw `t` seconds are.
+    pub fn drawn(t: f64) -> f64 {
+        (t / DRAW).clamp(0.0, 1.0)
+    }
+    pub fn between(a: (f64, f64), k: f64) -> f64 {
+        a.0 + (a.1 - a.0) * k
+    }
+}
 fn kit(id: &str) -> &'static Kit {
     KITS.iter().find(|k| k.id == id).unwrap_or(&KITS[0])
 }
 /// Who an AI can be.
 pub fn cast() -> impl Iterator<Item = &'static str> {
-    KITS.iter().map(|k| k.id)
+    KITS.iter().map(|k| k.id).filter(|id| *id != "nerea" || crate::draft::nerea())
 }
 pub fn name(id: &str) -> &'static str {
     KITS.iter().find(|k| k.id == id).map_or("AI Player", |k| k.name)
@@ -218,7 +250,7 @@ pub struct Body {
 pub fn cast_of(emo: &str) -> u8 {
     if emo.starts_with("attack_power") {
         2
-    } else if ["attack_laser", "attack_orb", "attack_string", "attack_pounce", "attack_omni", "attack_call"].iter().any(|s| emo.starts_with(s)) {
+    } else if ["attack_laser", "attack_orb", "attack_string", "attack_pounce", "attack_omni", "attack_call", "attack_bend", "attack_tide"].iter().any(|s| emo.starts_with(s)) {
         1
     } else {
         0
@@ -281,6 +313,19 @@ enum Extra {
     Push(f64, (f64, f64)),
     Stun(f64),
     Crows,
+    /// Nerea's waves: one of the six (nobody meets more than two of one arrow's, and which arrow it is: when it was sent), and the seventh, which drags whoever is in it so far to its middle.
+    Wave(f64),
+    Ebb(f64),
+}
+/// Nerea's drawn arrow in the air: where it is, which way, how far it still goes, how fast, what it takes from the next it meets, and whom it has met.
+struct Arrow {
+    at: (f64, f64),
+    way: f64,
+    left: f64,
+    fast: f64,
+    d: f64,
+    least: f64,
+    had: Vec<Ref>,
 }
 /// What its blows have done this moment.
 #[derive(Default)]
@@ -372,6 +417,8 @@ enum What {
     Claws,
     /// Yuna: her string.
     Thread,
+    /// Nerea: the bow is being drawn, for so long.
+    Bend(f64),
 }
 struct Doing {
     what: What,
@@ -444,6 +491,9 @@ pub struct Brain {
     goal: usize,
     search: f64,
     shots: Vec<Shot>,
+    /// Nerea's drawn arrows in the air; whom her small waves have met, and of which arrow.
+    arrows: Vec<Arrow>,
+    wet: Vec<(Ref, f64)>,
     dice: u32,
     turn: f64,
     mend: f64,
@@ -654,6 +704,7 @@ fn burst_of(id: &str) -> Option<Burst> {
         "russguy" => Burst { send: 0.66, busy: 1.6, fly: |d| 0.6 + (d * 0.026).min(0.62), wide: |_| 2.05, far: 16.0 },
         "taurion" => Burst { send: 1.3, busy: 1.9, fly: |d| 0.38 + (d * 0.032).min(0.8), wide: |_| 6.5, far: 16.0 },
         "reaper" => Burst { send: 1.3, busy: 1.5, fly: |d| 1.25 * (d / 13.0).clamp(0.35, 1.7), wide: |_| 2.0, far: 17.0 },
+        "nerea" => Burst { send: tide::SEND, busy: 1.6, fly: |d| d / tide::FLY + tide::STILL, wide: |_| tide::SEVENTH_WIDE - 0.35, far: 20.0 },
         _ => return None,
     })
 }
@@ -661,7 +712,7 @@ fn burst_of(id: &str) -> Option<Burst> {
 /// The battle spell each takes: to slip away or finish somebody, to strike faster, to give the blows back, to be free again, or a shield.
 fn spell_of(id: &str) -> &'static str {
     match id {
-        "kaede" | "felis" | "ray" => "flicker",
+        "kaede" | "felis" | "ray" | "nerea" => "flicker",
         "reaper" => "inspire",
         "russguy" | "taurion" => "vengeance",
         "yuna" => "purify",
@@ -797,6 +848,8 @@ impl Brain {
             goal: 0,
             search: 0.0,
             shots: Vec::new(),
+            arrows: Vec::new(),
+            wet: Vec::new(),
             dice: k.wrapping_mul(2_654_435_761) | 1,
             turn: 1.0,
             mend: 0.0,
@@ -879,6 +932,7 @@ impl Brain {
         (self.doing, self.cat, self.pin, self.called, self.haul, self.caught) = (None, None, None, None, None, None);
         (self.thrown, self.grown, self.held, self.mending, self.healing, self.drag) = ((0.0, 0.0), 0.0, 0.0, (0.0, 1.0), (0.0, 0.0), (0.0, 1.0));
         self.shots.clear();
+        self.arrows.clear();
         self.shades.clear();
         self.fates.clear();
         self.path.clear();
@@ -1157,6 +1211,19 @@ impl Brain {
                     Vec::new()
                 }
                 Aim::One(r) => foes.iter().filter(|f| f.m.who == r && gap(f.at(), x.spot) <= x.wide + f.wide).copied().collect(),
+                Aim::Round if matches!(x.extra, Extra::Wave(_)) => {
+                    let Extra::Wave(one) = x.extra else { continue };
+                    let wet = &mut self.wet;
+                    wet.retain(|w| one - w.1 < 10.0);
+                    let mut l = Vec::new();
+                    for f in foes.iter().filter(|f| gap(f.at(), x.spot) <= x.wide + 0.24 + f.wide) {
+                        if wet.iter().filter(|w| **w == (f.m.who, one)).count() < usize::from(tide::MOST) {
+                            wet.push((f.m.who, one));
+                            l.push(*f);
+                        }
+                    }
+                    l
+                }
                 Aim::Round => foes.iter().filter(|f| gap(f.at(), x.spot) <= x.wide + 0.35 + f.wide).copied().collect(),
             };
             for f in &hit {
@@ -1169,7 +1236,14 @@ impl Brain {
                     }
                     Extra::Stun(s) => out.fates.push((q, 0.0, Fate::Hold(s))),
                     Extra::Crows => out.slow.push(q),
-                    Extra::None => {}
+                    // (the water runs back to the middle, and nobody past it)
+                    Extra::Ebb(far) => {
+                        let (a, l) = (toward(f.at(), x.spot), (gap(f.at(), x.spot) - 0.3).clamp(0.0, far));
+                        if l > 0.05 && !crate::draft_ape::is(q) {
+                            out.push.push((q, a.cos() * l, a.sin() * l));
+                        }
+                    }
+                    Extra::Wave(_) | Extra::None => {}
                 }
             }
             // the Reaper comes down where her crows do, a step short of it
@@ -1190,6 +1264,26 @@ impl Brain {
             }
         }
 
+        // Nerea's drawn arrows fly on, through whoever is in their way; rock stops them
+        for mut a in std::mem::take(&mut self.arrows) {
+            let go = (a.fast * dt).min(a.left);
+            let (c, s) = (a.way.cos(), a.way.sin());
+            let to = (a.at.0 + c * go, a.at.1 + s * go);
+            let on = |f: &Foe| (f.m.x - a.at.0) * c + (f.m.y - a.at.1) * s;
+            let mut l: Vec<Foe> = foes.iter().filter(|f| !a.had.contains(&f.m.who) && (-0.3..go + 0.1).contains(&on(f)) && ((f.m.y - a.at.1) * c - (f.m.x - a.at.0) * s).abs() < tide::WIDE + 0.24 + f.wide).copied().collect();
+            l.sort_by(|p, q| on(p).total_cmp(&on(q)));
+            for f in l {
+                out.hits.push((f.m.who, a.d * hard, SECOND));
+                a.had.push(f.m.who);
+                a.d = (a.d * tide::THROUGH.0).max(a.least);
+            }
+            a.left -= go;
+            if a.left > 0.05 && high(to.0, to.1) < high(a.at.0, a.at.1) + 1.2 {
+                a.at = to;
+                self.arrows.push(a);
+            }
+        }
+
         // Emisari's shadows go on by themselves
         if !self.shades.is_empty() {
             let (marks, mut hits) = (foes.iter().map(|f| f.m).collect::<Vec<_>>(), Vec::new());
@@ -1202,7 +1296,7 @@ impl Brain {
         }
         me.sh = self.shades.iter().map(|q| (q.kind as u8, q.x, q.y, 0.0, q.f, u8::from(q.run), q.hp, q.n, q.act)).collect();
         let soon = 1.0 - s.bag.cd / 100.0;
-        let (again, reload) = (kit.own("again", AGAIN) * soon, kit.own("reload", if matches!(kit.id, "kaede" | "russguy" | "taurion" | "reaper") { RELOAD_BLOW } else { RELOAD }) * soon);
+        let (again, reload) = (kit.own("again", if kit.id == "nerea" { tide::AGAIN } else { AGAIN }) * soon, kit.own("reload", if matches!(kit.id, "kaede" | "russguy" | "taurion" | "reaper" | "nerea") { RELOAD_BLOW } else { RELOAD }) * soon);
         let cool = |kind: u8| s.ranks.map_or(1.0, |r| crate::draft_kits::sooner(kit.id, kind, r));
         let (again, reload) = (again * cool(1), reload * cool(2));
         // (its super is still locked)
@@ -1301,6 +1395,7 @@ impl Brain {
         pace *= if t < self.drag.0 { self.drag.1 } else { 1.0 };
         pace *= cat.map_or(1.0, |c| (0.5 - c * 0.07).max(0.3));
         pace *= if self.doing.as_ref().is_some_and(|d| d.what == What::Storm && d.t > 0.78) { 1.8 } else { 1.0 };
+        pace *= if self.doing.as_ref().is_some_and(|d| matches!(d.what, What::Bend(_))) { tide::SLOW } else { 1.0 };
         let anger = if self.cat.is_some() { 1.0 + tune::get("c.felis.fury", 20.0) / 100.0 } else { 1.0 };
         let dark = if self.called == Some(true) { 1.0 + tune::get("c.emissary.fan", 60.0) / 100.0 } else { 1.0 };
         let n = Now { kit, k, side, sides, foes: &foes, mates: &mates, hits: [basic * anger * dark, second, power], mend: s.ranks.map_or(1.0, |r| crate::draft_kits::grown(2, r)), quick, go: dt * pace, dt, free: &free, towers, aims: s.aims, ape, at: (me.x, me.y), plus: s.plus, lane: lane_of(k, side, s.all), wave: &wave, theirs: &theirs, tower: reach_of_tower(), hp: self.hp };
@@ -1488,6 +1583,13 @@ impl Brain {
         me.z = 0.0;
         if d.what == What::Storm {
             act(me, "neutral");
+        }
+        // (the bow let down again: nothing is spent)
+        if matches!(d.what, What::Bend(_)) {
+            act(me, "attack_ease");
+            self.mp = (self.mp + self.mana[2] / self.mana[0]).min(1.0);
+            self.two = self.t + 0.5;
+            return;
         }
         self.over(&d, again, reload);
     }
@@ -1741,6 +1843,29 @@ impl Brain {
                 }
                 done = t >= 2.05;
             }
+            What::Bend(long) => {
+                // (she walks on meanwhile, slowly, and stays turned to them)
+                busy = false;
+                if let Some(f) = n.foe(d.who) {
+                    d.to = f.at();
+                    d.was = f.v;
+                }
+                if t >= long {
+                    let k = tide::drawn(t);
+                    let (far, fast) = (n.kit.reach("secondFar", tide::FAR.1) * tide::between((tide::FAR.0 / tide::FAR.1, 1.0), k), tide::between(tide::FAST, k));
+                    // ahead of whoever runs, by half of it: who turns round is missed
+                    let lead = gap(at, d.to) / fast * 0.5 + 0.05;
+                    let to = (d.to.0 + d.was.0 * lead, d.to.1 + d.was.1 * lead);
+                    me.f = toward(at, to);
+                    let end = (at.0 + me.f.cos() * far, at.1 + me.f.sin() * far);
+                    act(me, &at_spot("attack_tide", end));
+                    let harm = tide::between((tide::TAP, tide::FULL), k) * second;
+                    self.arrows.push(Arrow { at, way: me.f, left: far, fast, d: harm, least: harm * tide::THROUGH.1, had: Vec::new() });
+                    self.still = self.t + 0.25;
+                    self.ready = self.ready.max(self.t + 0.5);
+                    done = true;
+                }
+            }
         }
         if done {
             // (the cat's and the shadows' waits begin when those are gone)
@@ -1885,12 +2010,21 @@ impl Brain {
                     "russguy" => Extra::Push(2.6, spot),
                     "taurion" => Extra::Push(3.2, spot),
                     "reaper" => Extra::Crows,
+                    "nerea" => Extra::Ebb(tide::DRAG),
                     _ => Extra::None,
                 };
                 let lands = b.send + (b.fly)(l);
                 self.begin(me, What::Sign(if id == "reaper" { lands + 0.1 } else { b.busy }), false, who, spot);
                 act(me, &at_spot("attack_power", spot));
                 self.shots.push(Shot { at: t + lands, to: Aim::Round, d: harm, spot, wide: (b.wide)(l), extra, kind: SUPER });
+                // (six waves after her arrow, one at each seventh of its way)
+                if id == "nerea" {
+                    for i in 1..=6 {
+                        let u = f64::from(i) / 7.0;
+                        let p = (at.0 + (spot.0 - at.0) * u, at.1 + (spot.1 - at.1) * u);
+                        self.shots.push(Shot { at: t + tide::SEND + l * u / tide::FLY + 0.05, to: Aim::Round, d: tide::SMALL * n.hits[2], spot: p, wide: tide::SMALL_WIDE, extra: Extra::Wave(t), kind: SUPER });
+                    }
+                }
                 return true;
             }
         }
@@ -1947,6 +2081,16 @@ impl Brain {
                 self.begin(me, What::Thread, true, f.m.who, f.at());
                 act(me, &at_who("attack_string", false, q));
                 return true;
+            }
+            // the drawn arrow: at somebody well off, best with a second one behind them; a short draw at whoever is close already, for it slows them
+            "nerea" if two && see && d < far - 3.0 && left > 10.0 => {
+                let a = toward(at, f.at());
+                let behind = n.foes.iter().filter(|q| q.m.who != f.m.who && q.great() && { let (x, y) = (q.m.x - at.0, q.m.y - at.1); let on = x * a.cos() + y * a.sin(); on > 1.0 && on < far && (y * a.cos() - x * a.sin()).abs() < 1.2 }).count();
+                if behind > 0 || held || d < 6.0 || left < 45.0 || tired_two > 0.25 {
+                    self.begin(me, What::Bend(if d < 5.0 { 0.45 } else { tide::DRAW }), true, f.m.who, f.at());
+                    act(me, "attack_bend");
+                    return true;
+                }
             }
             "ray" => {
                 if two && see && d < 16.0 && left > 18.0 && !self.weak {
@@ -2314,8 +2458,8 @@ impl Brain {
         self.healing.0 = 0.0;
         act(me, mv);
         let (blade, quick) = (n.kit.blade(), n.quick.max(1.0));
-        let after = if !blade { 0.25 + d * 0.03 } else if n.kit.id == "taurion" { 0.45 / quick } else { 0.28 / quick };
-        let extra = if l.len() > 2 && i + 1 == l.len() { Extra::Push(1.8, (me.x, me.y)) } else { Extra::None };
+        let after = if n.kit.id == "nerea" { (if i == 2 { 0.4 } else { 0.3 }) / quick + d / 38.0 } else if !blade { 0.25 + d * 0.03 } else if n.kit.id == "taurion" { 0.45 / quick } else { 0.28 / quick };
+        let extra = if blade && l.len() > 2 && i + 1 == l.len() { Extra::Push(1.8, (me.x, me.y)) } else { Extra::None };
         self.shots.push(Shot { at: t + after, to, d: hit * n.hits[0], spot, wide: if blade { 1.1 } else { 1.5 }, extra, kind: BASIC });
         let more = 1.0 + 0.5 * self.chance();
         (self.still, self.ready) = (t + if blade { 0.45 } else { 0.3 } / quick, t + rest * more / n.quick);
@@ -2516,11 +2660,11 @@ mod tests {
 
     #[test]
     fn each_uses_all_three_of_its_attacks() {
-        for (c, two) in [("kaede", "attack_laser"), ("russguy", "attack_omni"), ("felis", "attack_pounce"), ("reaper", "attack_reap1"), ("taurion", "attack_grow"), ("yuna", "attack_string_s_"), ("ray", "attack_orb4"), ("emissary", "attack_call_")] {
+        for (c, two) in [("kaede", "attack_laser"), ("russguy", "attack_omni"), ("felis", "attack_pounce"), ("reaper", "attack_reap1"), ("taurion", "attack_grow"), ("yuna", "attack_string_s_"), ("ray", "attack_orb4"), ("emissary", "attack_call_"), ("nerea", "attack_tide_")] {
             let (moves, harm, fates) = minute(c, 90.0);
             let n = |s: &str| moves.iter().filter(|m| m.starts_with(s)).count();
             println!("{c}: {harm:.0} {moves:?}");
-            assert!((2..=4).contains(&n(two).min(if c == "reaper" { 4 } else { 9 })), "{c} its second, each time it is back: {moves:?}");
+            assert!((2..=4).contains(&n(two).min(if matches!(c, "reaper" | "nerea") { 4 } else { 9 })), "{c} its second, each time it is back: {moves:?}");
             // (Yuna's is for the hurt: nobody is, here; those two are nearly whole)
             if c != "yuna" {
                 assert!((1..=3).contains(&n("attack_power")), "{c} its super: {moves:?}");
@@ -2530,6 +2674,46 @@ mod tests {
             assert!(c != "ray" || fates.iter().any(|f| matches!(f, Fate::Hold(_))));
             assert!(moves.iter().all(|m| m.len() <= 24), "{moves:?}");
         }
+    }
+
+    /// Nerea's drawn arrow goes through everybody in its line, less through each; her seventh wave drags whoever is in it to its middle, and nobody meets more than two of the six.
+    #[test]
+    fn nereas_arrow_goes_through_and_her_wave_gathers() {
+        let k = AI + 1;
+        let (mut now, mut b) = (Instant::now(), Brain::new(1, k));
+        let mut me = Live { c: "nerea".into(), ..Default::default() };
+        b.step(&mut me, &scene(k, &[]), &Told::default(), now);
+        let spot = (0..W * 212).map(middle).filter(|p| p.0 > 10.0 && p.0 < 46.0 && p.1 > 10.0 && p.1 < 60.0 && (-1..16).all(|i| (-2..3).all(|j| open(cell(p.0 + f64::from(j), p.1 + f64::from(i))) == 255))).next().unwrap();
+        (me.x, me.y) = spot;
+        // three in one line, ten squares off and a little behind each other
+        let all: Vec<Body> = (0..3).map(|i| Body { hp: 100.0, ..body(1 + i, 1, spot.0, spot.1 + 10.0 + 1.5 * f64::from(i), 100.0) }).collect();
+        let (mut tide, mut sup, mut drags, mut free) = (Vec::new(), Vec::new(), Vec::new(), None);
+        for _ in 0..400 {
+            now += Duration::from_millis(100);
+            (me.x, me.y) = spot;
+            let o = b.step(&mut me, &scene(k, &all), &Told::default(), now);
+            if me.emo.starts_with("attack_bend") && free.is_none() {
+                // (a stun breaks the draw: nothing spent)
+                let mp = b.mp;
+                b.held = b.t + 0.3;
+                free = Some(mp);
+            } else if let Some(mp) = free.filter(|m| *m >= 0.0 && me.emo == "attack_ease") {
+                assert!(b.mp > mp + 0.15 && b.two < b.t + 0.6 && tide.is_empty(), "{mp} {}", b.mp);
+                free = Some(-1.0);
+            }
+            tide.extend(o.hits.iter().filter(|h| h.2 == SECOND).copied());
+            sup.extend(o.hits.iter().filter(|h| h.2 == SUPER).copied());
+            drags.extend(o.push);
+        }
+        assert_eq!(free, Some(-1.0), "it was broken off once");
+        let first: Vec<f64> = tide.iter().take(3).map(|h| h.1).collect();
+        assert!((first[0] - tide::FULL).abs() < 0.5 && (first[1] / first[0] - 0.85).abs() < 0.01 && (first[2] / first[1] - 0.85).abs() < 0.01, "{first:?}");
+        assert!(tide.len() >= 6, "{tide:?}");
+        let of = |q: u32, d: f64| sup.iter().filter(|h| h.0 == Ref::P(q) && (h.1 - d).abs() < 0.01).count();
+        let casts = of(2, tide::SEVENTH);
+        assert!(casts >= 1 && (1..=3).all(|q| of(q, tide::SMALL) <= casts * usize::from(tide::MOST)), "{sup:?}");
+        // the outer ones to the middle, not past it
+        assert!(drags.iter().any(|d| d.0 == 1 && d.2 > 0.5) && drags.iter().any(|d| d.0 == 3 && d.2 < -0.5) && drags.iter().all(|d| d.1.hypot(d.2) <= tide::DRAG + 1e-9), "{drags:?}");
     }
 
     #[test]
