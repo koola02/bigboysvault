@@ -211,7 +211,7 @@ fn kit(id: &str) -> &'static Kit {
 }
 /// Who an AI can be.
 pub fn cast() -> impl Iterator<Item = &'static str> {
-    KITS.iter().map(|k| k.id).filter(|id| *id != "nerea" || crate::draft::nerea())
+    KITS.iter().map(|k| k.id)
 }
 pub fn name(id: &str) -> &'static str {
     KITS.iter().find(|k| k.id == id).map_or("AI Player", |k| k.name)
