@@ -1591,6 +1591,10 @@ impl Brain {
             self.two = self.t + 0.5;
             return;
         }
+        // (broken off before Nerea's great arrow has left the string: there is no wave)
+        if me.c == "nerea" && !d.two && d.t < tide::SEND {
+            self.shots.retain(|x| x.kind != SUPER);
+        }
         self.over(&d, again, reload);
     }
     fn over(&mut self, d: &Doing, again: f64, reload: f64) {
@@ -2714,6 +2718,37 @@ mod tests {
         assert!(casts >= 1 && (1..=3).all(|q| of(q, tide::SMALL) <= casts * usize::from(tide::MOST)), "{sup:?}");
         // the outer ones to the middle, not past it
         assert!(drags.iter().any(|d| d.0 == 1 && d.2 > 0.5) && drags.iter().any(|d| d.0 == 3 && d.2 < -0.5) && drags.iter().all(|d| d.1.hypot(d.2) <= tide::DRAG + 1e-9), "{drags:?}");
+    }
+
+    /// A stun before her great arrow has left the string: no wave comes of it, and its wait begins all the same. After that nothing stops it.
+    #[test]
+    fn a_stun_in_time_stops_nereas_wave() {
+        for (when, comes) in [(0.6, false), (1.3, true)] {
+            let k = AI + 1;
+            let (mut now, mut b) = (Instant::now(), Brain::new(1, k));
+            let mut me = Live { c: "nerea".into(), ..Default::default() };
+            b.step(&mut me, &scene(k, &[]), &Told::default(), now);
+            let spot = (0..W * 212).map(middle).filter(|p| p.0 > 10.0 && p.0 < 46.0 && p.1 > 10.0 && p.1 < 60.0 && (-1..16).all(|i| (-2..3).all(|j| open(cell(p.0 + f64::from(j), p.1 + f64::from(i))) == 255))).next().unwrap();
+            let all: Vec<Body> = (0..3).map(|i| body(1 + i, 1, spot.0, spot.1 + 9.0 + f64::from(i), 100.0)).collect();
+            (b.two, b.sup, me.x, me.y) = (999.0, 0.0, spot.0, spot.1);
+            let (mut from, mut hits, mut held) = (None, 0, false);
+            for _ in 0..100 {
+                now += Duration::from_millis(50);
+                (me.x, me.y) = spot;
+                let o = b.step(&mut me, &scene(k, &all), &Told::default(), now);
+                if from.is_none() && me.emo.starts_with("attack_power") {
+                    from = Some(b.t);
+                }
+                hits += o.hits.iter().filter(|h| h.2 == SUPER).count();
+                if !held && from.is_some_and(|f| b.t >= f + when) {
+                    (b.held, held) = (b.t + 0.5, true);
+                }
+                if held && from.is_some_and(|f| b.t > f + 3.0) {
+                    break;
+                }
+            }
+            assert!(held && (hits > 0) == comes && b.sup > b.t + 30.0, "{when}: {hits} hits, ready in {:.0}", b.sup - b.t);
+        }
     }
 
     #[test]
