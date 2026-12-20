@@ -179,15 +179,15 @@ const KITS: [Kit; 9] = [
 /// Nerea's two skills in numbers, the same as on the page (static/draft-tide.js TIDE and WAVES; VaultWarUnity docs/NEREA-DESIGN.md).
 pub mod tide {
     /// Moonpull: what a tap takes and what a full draw does, how long that is, how far both go, how fast; how far beside its line it touches; what is left of it after each body, and at least; how fast she is meanwhile.
-    pub const TAP: f64 = 12.0;
-    pub const FULL: f64 = 28.0;
+    pub const TAP: f64 = 10.0;
+    pub const FULL: f64 = 24.0;
     pub const DRAW: f64 = 0.9;
     pub const FAR: (f64, f64) = (10.0, 19.12);
     pub const FAST: (f64, f64) = (34.0, 48.0);
     pub const WIDE: f64 = 0.45;
     pub const THROUGH: (f64, f64) = (0.85, 0.55);
     pub const SLOW: f64 = 0.65;
-    pub const AGAIN: f64 = 12.0;
+    pub const AGAIN: f64 = 14.0;
     /// The Seventh Wave: when the arrow leaves, how fast it is, how long the sea is still before the last one; what the small ones take, how wide, how many of them one body can meet; what the seventh takes, how wide, how far it drags.
     pub const SEND: f64 = 1.15;
     pub const FLY: f64 = 22.0;
