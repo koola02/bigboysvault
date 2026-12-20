@@ -176,7 +176,7 @@ const KITS: [Kit; 9] = [
     // (the owner, 20 Dec 2026) Nerea, the Tide Archer: two arrows and a third that hits harder
     Kit { id: "nerea", name: "AI Nerea", basic: &[("attack_loose1", 7.0, 0.9), ("attack_loose2", 7.0, 0.9), ("attack_loose3", 10.5, 1.0)], far: 13.0, taken: 1.04, speed: 5.0, stats: [6.0, 4.0, 5.0, 5.0], said: [7.0, tide::FULL, tide::SEVENTH], mana: [100.0, 3.0, 20.0, 35.0] },
 ];
-/// Nerea's two skills in numbers, the same as on the page (static/draft-nerea.js TIDE and WAVES; VaultWarUnity docs/NEREA-DESIGN.md).
+/// Nerea's two skills in numbers, the same as on the page (static/draft-tide.js TIDE and WAVES; VaultWarUnity docs/NEREA-DESIGN.md).
 pub mod tide {
     /// Moonpull: what a tap takes and what a full draw does, how long that is, how far both go, how fast; how far beside its line it touches; what is left of it after each body, and at least; how fast she is meanwhile.
     pub const TAP: f64 = 12.0;
