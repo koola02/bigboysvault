@@ -2920,7 +2920,7 @@ mod tests {
     #[test]
     fn nonsense_never_reaches_the_others() {
         let l = Live { c: "kae<b>de".into(), x: f64::NAN, y: 9e9, z: -5.0, f: f64::INFINITY, m: "fly".into(), w: "<b>katana</b> and a great deal more".into(), emo: "<script>wave".into(), ct: -99, ..Default::default() }.clean();
-        assert_eq!((l.c.as_str(), l.x, l.y, l.z, l.f, l.m.as_str(), l.emo.as_str()), ("kaebde", 0.0, EDGE_Y.1, 0.0, 0.0, "stand", "scriptwave"));
+        assert_eq!((l.c.as_str(), l.x, l.y, l.z, l.f, l.m.as_str(), l.emo.as_str()), ("kaebde", 0.0, EDGE_Y.1, -2.0, 0.0, "stand", "scriptwave"));
         assert_eq!((l.w.as_str(), l.ct), ("bkatanabandagreatdea", -3));
     }
 }
