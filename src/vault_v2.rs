@@ -2,6 +2,10 @@
 //! database, in `arcade-preview/` (`manifest.json` and `content/`), never in the repository. Its matches are
 //! src/draft_live.rs's, with players, names and pictures of their own (`Game::V2`).
 //!
+//! Vault City (the owner, 21 Dec 2026: "continue the expansion on a different game ... called Vault City ... just leave the war itself") is the same kind of
+//! build behind a door of its own: its files in `arcade-city/`, its addresses under /arcade/city/, its own live room (`Game::City`, where no match is ever
+//! made). Every address and rule below is the same for both (`Place`); the names and pictures are one store for the two (`arcade-preview/profiles.sqlite`).
+//!
 //! The manifest says who may open it: one admin (`trainer_id`) or, with `"public": true`, everybody who is signed in. For anybody else there is nothing:
 //! every address below answers 404, whatever is asked and however, and the door is looked at before anything they send is read.
 //!
@@ -33,17 +37,50 @@ use std::{
 };
 use tower_http::services::ServeFile;
 
+/// One game behind this door: the folder its files lie in beside the database, the address it answers at, its live room, and what its devices' reports
+/// are counted under.
+pub(crate) struct Place {
+    folder: &'static str,
+    root: &'static str,
+    game: Game,
+    phone: &'static str,
+}
+
+/// Vault War.
+pub(crate) static WAR: Place = Place { folder: "arcade-preview", root: "/arcade/preview", game: Game::V2, phone: "draftphone2" };
+/// Vault City: the war's map, characters and profiles, without the war.
+pub(crate) static CITY: Place = Place { folder: "arcade-city", root: "/arcade/city", game: Game::City, phone: "draftphonecity" };
+
+impl Place {
+    /// Where a game of src/draft_live.rs lies (today's game has no door here: Vault War's is answered).
+    pub(crate) fn of(game: Game) -> &'static Place {
+        if game == Game::City { &CITY } else { &WAR }
+    }
+}
+
 /// The addresses, for src/main.rs. Asked in any other way than these, there is nothing there either.
 pub(crate) fn routes() -> Router<App> {
+    doors(&WAR).merge(doors(&CITY))
+}
+
+/// One game's addresses: the same for each.
+fn doors(p: &'static Place) -> Router<App> {
+    let at = |path: &str| format!("{}{path}", p.root);
     Router::new()
-        .route("/arcade/preview/", get(index).fallback(nothing))
-        .route("/arcade/preview/data", get(data).fallback(nothing))
-        .route("/arcade/preview/live", post(live).fallback(nothing))
-        .route("/arcade/preview/phone", post(phone).fallback(nothing).layer(DefaultBodyLimit::max(2048)))
-        .route("/arcade/preview/profile", get(read).post(save).fallback(nothing).layer(DefaultBodyLimit::max(8 * 1024 * 1024)))
-        .route("/arcade/preview/pic/{name}", get(pic).fallback(nothing))
-        .route("/arcade/preview/leaders", get(leaders).fallback(nothing))
-        .route("/arcade/preview/{*file}", get(asset).fallback(nothing))
+        .route(&at("/"), get(move |State(app): State<App>, req: Request| serve(p, app, req, "index.html")).fallback(nothing))
+        .route(&at("/data"), get(move |State(app): State<App>, h: HeaderMap| data(p, app, h)).fallback(nothing))
+        .route(&at("/live"), post(move |State(app): State<App>, req: Request| live(p, app, req)).fallback(nothing))
+        .route(&at("/phone"), post(move |State(app): State<App>, req: Request| phone(p, app, req)).fallback(nothing).layer(DefaultBodyLimit::max(2048)))
+        .route(
+            &at("/profile"),
+            get(move |State(app): State<App>, h: HeaderMap| read(p, app, h))
+                .post(move |State(app): State<App>, req: Request| save(p, app, req))
+                .fallback(nothing)
+                .layer(DefaultBodyLimit::max(8 * 1024 * 1024)),
+        )
+        .route(&at("/pic/{name}"), get(move |State(app): State<App>, h: HeaderMap, name: Result<Path<String>, PathRejection>| pic(p, app, h, name)).fallback(nothing))
+        .route(&at("/leaders"), get(move |State(app): State<App>, h: HeaderMap| leaders(p, app, h)).fallback(nothing))
+        .route(&at("/{*file}"), get(move |State(app): State<App>, name: Result<Path<String>, PathRejection>, req: Request| asset(p, app, name, req)).fallback(nothing))
 }
 
 // ---------------------------------------------------------------- what there is, and for whom
@@ -72,9 +109,9 @@ impl Manifest {
     }
 }
 
-/// Where v2 lies: beside the database.
-fn place(db: &str) -> Option<PathBuf> {
-    Some(FsPath::new(db).parent()?.join("arcade-preview"))
+/// Where a game lies: beside the database.
+fn place(db: &str, folder: &str) -> Option<PathBuf> {
+    Some(FsPath::new(db).parent()?.join(folder))
 }
 
 struct Preview {
@@ -83,9 +120,9 @@ struct Preview {
 }
 
 impl Preview {
-    fn load(db: &str, uploads: &str) -> Option<Self> {
+    fn load(p: &Place, db: &str, uploads: &str) -> Option<Self> {
         let dir = FsPath::new(db).parent()?.canonicalize().ok()?;
-        let base = place(db)?.canonicalize().ok()?;
+        let base = place(db, p.folder)?.canonicalize().ok()?;
         if base.parent()? != dir {
             return None;
         }
@@ -147,10 +184,10 @@ struct Guest {
 }
 
 /// The door: what the manifest says now, and who is signed in now.
-async fn look(app: &App, h: &HeaderMap) -> Option<Guest> {
+async fn look(p: &'static Place, app: &App, h: &HeaderMap) -> Option<Guest> {
     community::cookie_value(h)?;
     let (db, uploads) = (app.db_path.clone(), app.uploads.clone());
-    let preview = tokio::task::spawn_blocking(move || Preview::load(&db, &uploads)).await.ok()??;
+    let preview = tokio::task::spawn_blocking(move || Preview::load(p, &db, &uploads)).await.ok()??;
     let m = community::current(app, h).await.ok()??;
     preview.manifest.admits(&m).then(|| Guest { id: m.id, locked: m.locked(), preview })
 }
@@ -159,25 +196,42 @@ async fn look(app: &App, h: &HeaderMap) -> Option<Guest> {
 const IN: Duration = Duration::from_secs(4);
 
 /// The same door, for what is asked many times a second (the files, the pictures, the matches). Only who was let in is remembered, nobody who wasn't.
-async fn door(app: &App, h: &HeaderMap) -> Option<Arc<Guest>> {
-    static GUESTS: LazyLock<Cache<String, Arc<Guest>>> = LazyLock::new(|| Cache::builder().max_capacity(200).time_to_live(IN).build());
-    let key = format!("{}|{}", app.db_path, community::cookie_value(h)?);
+async fn door(p: &'static Place, app: &App, h: &HeaderMap) -> Option<Arc<Guest>> {
+    static GUESTS: LazyLock<Cache<String, Arc<Guest>>> = LazyLock::new(|| Cache::builder().max_capacity(400).time_to_live(IN).build());
+    // (each game's door its own: let in at one is not let in at the other)
+    let key = format!("{}|{}|{}", p.folder, app.db_path, community::cookie_value(h)?);
     if let Some(g) = GUESTS.get(&key) {
         return Some(g);
     }
-    let g = Arc::new(look(app, h).await?);
+    let g = Arc::new(look(p, app, h).await?);
     GUESTS.insert(key, g.clone());
     Some(g)
 }
 
 /// Who is asking, for the matches (src/draft_live.rs).
-pub(crate) async fn who(app: &App, h: &HeaderMap) -> Option<i64> {
-    door(app, h).await.map(|g| g.id)
+pub(crate) async fn who(p: &'static Place, app: &App, h: &HeaderMap) -> Option<i64> {
+    door(p, app, h).await.map(|g| g.id)
 }
 
-/// May they open the game (src/draft.rs `game`)?
-pub(crate) async fn may_open(app: &App, h: &HeaderMap) -> bool {
-    look(app, h).await.is_some()
+/// May they open the game (src/draft.rs `game`, `city`)?
+pub(crate) async fn may_open(p: &'static Place, app: &App, h: &HeaderMap) -> bool {
+    look(p, app, h).await.is_some()
+}
+
+/// Does the Arcade show this game to them: when it is open to everybody signed in (also to whoever isn't yet: its door asks them to sign in), or when
+/// it is open to them.
+pub(crate) async fn listed(p: &'static Place, app: &App, h: &HeaderMap) -> bool {
+    let (db, uploads) = (app.db_path.clone(), app.uploads.clone());
+    match tokio::task::spawn_blocking(move || Preview::load(p, &db, &uploads)).await.ok().flatten() {
+        Some(g) if g.manifest.public => true,
+        Some(_) => look(p, app, h).await.is_some(),
+        None => false,
+    }
+}
+
+/// The address a game's page lies at (`/arcade/city/`).
+pub(crate) fn home(p: &Place) -> String {
+    format!("{}/", p.root)
 }
 
 // ---------------------------------------------------------------- how it is answered
@@ -259,12 +313,12 @@ fn fingerprinted(name: &str) -> bool {
     parts.len() > 2 && parts[1..parts.len() - 1].iter().any(|p| p.len() >= 8 && p.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
 }
 
-async fn serve(app: App, req: Request, file: &str) -> Response {
-    let Some(g) = door(&app, req.headers()).await else { return missing() };
+async fn serve(p: &'static Place, app: App, req: Request, file: &str) -> Response {
+    let Some(g) = door(p, &app, req.headers()).await else { return missing() };
     let path = match g.preview.path(file) {
         Some(path) => Some(path),
         // (a new build may have come since the door was last looked at: its page asks for its files at once)
-        None => look(&app, req.headers()).await.and_then(|g| g.preview.path(file)),
+        None => look(p, &app, req.headers()).await.and_then(|g| g.preview.path(file)),
     };
     let Some(path) = path else { return missing() };
     let Ok(r) = ServeFile::new(path).try_call(req).await else { return missing() };
@@ -281,20 +335,17 @@ async fn serve(app: App, req: Request, file: &str) -> Response {
     res
 }
 
-/// `GET /arcade/preview/`: the page.
-async fn index(State(app): State<App>, req: Request) -> Response {
-    serve(app, req, "index.html").await
-}
+// `GET /arcade/preview/` (and /arcade/city/): the page; served as `index.html` by `doors`.
 
 /// `GET /arcade/preview/<name>`: one of the manifest's files.
-async fn asset(State(app): State<App>, name: Result<Path<String>, PathRejection>, req: Request) -> Response {
+async fn asset(p: &'static Place, app: App, name: Result<Path<String>, PathRejection>, req: Request) -> Response {
     let Ok(Path(name)) = name else { return missing() };
-    serve(app, req, &name).await
+    serve(p, app, req, &name).await
 }
 
 /// `GET /arcade/preview/data`: what today's page is given in its attributes, since v2's is only a file: the same people and things, files and numbers.
-async fn data(State(app): State<App>, h: HeaderMap) -> Response {
-    let Some(g) = look(&app, &h).await else { return missing() };
+async fn data(p: &'static Place, app: App, h: HeaderMap) -> Response {
+    let Some(g) = look(p, &app, &h).await else { return missing() };
     let draft::Start { lib, files, tune } = match draft::start(&app).await {
         Ok(s) => s,
         Err(e) => return headers(e.into_response()),
@@ -306,14 +357,14 @@ async fn data(State(app): State<App>, h: HeaderMap) -> Response {
 
 // ---------------------------------------------------------------- the matches, and how it runs
 
-/// `POST /arcade/preview/live`: v2's players among themselves, in the words of today's game (`draft_live::live`).
-async fn live(State(app): State<App>, req: Request) -> Response {
-    if door(&app, req.headers()).await.is_none() {
+/// `POST /arcade/preview/live`: v2's players among themselves, in the words of today's game (`draft_live::live`); the city's among themselves.
+async fn live(p: &'static Place, app: App, req: Request) -> Response {
+    if door(p, &app, req.headers()).await.is_none() {
         return missing();
     }
     let h = req.headers().clone();
     let mut res = match Json::<Live>::from_request(req, &app).await {
-        Ok(Json(body)) => talk(Game::V2, &app, &h, body).await.into_response(),
+        Ok(Json(body)) => talk(p.game, &app, &h, body).await.into_response(),
         Err(e) => e.into_response(),
     };
     no_store(&mut res);
@@ -321,11 +372,11 @@ async fn live(State(app): State<App>, req: Request) -> Response {
 }
 
 /// `POST /arcade/preview/phone`: on which kind of device v2 started or stopped, and how smoothly it ran (src/draft_phone.rs).
-async fn phone(State(app): State<App>, req: Request) -> Response {
-    let Some(g) = look(&app, req.headers()).await else { return missing() };
+async fn phone(p: &'static Place, app: App, req: Request) -> Response {
+    let Some(g) = look(p, &app, req.headers()).await else { return missing() };
     let h = req.headers().clone();
     headers(match String::from_request(req, &app).await {
-        Ok(body) => draft_phone::note(Game::V2, &app, &h, &body, format!("draftphone2|{}", g.id)).await.into_response(),
+        Ok(body) => draft_phone::note(p.game, &app, &h, &body, format!("{}|{}", p.phone, g.id)).await.into_response(),
         Err(e) => e.into_response(),
     })
 }
@@ -346,7 +397,7 @@ pub(crate) async fn result(app: &App, h: &HeaderMap, room: &str, war: &Value) {
     if won.is_none() && COUNTED.lock().unwrap_or_else(|e| e.into_inner()).is_empty() {
         return;
     }
-    let (Some(side), Some(id)) = (war["side"].as_u64(), who(app, h).await) else { return };
+    let (Some(side), Some(id)) = (war["side"].as_u64(), who(&WAR, app, h).await) else { return };
     let new = {
         let (mut all, key) = (COUNTED.lock().unwrap_or_else(|e| e.into_inner()), (id, room.to_string()));
         match won {
@@ -365,9 +416,9 @@ pub(crate) async fn result(app: &App, h: &HeaderMap, room: &str, war: &Value) {
     }
 }
 
-/// `GET /arcade/preview/leaders`: the players' table on the lobby's big screen: the ten with the most wins, their matches beside.
-async fn leaders(State(app): State<App>, h: HeaderMap) -> Response {
-    if door(&app, &h).await.is_none() {
+/// `GET /arcade/preview/leaders`: the players' table on the lobby's big screen: the ten with the most wins, their matches beside (Vault War's, in the city too).
+async fn leaders(p: &'static Place, app: App, h: HeaderMap) -> Response {
+    if door(p, &app, &h).await.is_none() {
         return missing();
     }
     let db = app.db_path.clone();
@@ -381,14 +432,14 @@ async fn leaders(State(app): State<App>, h: HeaderMap) -> Response {
 // ---------------------------------------------------------------- the players' names and pictures
 
 /// `GET /arcade/preview/profile`: who one is in v2, in the words of today's profile window (src/draft_profile.rs).
-async fn read(State(app): State<App>, h: HeaderMap) -> Response {
-    let Some(g) = look(&app, &h).await else { return missing() };
-    headers(profile(&app, g.id).await.map(|p| ok(draft_profile::told(&p))).into_response())
+async fn read(p: &'static Place, app: App, h: HeaderMap) -> Response {
+    let Some(g) = look(p, &app, &h).await else { return missing() };
+    headers(profile(p, &app, g.id).await.map(|p| ok(draft_profile::told(&p))).into_response())
 }
 
 /// `POST /arcade/preview/profile`: another name or picture, asked and answered as in today's.
-async fn save(State(app): State<App>, req: Request) -> Response {
-    let Some(g) = look(&app, req.headers()).await else { return missing() };
+async fn save(p: &'static Place, app: App, req: Request) -> Response {
+    let Some(g) = look(p, &app, req.headers()).await else { return missing() };
     if !same_site(req.headers()) {
         return headers(fail(StatusCode::FORBIDDEN, "That request didn't come from this site."));
     }
@@ -397,16 +448,17 @@ async fn save(State(app): State<App>, req: Request) -> Response {
         Err(e) => return headers(e.into_response()),
     };
     // (somebody who changes something before v2 has ever asked who they are: copied first, so that the rest stays today's)
-    if let Err(e) = profile(&app, g.id).await {
+    if let Err(e) = profile(p, &app, g.id).await {
         return headers(e.into_response());
     }
-    headers(draft_profile::change(Game::V2, &app, Some(g.id), g.locked, mp).await.into_response())
+    headers(draft_profile::change(p.game, &app, Some(g.id), g.locked, mp).await.into_response())
 }
 
-/// `GET /arcade/preview/pic/<id>.<fingerprint>.jpg`: a player's picture, for whoever may open v2. Another picture has another address, so the device keeps
-/// it; an old address, or one without a fingerprint, gives the picture they have now.
-async fn pic(State(app): State<App>, h: HeaderMap, name: Result<Path<String>, PathRejection>) -> Response {
-    if door(&app, &h).await.is_none() {
+/// `GET /arcade/preview/pic/<id>.<fingerprint>.jpg`: a player's picture, for whoever may open v2 (and the same picture at /arcade/city/pic/, for whoever
+/// may open the city). Another picture has another address, so the device keeps it; an old address, or one without a fingerprint, gives the picture they
+/// have now.
+async fn pic(p: &'static Place, app: App, h: HeaderMap, name: Result<Path<String>, PathRejection>) -> Response {
+    if door(p, &app, &h).await.is_none() {
         return missing();
     }
     let Ok(Path(name)) = name else { return missing() };
@@ -423,9 +475,14 @@ async fn pic(State(app): State<App>, h: HeaderMap, name: Result<Path<String>, Pa
     res
 }
 
-/// v2's names and pictures, in a file of their own beside the manifest.
+/// v2's names and pictures, in a file of their own beside its manifest: Vault City's too.
 fn book(db: &str) -> rusqlite::Result<Connection> {
-    let b = Connection::open(place(db).unwrap_or_default().join("profiles.sqlite"))?;
+    let dir = place(db, WAR.folder).unwrap_or_default();
+    // (the city may be open while Vault War's folder is not there)
+    if !dir.is_dir() {
+        let _ = fs::create_dir_all(&dir);
+    }
+    let b = Connection::open(dir.join("profiles.sqlite"))?;
     b.busy_timeout(Duration::from_secs(2))?;
     b.execute_batch(
         "CREATE TABLE IF NOT EXISTS profiles (id INTEGER PRIMARY KEY, name TEXT NOT NULL, photo BLOB NOT NULL);
@@ -434,21 +491,22 @@ fn book(db: &str) -> rusqlite::Result<Connection> {
     Ok(b)
 }
 
-fn written(b: &Connection, id: i64) -> rusqlite::Result<Option<Profile>> {
+/// `root`: the game whose address the picture is given at.
+fn written(b: &Connection, id: i64, root: &str) -> rusqlite::Result<Option<Profile>> {
     b.query_row("SELECT name, photo FROM profiles WHERE id=?1", [id], |r| {
         let photo: Vec<u8> = r.get(1)?;
-        let pic = if photo.is_empty() { String::new() } else { format!("/arcade/preview/pic/{id}.{}.jpg", fingerprint(&photo)) };
+        let pic = if photo.is_empty() { String::new() } else { format!("{root}/pic/{id}.{}.jpg", fingerprint(&photo)) };
         Ok(Profile { who: id, name: r.get(0)?, pic, own_pic: !photo.is_empty() })
     })
     .optional()
 }
 
-/// Who a player is in v2. The first time, their name and picture are copied from today's game; from then on the two go their own ways (having no picture is
-/// a choice too, and never brings today's back).
-pub(crate) async fn profile(app: &App, id: i64) -> Result<Profile, (StatusCode, String)> {
-    let db = app.db_path.clone();
+/// Who a player is in v2 and in the city (one profile; its picture at the address of the game asking: `p`). The first time, their name and picture are
+/// copied from today's game; from then on the two go their own ways (having no picture is a choice too, and never brings today's back).
+pub(crate) async fn profile(p: &'static Place, app: &App, id: i64) -> Result<Profile, (StatusCode, String)> {
+    let (db, root) = (app.db_path.clone(), p.root);
     let found = with_db(app, move |c| {
-        Ok(match written(&book(&db)?, id)? {
+        Ok(match written(&book(&db)?, id, root)? {
             Some(p) => Ok(p),
             None => Err(game_profile::of(c, Some(id))?),
         })
@@ -463,7 +521,7 @@ pub(crate) async fn profile(app: &App, id: i64) -> Result<Profile, (StatusCode, 
         let b = book(&db)?;
         // (two first visits at the same moment: the first one counts)
         b.execute("INSERT OR IGNORE INTO profiles(id, name, photo) VALUES(?1, ?2, ?3)", params![id, old.name, photo])?;
-        Ok(written(&b, id)?.unwrap_or_default())
+        Ok(written(&b, id, root)?.unwrap_or_default())
     })
     .await
 }
@@ -525,7 +583,7 @@ pub(crate) async fn set_photo(app: &App, id: i64, photo: Option<Vec<u8>>) -> Res
 pub(crate) async fn forget(app: &App, id: i64) {
     let db = app.db_path.clone();
     let _ = tokio::task::spawn_blocking(move || {
-        let Some(path) = place(&db).map(|p| p.join("profiles.sqlite")).filter(|p| p.is_file()) else { return };
+        let Some(path) = place(&db, WAR.folder).map(|p| p.join("profiles.sqlite")).filter(|p| p.is_file()) else { return };
         let gone = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE).and_then(|b| b.execute("DELETE FROM profiles WHERE id=?1", [id]));
         if gone.is_err() {
             tracing::warn!("Could not clear Arcade profile");
@@ -547,6 +605,7 @@ mod tests {
 
     const TODAY: &str = "/arcade/draft-game";
     const V2: &str = "/arcade/preview";
+    const TOWN: &str = "/arcade/city";
 
     // ---------------------------------------------------------------- a small site
 
@@ -561,6 +620,7 @@ mod tests {
     fn run<F: Future<Output = ()>>(test: impl FnOnce(Site) -> F) {
         let dir = std::env::temp_dir().join(format!("vault-v2-{}", members::temp_password()));
         fs::create_dir_all(dir.join("arcade-preview/content")).unwrap();
+        fs::create_dir_all(dir.join("arcade-city/content")).unwrap();
         fs::create_dir_all(dir.join("uploads")).unwrap();
         let text = |p: &str| Arc::new(dir.join(p).to_str().unwrap().to_string());
         let app = App {
@@ -592,6 +652,7 @@ mod tests {
                 .route("/arcade", get(draft::arcade))
                 .merge(routes())
                 .route("/arcade/vault-war", get(draft::game))
+                .route("/arcade/vault-city", get(draft::city))
                 .route("/arcade/draft-game/live", post(crate::draft_live::live))
                 .route("/arcade/draft-game/phone", get(draft_phone::list).post(draft_phone::tell))
                 .route("/arcade/draft-game/profile", get(draft_profile::read).post(draft_profile::save).layer(DefaultBodyLimit::max(8 * 1024 * 1024)))
@@ -627,6 +688,18 @@ mod tests {
             self.file("index.html", b"<!doctype html><title>Example</title>");
             let files: Vec<&str> = files.iter().copied().chain(["index.html"]).collect();
             self.manifest(&json!({ "trainer_id": trainer_id, "label": "Example <Two>", "public": public, "files": files }).to_string());
+        }
+        fn city_file(&self, name: &str, what: &[u8]) {
+            fs::write(self.dir.join("arcade-city/content").join(name), what).unwrap();
+        }
+        fn city_manifest(&self, text: &str) {
+            fs::write(self.dir.join("arcade-city/manifest.json"), text).unwrap();
+        }
+        /// Vault City is there: for this admin, or for everybody; with a page of its own and these files.
+        fn city_opens(&self, trainer_id: i64, public: bool, files: &[&str]) {
+            self.city_file("index.html", b"<!doctype html><title>City</title>");
+            let files: Vec<&str> = files.iter().copied().chain(["index.html"]).collect();
+            self.city_manifest(&json!({ "trainer_id": trainer_id, "label": "Vault City", "public": public, "files": files }).to_string());
         }
         /// `who`: a session; nothing: nobody is signed in.
         fn ask(&self, who: &str, how: Method, what: &str) -> reqwest::RequestBuilder {
@@ -733,7 +806,7 @@ mod tests {
             let ((ana, a), (ben, b)) = (s.member("Ana", "member"), s.member("Ben", "member"));
             s.opens(ana, true, &[]);
             for (id, name) in [(ana, "Ana"), (ben, "Ben")] {
-                assert_eq!(profile(&s.app, id).await.unwrap().name, name);
+                assert_eq!(profile(&WAR, &s.app, id).await.unwrap().name, name);
             }
             let cookie = |who: &str| HeaderMap::from_iter([(header::COOKIE, HeaderValue::from_str(&format!("bbv_trainer={who}")).unwrap())]);
             let (a1, b1, top) = (cookie(&a), cookie(&b), "/arcade/preview/leaders");
@@ -1023,10 +1096,10 @@ mod tests {
             {
                 std::os::unix::fs::symlink(s.dir.join("arcade-preview/manifest.json"), s.dir.join("arcade-preview/content/link.json")).unwrap();
                 s.opens(boss, false, &["link.json"]);
-                assert!(Preview::load(&s.app.db_path, "").unwrap().path("link.json").is_none());
+                assert!(Preview::load(&WAR, &s.app.db_path, "").unwrap().path("link.json").is_none());
             }
             // and never when a folder that everybody may look into is around it, or inside it
-            let load = |uploads: PathBuf| Preview::load(&s.app.db_path, uploads.to_str().unwrap()).is_some();
+            let load = |uploads: PathBuf| Preview::load(&WAR, &s.app.db_path, uploads.to_str().unwrap()).is_some();
             assert!(load(s.dir.join("uploads")));
             assert!(!load(s.dir.clone()) && !load(s.dir.join("arcade-preview")) && !load(s.dir.join("arcade-preview/content")));
         });
@@ -1136,8 +1209,15 @@ mod tests {
         l.as_array().unwrap().iter().map(|p| p["n"].as_str().unwrap()).collect()
     }
 
+    /// The live rooms are the whole program's: one test at a time puts players into Vault War's and the city's, or each would see the other's.
+    fn one_at_a_time() -> std::sync::MutexGuard<'static, ()> {
+        static ONE: Mutex<()> = Mutex::new(());
+        ONE.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     #[test]
     fn the_two_games_never_meet() {
+        let _alone = one_at_a_time();
         run(|s| async move {
             s.opens(0, true, &[]);
             let who = ["One Example", "Two Example", "Three Example", "Four Example"].map(|n| s.member(n, "").1);
@@ -1260,7 +1340,7 @@ mod tests {
                 assert!(copied(&s.app.uploads, pic).is_none(), "{pic}");
             }
             // with the trainer goes the rest, whether v2 is on or off
-            let there = |id: i64| written(&book(&s.app.db_path).unwrap(), id).unwrap().is_some();
+            let there = |id: i64| written(&book(&s.app.db_path).unwrap(), id, WAR.root).unwrap().is_some();
             assert!(there(id) && there(other));
             fs::remove_file(s.dir.join("arcade-preview/manifest.json")).unwrap();
             forget(&s.app, id).await;
@@ -1354,6 +1434,160 @@ mod tests {
             assert_eq!(s.phones(&his).await, json!([v2[0], v2[1], today]));
             for who in ["", plain.as_str()] {
                 assert_eq!(s.phones(who).await, json!([today]), "to everybody else the list is what it always was");
+            }
+        });
+    }
+
+    // ---------------------------------------------------------------- Vault City
+
+    /// Its own folder, its own page and files, its own door; Vault War's stay as they are.
+    #[test]
+    fn the_city_has_files_and_a_door_of_its_own() {
+        run(|s| async move {
+            let (boss, his) = s.member("Example Admin", "admin");
+            let (_, plain) = s.member("Example Trainer", "");
+            s.file("war.3fa92c17.js", b"the war's");
+            s.opens(0, true, &["war.3fa92c17.js"]);
+            // nothing at all in the city until its manifest is there, though the war's is
+            for what in ["/", "/index.html", "/data", "/profile", "/leaders", "/war.3fa92c17.js", "/pic/1"] {
+                assert_eq!(s.get(&his, &format!("{TOWN}{what}")).await.status(), 404, "{what}");
+            }
+            for what in ["/live", "/phone", "/profile"] {
+                assert_eq!(s.post(&his, &format!("{TOWN}{what}"), "application/json", "{}").await.status(), 404, "{what}");
+            }
+            assert!(!s.page(&his, "/arcade").await.contains("/arcade/vault-city"), "no tile for what isn't there");
+            // for its one admin: its own page and files, never the war's, and the war never the city's
+            s.city_file("city.0123abcd99.js.br", b"the city's");
+            s.city_opens(boss, false, &["city.0123abcd99.js.br", "war.3fa92c17.js"]);
+            assert_eq!(s.page(&his, &format!("{TOWN}/")).await, "<!doctype html><title>City</title>");
+            assert_eq!(s.page(&his, &format!("{V2}/")).await, "<!doctype html><title>Example</title>");
+            let r = s.get(&his, &format!("{TOWN}/city.0123abcd99.js.br")).await;
+            assert_eq!((r.status().as_u16(), head(&r, "content-encoding"), head(&r, "cache-control")), (200, "br", "private, max-age=31536000, immutable"));
+            assert!(head(&r, "content-security-policy").contains("'wasm-unsafe-eval'"));
+            assert_eq!(s.get(&his, &format!("{TOWN}/war.3fa92c17.js")).await.status(), 404, "named, but not in the city's folder");
+            assert_eq!(s.get(&his, &format!("{V2}/city.0123abcd99.js.br")).await.status(), 404);
+            assert_eq!(s.page(&his, &format!("{V2}/war.3fa92c17.js")).await, "the war's");
+            for what in ["manifest.json", "../arcade-preview/manifest.json", "..%2Farcade-preview%2Fcontent%2Fwar.3fa92c17.js", "profiles.sqlite"] {
+                assert!(s.raw(&his, &format!("{TOWN}/{what}")).await.starts_with("HTTP/1.1 404"), "{what}");
+            }
+            // the admin's only: everybody else finds nothing there, and the war as it was
+            for what in ["/", "/data", "/profile", "/leaders"] {
+                assert_eq!(s.get(&plain, &format!("{TOWN}{what}")).await.status(), 404, "{what}");
+                assert_eq!(s.get(&plain, &format!("{V2}{what}")).await.status(), 200, "{what}");
+            }
+            assert_eq!(s.post(&plain, &format!("{TOWN}/live"), "application/json", "{}").await.status(), 404);
+            assert!(!s.page(&plain, "/arcade").await.contains("/arcade/vault-city") && s.page(&his, "/arcade").await.contains(r#"href="/arcade/vault-city""#), "the tile: for whoever it is open to");
+            let data = s.json(&his, &format!("{TOWN}/data")).await;
+            assert_eq!((&data["public"], &data["admin"], data["files"].as_object().is_some_and(|f| f.len() > 20)), (&json!(false), &json!(true), true));
+            // its devices' reports are marked as the city's
+            assert_eq!(s.post(&his, &format!("{TOWN}/phone"), "application/json", r#"{"k":"speed","fps":30}"#).await.status(), 204);
+            assert_eq!(s.phones(&his).await[0]["game"], "city");
+            // open to everybody signed in: the tile under Vault War's, for them and for whoever isn't signed in yet
+            s.city_opens(0, true, &[]);
+            assert_eq!(s.get(&plain, &format!("{TOWN}/")).await.status(), 200);
+            assert_eq!(s.get("", &format!("{TOWN}/")).await.status(), 404);
+            for who in ["", plain.as_str()] {
+                let page = s.page(who, "/arcade").await;
+                let (war, city) = (page.find(r#"href="/arcade/vault-war""#).unwrap(), page.find(r#"href="/arcade/vault-city""#).unwrap());
+                assert!(war < city && page.matches(r#"class="va-tile""#).count() == 2 && page.contains("<b>Vault City</b>"), "{page}");
+            }
+            // the war switched off leaves the city open
+            fs::remove_file(s.dir.join("arcade-preview/manifest.json")).unwrap();
+            s.ends(&plain, &format!("{V2}/"), "the war switched off, and still there").await;
+            assert_eq!(s.get(&plain, &format!("{TOWN}/")).await.status(), 200);
+            assert_eq!(s.get(&plain, &format!("{TOWN}/profile")).await.status(), 200);
+        });
+    }
+
+    #[test]
+    fn the_city_door_leads_in_like_the_war_door() {
+        run(|s| async move {
+            let (_, his) = s.member("Example Admin", "admin");
+            s.opens(0, true, &[]);
+            s.city_opens(0, true, &[]);
+            let stays = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap();
+            for (asked, to) in [
+                ("/arcade/vault-city", "/arcade/city/"),
+                ("/arcade/vault-city?field", "/arcade/city/?field"),
+                ("/arcade/vault-city?a=%0d%0aX", "/arcade/city/"),
+                ("/arcade/vault-war", "/arcade/preview/"),
+            ] {
+                let r = stays.get(format!("http://{}{asked}", s.at)).header("cookie", format!("bbv_trainer={his}")).send().await.unwrap();
+                assert_eq!((r.status().as_u16(), head(&r, "location"), head(&r, "cache-control")), (303, to, "no-store"), "{asked}");
+            }
+            // anybody else: the front door, which brings them back to the city
+            let r = s.ask("", Method::GET, "/arcade/vault-city").send().await.unwrap();
+            assert_eq!(r.status(), 200);
+            let page = r.text().await.unwrap();
+            assert!(page.matches(r#"name="next" value="/arcade/vault-city""#).count() == 2 && !page.contains(r#"value="/arcade/vault-war""#) && page.contains("<title>Vault City"), "{page}");
+            let war = s.page("", "/arcade/vault-war").await;
+            assert!(war.matches(r#"name="next" value="/arcade/vault-war""#).count() == 2 && war.contains("<title>Vault War"));
+            // the city switched off: its door is the sign-in page, as the war's is when that is off
+            fs::remove_file(s.dir.join("arcade-city/manifest.json")).unwrap();
+            assert!(s.page(&his, "/arcade/vault-city").await.contains(r#"name="next" value="/arcade/vault-city""#));
+        });
+    }
+
+    #[test]
+    fn the_city_is_a_lobby_of_its_own_where_no_match_is_made() {
+        let _alone = one_at_a_time();
+        run(|s| async move {
+            s.opens(0, true, &[]);
+            s.city_opens(0, true, &[]);
+            let who = ["City One", "City Two", "City Three"].map(|n| s.member(n, "").1);
+            let open = |game: &'static str, who: &str| Open { s: &s, game, who: who.into(), id: String::new() };
+            // One and Two walk the city, Three is in Vault War's lobby; One has Vault War open too (where other tests' players may stand as well)
+            let (mut one, mut two, mut three, mut both) = (open(TOWN, &who[0]), open(TOWN, &who[1]), open(V2, &who[2]), open(V2, &who[0]));
+            let mut k = Vec::new();
+            for p in [&mut one, &mut two, &mut three, &mut both] {
+                k.push(p.says(json!({})).await["k"].clone());
+            }
+            // in the city: a line in the chat and an emote; every ask about a match comes to nothing, wherever they say they are
+            one.says(json!({ "say": "City Speaking" })).await;
+            for act in [
+                json!({ "do": "make", "mode": "custom" }),
+                json!({ "do": "make", "mode": "casual" }),
+                json!({ "do": "invite", "k": k[1] }),
+                json!({ "do": "ai", "t": 1 }),
+                json!({ "do": "start" }),
+            ] {
+                let heard = one.says(json!({ "act": act, "r": "field" })).await;
+                assert!(heard["game"].is_null() && heard["war"].is_null(), "{act}");
+            }
+            one.says(json!({ "emo": "wave", "g": 1 })).await;
+            let city = two.says(json!({ "act": { "do": "join", "n": 1 }, "r": "m1" })).await;
+            assert!(city["game"].is_null() && city["war"].is_null() && city["asks"].as_array().unwrap().is_empty(), "nobody is asked in: {city}");
+            assert_eq!((names(&city["people"]), names(&city["all"]), names(&city["chat"])), (vec!["City One"], vec!["City One"], vec!["City One"]));
+            assert_eq!((&city["people"][0]["emo"], &city["all"][0]["r"]), (&json!("wave"), &json!("lobby")), "{city}");
+            assert!(city.to_string().contains("City Speaking"));
+            // Vault War's lobby: only its own; and there a match is made as always
+            let war = three.says(json!({ "act": { "do": "make", "mode": "custom" } })).await;
+            assert_eq!((names(&war["people"]).contains(&"City One"), war["game"]["mode"].as_str()), (true, Some("custom")));
+            assert!(!war.to_string().contains("City Two") && !war.to_string().contains("City Speaking"), "{war}");
+            assert!(!two.says(json!({})).await.to_string().contains("City Three"));
+            // one profile for both: a new name and picture in the city is the war's too, on both screens, each at its own game's address
+            assert_eq!(s.change(&who[1], TOWN, &[("name", b"Second City"), ("photo", &picture(40, 9))]).await.0, 200);
+            let war = s.json(&who[1], &format!("{V2}/profile")).await;
+            let town = s.json(&who[1], &format!("{TOWN}/profile")).await;
+            assert_eq!((&war["name"], &town["name"]), (&json!("Second City"), &json!("Second City")));
+            let (wp, tp) = (war["pic"].as_str().unwrap(), town["pic"].as_str().unwrap());
+            assert!(wp.starts_with("/arcade/preview/pic/") && tp.starts_with("/arcade/city/pic/") && wp.rsplit('/').next() == tp.rsplit('/').next(), "{wp} {tp}");
+            assert_eq!(s.get(&who[2], tp).await.bytes().await.unwrap(), s.get(&who[2], wp).await.bytes().await.unwrap());
+            let seen = one.says(json!({})).await;
+            let two_seen = seen["all"].as_array().unwrap().iter().find(|p| p["n"] == "Second City").expect("the new name in the city");
+            assert_eq!(two_seen["p"], tp);
+            let mut war_two = open(V2, &who[1]);
+            war_two.says(json!({})).await;
+            assert_eq!(s.change(&who[1], V2, &[("name", b"City Two Again")]).await.0, 200);
+            assert!(names(&one.says(json!({})).await["all"]).contains(&"City Two Again"), "a change in the war shows in the city");
+            assert!(names(&three.says(json!({})).await["all"]).contains(&"City Two Again"));
+            // a name taken in one is taken in the other
+            assert_eq!(s.change(&who[2], TOWN, &[("name", b"city two again")]).await, (409, json!({ "error": "That Name Is Taken" })));
+            // (gone again from Vault War's room, for the other tests)
+            three.says(json!({ "act": { "do": "leave" } })).await;
+            for p in [&three, &both, &war_two] {
+                let r = s.post(&p.who, &format!("{V2}/live"), "application/json", json!({ "id": p.id, "bye": true }).to_string()).await;
+                assert_eq!(r.json::<Value>().await.unwrap(), json!({ "ok": true }));
             }
         });
     }

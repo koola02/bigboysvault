@@ -18,6 +18,7 @@ const KEY: &str = "draft_phones";
 /// So many of each game.
 const KEPT: usize = 300;
 const V2: &str = "v2";
+const CITY: &str = "city";
 
 /// What a device says: `k` start (it is in the lobby), battle (it has been in a battle a while), stopped (the browser closed the page, last time), cant (the 3D didn't start).
 #[derive(Deserialize)]
@@ -113,10 +114,10 @@ fn clean(s: &str, most: usize) -> String {
 fn add(all: &str, l: Line) -> String {
     let mut v: Vec<Line> = serde_json::from_str(all).unwrap_or_default();
     v.insert(0, l);
-    // (each game has its own room: v2's never push out today's)
-    let (mut today, mut v2) = (0, 0);
+    // (each game has its own room: v2's never push out today's, nor the city's v2's)
+    let mut seen = std::collections::HashMap::<String, usize>::new();
     v.retain(|l| {
-        let n = if l.game.is_empty() { &mut today } else { &mut v2 };
+        let n = seen.entry(l.game.clone()).or_default();
         *n += 1;
         *n <= KEPT
     });
@@ -130,16 +131,16 @@ pub async fn tell(State(app): State<App>, h: HeaderMap, body: String) -> Res {
 /// What one device says, in either game; `whose`: whose sayings are counted, so that nobody fills the list.
 pub(crate) async fn note(game: Game, app: &App, h: &HeaderMap, body: &str, whose: String) -> Res {
     let Ok(t) = serde_json::from_str::<Told>(body) else { return Ok(StatusCode::BAD_REQUEST.into_response()) };
-    let known = matches!(t.k.as_str(), "start" | "battle" | "stopped" | "cant") || (game == Game::V2 && t.k == "speed");
+    let known = matches!(t.k.as_str(), "start" | "battle" | "stopped" | "cant") || (game != Game::Today && t.k == "speed");
     if !same_site(h) || !known || over_limit(app, whose, 40) {
         return Ok(StatusCode::NO_CONTENT.into_response());
     }
     let ua = h.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).unwrap_or("");
     let mut l = Line { at: now(), k: t.k, phone: kind(ua), step: clean(&t.step, 40), light: t.light.min(9), secs: t.secs.min(99_999), size: clean(&t.size, 24), v: clean(&t.v, 12), why: clean(&t.why, 160), ..Default::default() };
-    if game == Game::V2 {
+    if game != Game::Today {
         let r: Ran = serde_json::from_str(body).unwrap_or_default();
         let whole = |n: f64, most: f64| n.round().clamp(0.0, most) as u32;
-        (l.game, l.fps, l.stop, l.mem) = (V2.into(), whole(r.fps, 999.0), whole(r.stop, 999_999.0), whole(r.mem, 99_999.0));
+        (l.game, l.fps, l.stop, l.mem) = (if game == Game::City { CITY } else { V2 }.into(), whole(r.fps, 999.0), whole(r.stop, 999_999.0), whole(r.mem, 99_999.0));
     }
     with_db(app, move |c| {
         let old = setting(c, KEY)?.unwrap_or_default();

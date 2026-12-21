@@ -37,12 +37,14 @@ pub async fn save(State(app): State<App>, h: HeaderMap, mp: Multipart) -> Res {
     change(Game::Today, &app, who, locked, mp).await
 }
 
-/// The change itself, in today's game or in v2 (src/vault_v2.rs): the same questions, words and answers; only where it is kept is different.
+/// The change itself, in today's game or in v2 and Vault City (src/vault_v2.rs, one profile for those two): the same questions, words and answers; only
+/// where it is kept is different.
 pub(crate) async fn change(game: Game, app: &App, who: Option<i64>, locked: bool, mut mp: Multipart) -> Res {
     if locked {
         return Ok(fail(StatusCode::FORBIDDEN, "Your Trainer Is Locked Right Now"));
     }
-    let counted = if game == Game::V2 { "gameprofile2" } else { "gameprofile" };
+    // (Vault War and Vault City keep one profile: one count of changes)
+    let counted = if game == Game::Today { "gameprofile" } else { "gameprofile2" };
     if over_limit(app, format!("{counted}|{}", who.unwrap_or(0)), 30) {
         return Ok(fail(StatusCode::TOO_MANY_REQUESTS, "Too Many Changes. Please Wait A Few Minutes"));
     }
@@ -62,7 +64,7 @@ pub(crate) async fn change(game: Game, app: &App, who: Option<i64>, locked: bool
         };
         let theirs = match game {
             Game::Today => with_db(app, move |c| game_profile::rename(c, who, &n)).await?,
-            Game::V2 => vault_v2::rename(app, who.unwrap_or(0), n).await?,
+            Game::V2 | Game::City => vault_v2::rename(app, who.unwrap_or(0), n).await?,
         };
         if !theirs {
             return Ok(fail(StatusCode::CONFLICT, "That Name Is Taken"));
@@ -71,13 +73,17 @@ pub(crate) async fn change(game: Game, app: &App, who: Option<i64>, locked: bool
     if photo.is_some() || drop {
         let done = match game {
             Game::Today => set_photo(app, who, photo).await?,
-            Game::V2 => vault_v2::set_photo(app, who.unwrap_or(0), photo).await?,
+            Game::V2 | Game::City => vault_v2::set_photo(app, who.unwrap_or(0), photo).await?,
         };
         match done {
             Ok(()) => {}
             Err(e) if e == TOO_BIG => return Ok(fail(StatusCode::BAD_REQUEST, "That Photo Is Too Big")),
             Err(_) => return Ok(fail(StatusCode::BAD_REQUEST, "That Photo Couldn't Be Read. Try Another One")),
         }
+    }
+    if let Some(twin) = game.twin() {
+        let q = twin.profile(app, who).await?;
+        twin.renamed(who, &q.name, &q.pic);
     }
     let p = game.profile(app, who).await?;
     game.renamed(who, &p.name, &p.pic);

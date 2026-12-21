@@ -1538,41 +1538,64 @@ impl Stage {
     }
 }
 
-/// Today's game, or v2 behind its private door (src/vault_v2.rs). The two share this code and the admins' numbers, and nothing else: each has its own
-/// players, chat, invitations and matches, and its own names and pictures.
+/// Today's game, or v2 behind its private door (src/vault_v2.rs), or Vault City behind a door of its own (the same file). They share this code and the
+/// admins' numbers, and nothing else: each has its own players, chat, invitations and matches. Vault War (v2) and Vault City share one name and picture
+/// a player; today's game has its own.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Game {
     Today,
     V2,
+    /// Vault City (the owner, 21 Dec 2026: "Just the map, characters, profile settings etc. just leave the war itself"): its lobby only, never a match.
+    City,
 }
 
 static STAGE: LazyLock<Mutex<Stage>> = LazyLock::new(|| Mutex::new(Stage::new()));
 static STAGE_V2: LazyLock<Mutex<Stage>> = LazyLock::new(|| Mutex::new(Stage::new()));
+static STAGE_CITY: LazyLock<Mutex<Stage>> = LazyLock::new(|| Mutex::new(Stage::new()));
 
 impl Game {
     fn stage(self) -> std::sync::MutexGuard<'static, Stage> {
         let of: &'static Mutex<Stage> = match self {
             Game::Today => &STAGE,
             Game::V2 => &STAGE_V2,
+            Game::City => &STAGE_CITY,
         };
         of.lock().unwrap_or_else(|e| e.into_inner())
     }
-    /// Who is asking, if they may play: in today's game anybody signed in, and the vault's owner (nothing); in v2 whoever its door lets in.
+    /// The other game that shares this one's names and pictures: on its open screens a new name or picture shows too.
+    pub fn twin(self) -> Option<Game> {
+        match self {
+            Game::Today => None,
+            Game::V2 => Some(Game::City),
+            Game::City => Some(Game::V2),
+        }
+    }
+    /// Who is asking, if they may play: in today's game anybody signed in, and the vault's owner (nothing); in v2 and the city whoever its door lets in.
     async fn who(self, app: &App, h: &HeaderMap) -> Result<Option<Option<i64>>, (StatusCode, String)> {
         Ok(match self {
             Game::Today => match power(app, h) {
                 Power::Admin(who) => Some(who),
                 _ => crate::community::current(app, h).await?.map(|m| Some(m.id)),
             },
-            Game::V2 => crate::vault_v2::who(app, h).await.map(Some),
+            Game::V2 | Game::City => crate::vault_v2::who(crate::vault_v2::Place::of(self), app, h).await.map(Some),
         })
     }
     /// The name and the picture somebody goes by in it.
     pub async fn profile(self, app: &App, who: Option<i64>) -> Result<Profile, (StatusCode, String)> {
         match self {
             Game::Today => with_db(app, move |c| marcuru_rs::game_profile::of(c, who)).await,
-            Game::V2 => crate::vault_v2::profile(app, who.unwrap_or(0)).await,
+            Game::V2 | Game::City => crate::vault_v2::profile(crate::vault_v2::Place::of(self), app, who.unwrap_or(0)).await,
         }
+    }
+    /// What this game may ask of its stage. In Vault City nothing about matches: no act at all (no match is made, joined, started, nor anything in one),
+    /// and everybody stands in its lobby, where nobody is hurt; no battle place is asked back either.
+    fn allowed(self, mut s: Live) -> Live {
+        if self == Game::City {
+            s.act = None;
+            s.r = "lobby".into();
+            s.was.clear();
+        }
+        s
     }
     /// Somebody has another name or picture now (src/draft_profile.rs): on every screen they have this game open on.
     pub fn renamed(self, who: Option<i64>, name: &str, pic: &str) {
@@ -1587,11 +1610,12 @@ pub async fn live(State(app): State<App>, h: HeaderMap, Json(body): Json<Live>) 
     talk(Game::Today, &app, &h, body).await
 }
 
-/// One question and its answer, in either game.
+/// One question and its answer, in any of the games.
 pub async fn talk(game: Game, app: &App, h: &HeaderMap, body: Live) -> Res {
     if !crate::community::same_site(h) {
         return Ok(fail(StatusCode::FORBIDDEN, "That request didn't come from this site."));
     }
+    let body = game.allowed(body);
     let mut id = body.id.clone();
     if body.bye {
         game.stage().bye(&id, body.hid);
@@ -1627,6 +1651,32 @@ mod tests {
 
     fn at(x: f64) -> Live {
         Live { c: "kaede".into(), x, y: 30.0, m: "walk".into(), ..Default::default() }.clean()
+    }
+
+    /// Vault City (21 Dec 2026): no match is ever made, joined or begun there, whatever its page asks; it is a lobby of its own.
+    #[test]
+    fn the_city_makes_no_match_and_has_players_of_its_own() {
+        let t = Instant::now();
+        let asks = |what: &str| Live { r: "field".into(), want: true, was: "an old place".into(), act: Some(Act { what: what.into(), mode: "custom".into(), k: 2, n: 1, t: 1, c: "kaede".into(), ..Default::default() }), ..at(1.0) };
+        let (mut city, mut war) = (Stage::new(), Stage::new());
+        for s in [&mut city, &mut war] {
+            assert!(s.join("aaa".into(), Some(1), "Ana".into(), String::new(), t) && s.join("bbb".into(), Some(2), "Ben".into(), String::new(), t));
+        }
+        for what in ["make", "invite", "join", "team", "ai", "set", "start", "ready", "surrender", "vote", "buy", "up", "signal", "charm", "leave"] {
+            for k in ["aaa", "bbb"] {
+                let heard = city.tick(k, Game::City.allowed(asks(what)).clean(), t).unwrap();
+                assert!(heard["game"].is_null() && heard["war"].is_null() && heard["asks"].as_array().unwrap().is_empty(), "{what}: {heard}");
+            }
+        }
+        assert!(city.matches.is_empty(), "no match was made");
+        let seen = city.tick("aaa", Game::City.allowed(asks("make")).clean(), t).unwrap();
+        assert_eq!((seen["people"].as_array().unwrap().len(), seen["all"][0]["r"].as_str()), (1, Some("lobby")), "both stand in its lobby");
+        // the same asks in Vault War do make one
+        assert!(war.tick("aaa", Game::V2.allowed(asks("make")).clean(), t).unwrap()["game"]["mode"] == "custom");
+        // and its players are its own: a stage of its own
+        let at = |g: Game| -> *const Stage { &*g.stage() };
+        assert!(at(Game::City) != at(Game::V2) && at(Game::City) != at(Game::Today) && at(Game::City) == at(Game::City));
+        assert_eq!((Game::City.twin(), Game::V2.twin(), Game::Today.twin()), (Some(Game::V2), Some(Game::City), None));
     }
 
     #[test]

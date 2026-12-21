@@ -527,17 +527,22 @@ pub async fn admin_page(State(app): State<App>, h: HeaderMap) -> Res {
 #[template(path = "arcade.html")]
 struct ArcadePage {
     nav: crate::Chrome,
+    /// Vault City's tile, under Vault War's: once its manifest opens it to everybody signed in, or to whoever looks.
+    city: bool,
 }
 
 /// Where the game is (release 174: its name is Vault War, and it is open to everybody; the owner, 11 Dec 2026: "Unlock the game arcade in bigboys
 /// vault (can be accessed by anyone)"). The old address, /arcade/draft-game, still works.
 pub const PAGE: &str = "/arcade/vault-war";
+/// Where Vault City is (21 Dec 2026): the war's map, characters and profiles, without the war (src/vault_v2.rs `CITY`).
+pub const CITY_PAGE: &str = "/arcade/vault-city";
 
 /// `GET /arcade`: the games, for everybody.
-pub async fn arcade(State(app): State<App>) -> Res {
+pub async fn arcade(State(app): State<App>, h: HeaderMap) -> Res {
     let mut nav = with_db(&app, |c| crate::chrome(c)).await?;
     nav.seo = crate::Seo { title: format!("Vault Arcade · {}", nav.brand), desc: "Play Vault War: anime fighters, up to 5 against 5, free in your browser.".into(), path: "/arcade".into(), image: "/static/vault-war/share.jpg".into(), ..Default::default() };
-    let mut page = html(render(ArcadePage { nav })?);
+    let city = crate::vault_v2::listed(&crate::vault_v2::CITY, &app, &h).await;
+    let mut page = html(render(ArcadePage { nav, city })?);
     crate::vault_v2::no_store(&mut page);
     Ok(page)
 }
@@ -550,12 +555,16 @@ struct GatePage {
     error: String,
     name: String,
     brand: String,
+    /// Which game's door: `PAGE` (Vault War) or `CITY_PAGE`, where they come back to, and its name.
+    next: &'static str,
+    game: &'static str,
 }
 
-/// The game's front door: sign in, or sign up (with the site's own forms).
-pub async fn gate(app: &App, mode: &'static str, name: String, error: &str) -> Res {
+/// A game's front door: sign in, or sign up (with the site's own forms). `next`: `PAGE` or `CITY_PAGE`.
+pub async fn gate(app: &App, next: &str, mode: &'static str, name: String, error: &str) -> Res {
     let brand = with_db(app, |c| crate::chrome(c)).await?.brand;
-    let mut res = html(render(GatePage { mode, error: error.to_string(), name, brand })?);
+    let (next, game) = if next.trim() == CITY_PAGE { (CITY_PAGE, "Vault City") } else { (PAGE, "Vault War") };
+    let mut res = html(render(GatePage { mode, error: error.to_string(), name, brand, next, game })?);
     res.headers_mut().insert(axum::http::header::CACHE_CONTROL, axum::http::HeaderValue::from_static("no-store"));
     Ok(res)
 }
@@ -575,11 +584,21 @@ pub async fn start(app: &App) -> Result<Start, (StatusCode, String)> {
 
 /// `GET /arcade/vault-war` (and its old address): the game, for whoever is signed in; anyone else signs in or up first. Since 19 Dec 2026 there is one game, the one Unity draws (the owner: "remove v1 vault war and make v2
 /// the only game"); it lies in src/vault_v2.rs. What stands behind the address (`?field`, as the checks ask) goes along.
-pub async fn game(State(app): State<App>, h: HeaderMap, axum::extract::RawQuery(q): axum::extract::RawQuery) -> Res {
-    if !crate::vault_v2::may_open(&app, &h).await {
-        return gate(&app, "signin", String::new(), "").await;
+pub async fn game(State(app): State<App>, h: HeaderMap, q: axum::extract::RawQuery) -> Res {
+    enter(&crate::vault_v2::WAR, PAGE, &app, &h, q).await
+}
+
+/// `GET /arcade/vault-city`: Vault City, by the same rules as Vault War's door.
+pub async fn city(State(app): State<App>, h: HeaderMap, q: axum::extract::RawQuery) -> Res {
+    enter(&crate::vault_v2::CITY, CITY_PAGE, &app, &h, q).await
+}
+
+/// Into a game behind src/vault_v2.rs's door (`door`: its address here), with what stands behind the address if it is plain.
+async fn enter(p: &'static crate::vault_v2::Place, door: &str, app: &App, h: &HeaderMap, axum::extract::RawQuery(q): axum::extract::RawQuery) -> Res {
+    if !crate::vault_v2::may_open(p, app, h).await {
+        return gate(app, door, "signin", String::new(), "").await;
     }
-    let to = format!("/arcade/preview/{}", q.filter(|q| q.bytes().all(|b| b.is_ascii_alphanumeric() || b"=&_-.".contains(&b))).map(|q| format!("?{q}")).unwrap_or_default());
+    let to = format!("{}{}", crate::vault_v2::home(p), q.filter(|q| q.bytes().all(|b| b.is_ascii_alphanumeric() || b"=&_-.".contains(&b))).map(|q| format!("?{q}")).unwrap_or_default());
     let mut res = axum::response::Redirect::to(&to).into_response();
     res.headers_mut().insert(axum::http::header::CACHE_CONTROL, axum::http::HeaderValue::from_static("no-store"));
     Ok(res)

@@ -7,6 +7,7 @@ html, body { margin: 0; min-height: 100%; background: #170a30; color: #eaf7fc; f
 .vw-back { position: absolute; left: calc(12px + env(safe-area-inset-left)); top: calc(12px + env(safe-area-inset-top)); display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: rgba(13, 8, 32, .7); }
 .vw-back svg { width: 22px; height: 22px; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .vw-t { margin: 0; width: min(560px, 100%); } .vw-t img { display: block; width: 100%; height: auto; }
+.vw-word { color: #fff; font-size: clamp(2.6rem, 11vw, 4.6rem); font-weight: 900; line-height: 1; letter-spacing: .01em; text-shadow: 0 3px 0 rgba(0, 0, 0, .35), 0 0 24px rgba(120, 160, 255, .45); }
 .vw-card { width: min(400px, 100%); padding: 16px; border: 1.5px solid rgba(53, 227, 247, .6); border-radius: 16px; background: linear-gradient(160deg, rgba(10, 44, 62, .93), rgba(9, 18, 38, .95)); box-shadow: 0 0 30px rgba(40, 200, 235, .3); }
 .vw-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
 .vw-tabs button { min-height: 48px; border: 0; border-radius: 10px; background: rgba(40, 90, 115, .4); color: #b9d6e2; font: 700 1.1875rem/1 var(--f); cursor: pointer; }

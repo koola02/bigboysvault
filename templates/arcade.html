@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Vault Arcade · {{ nav.brand }}{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/vault-arcade.css?v=4">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/vault-arcade.css?v=5">{% endblock %}
 {% block content %}
-{#- Vault Arcade (release 65, src/draft.rs): open to everybody since release 174. Its one game is Vault War. -#}
+{#- Vault Arcade (release 65, src/draft.rs): open to everybody since release 174. Vault War, and under it Vault City once it is open. -#}
 <section class="wrap va" id="vaultArcade">
   <div class="tr-head"><h1 class="h1">Vault Arcade</h1></div>
   <div class="va-grid">
@@ -10,6 +10,13 @@
       <span class="va-pic"><img src="/static/vault-war/cover.webp?v=4" width="1280" height="800" alt="Vault War: Kurohime With Her Scythe"></span>
       <span class="va-t"><b>Vault War</b><small>Anime Arena Battles</small></span>
     </a>
+    {%- if city %}
+    <a class="va-tile" href="/arcade/vault-city">
+      {#- (its picture is the tile's background, so that without it the tile still shows the plain backdrop) -#}
+      <span class="va-pic va-pic-city" role="img" aria-label="Vault City"></span>
+      <span class="va-t"><b>Vault City</b><small>Walk The City With Your Heroes, Shop, Meet Friends</small></span>
+    </a>
+    {%- endif %}
   </div>
 </section>
 {% endblock %}

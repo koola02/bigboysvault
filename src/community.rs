@@ -444,8 +444,8 @@ pub struct LoginQs {
 
 /// Shows the form again with a message. `mode` is "signin" (the log-in page) or "join".
 async fn join_again(app: &App, code: StatusCode, mode: &'static str, name: String, error: &str, next: &str) -> Res {
-    if next.trim() == crate::draft::PAGE {
-        return Ok((code, crate::draft::gate(app, mode, name, error).await?).into_response());
+    if next.trim() == crate::draft::PAGE || next.trim() == crate::draft::CITY_PAGE {
+        return Ok((code, crate::draft::gate(app, next, mode, name, error).await?).into_response());
     }
     let nav = with_db(app, chrome).await?;
     let next = safe_next(next).unwrap_or("").to_string();
