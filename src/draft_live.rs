@@ -153,6 +153,8 @@ pub struct Live {
 
 /// Where a game can be; one that doesn't say (an older page) is on the battle map.
 const ROOMS: [&str; 3] = ["field", "lobby", "training"];
+/// How far east the lobby's town goes, past the battle map's edge: its town hall and hospital, to the wall round it (22 Dec 2026; the game keeps to the same, draft-3d.js).
+const TOWN_EAST: f64 = 85.0;
 /// The public chat: the last lines, kept only while the site runs. How long a line may be, how many are kept, how often one person may speak.
 const LINE: usize = 160;
 const LINES: usize = 60;
@@ -362,7 +364,7 @@ impl Live {
     /// Only sensible values get through to the others.
     fn clean(mut self) -> Live {
         let num = |v: f64, lo: f64, hi: f64| if v.is_finite() { (v.clamp(lo, hi) * 1000.0).round() / 1000.0 } else { 0.0_f64.clamp(lo, hi) };
-        self.x = num(self.x, EDGE.0, EDGE.1);
+        self.x = num(self.x, EDGE.0, if self.r == "lobby" { TOWN_EAST } else { EDGE.1 });
         self.y = num(self.y, EDGE_Y.0, EDGE_Y.1);
         self.z = num(self.z, -2.0, 20.0);      // (the lobby's square before its steps and its shops lie 0.6 m lower than its cafe: 21 Dec 2026)
         self.f = num(self.f, -10.0, 10.0);
@@ -2972,5 +2974,8 @@ mod tests {
         let l = Live { c: "kae<b>de".into(), x: f64::NAN, y: 9e9, z: -5.0, f: f64::INFINITY, m: "fly".into(), w: "<b>katana</b> and a great deal more".into(), emo: "<script>wave".into(), ct: -99, ..Default::default() }.clean();
         assert_eq!((l.c.as_str(), l.x, l.y, l.z, l.f, l.m.as_str(), l.emo.as_str()), ("kaebde", 0.0, EDGE_Y.1, -2.0, 0.0, "stand", "scriptwave"));
         assert_eq!((l.w.as_str(), l.ct), ("bkatanabandagreatdea", -3));
+        // in the lobby's town one stands further east than on the battle map, and nowhere past its wall
+        let east = |r: &str| Live { r: r.into(), x: 9e9, ..Default::default() }.clean().x;
+        assert_eq!((east("lobby"), east("field"), east("training")), (TOWN_EAST, EDGE.1, EDGE.1));
     }
 }
