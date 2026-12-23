@@ -8,4 +8,4 @@
 .va-t { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px 14px; }
 .va-t b { font-size: 1.0625rem; }
 .va-t small { color: var(--muted); }
-.va-pic-city { background: url(/static/vault-city-cover.webp?v=2) center / cover no-repeat, radial-gradient(circle at 50% 40%, #2c3a63, #121726); }
+.va-pic-city { background: url(/static/vault-city-cover.webp?v=3) center / cover no-repeat, radial-gradient(circle at 50% 40%, #2c3a63, #121726); }
