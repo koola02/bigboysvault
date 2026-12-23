@@ -219,7 +219,7 @@
     const title = `${day.toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })} | ${half === 'PM' ? 'GY' : 'AM'} Shift`, text = [title, '', `SLs on shift: ${leads.join(' ') || 'NA'}`, '', `FPOC: ${fpoc.join(', ') || 'NA'}`, ...(forDay.length ? [`POC: ${forDay.map((x) => x.line).join(', ')}`] : []), ...some('Planned/Unplanned Leaves', leaves), '', `Total HC: ${total}`, '', `MULTI QUEUE TASK: ${multi.length}`, ...multi, ...some('VR POC', vr), '', `LIVE CHAT RV: ${chat.length}`, ...chat, ...some('RDOT', rdot)].join('\n');
     const tell = (l, f, why) => { const x = l.filter(f).map((y) => y.name); return x.length ? [`${why}: ${x.join(', ')}`] : []; }, strange = (l) => tell(l, (x) => !x.p, 'Not on your team list'), extra = new Set(more.map((x) => x.p));
     const odd = { poc: [...strange(forDay), ...tell(forDay, (x) => x.p && away.has(x.p), 'On leave'), ...tell(forDay, (x) => x.p && !away.has(x.p) && !on.includes(x.p) && !extra.has(x.p), 'No shift that day')], leaves: [...strange(leaves), ...tell(leaves, (x) => x.p && !due.includes(x.p), 'No shift that day anyway')], vr: [...strange(vr), ...tell(vr, (x) => x.p && away.has(x.p), 'On leave'), ...tell(vr, (x) => x.p && !away.has(x.p) && !on.includes(x.p) && !extra.has(x.p), 'No shift that day, so not in the total')], rdot: [...strange(rdot), ...tell(rdot, (x) => x.p && on.includes(x.p), 'Has a shift already, so not counted twice')] };
-    const made = { text, auto: text, title, total, leads, fpoc, poc: forDay.map((x) => x.line), leaves, n: { multi: multi.length, vr: vr.length, chat: chat.length, rdot: rdot.length }, multi, chat, vr: vr.map((x) => x.line), rdot: rdot.map((x) => x.line), count: { poc: forDay.length, leaves: leaves.length, vr: vr.length, rdot: rdot.length }, odd };
+    const made = { text, auto: text, title, total, leads, fpoc, poc: forDay.map((x) => x.line), leaves, n: { multi: multi.length, vr: vr.length, chat: chat.length, rdot: rdot.length }, multi, chat, vr: vr.map((x) => x.line), rdot: rdot.map((x) => x.line), count: { poc: forDay.length, leaves: leaves.length, vr: vr.length, rdot: rdot.length }, unknown: Object.fromEntries([['poc', forDay], ['leaves', leaves], ['vr', vr], ['rdot', rdot]].map(([k, l]) => [k, l.filter((x) => !x.p).length])), odd };
     const at = { team: new Set(d.people.flatMap((p) => [key(p.name), key(p.alias)]).filter(Boolean)), skip: new Set([...vr.filter((x) => x.p && !away.has(x.p) && !on.includes(x.p) && !extra.has(x.p)), ...more.filter((x) => x.p && x.p.lead)].map((x) => key(x.name))) };
     let sls = [...bosses.filter((p) => p.id !== d.me), ...bosses.filter((p) => p.id === d.me)], pocs = agents.filter((p) => p.task === 'fpoc'), day1 = forDay.map((x) => x.p || { name: x.name });
     // changed by hand: everything that is made from the report is made from that
@@ -336,6 +336,8 @@
   // ---------------------------------------------------------------- the page
   const root = $('shiftDesk'); if (!root) return;
   const body = $('sdBody'), state = $('sdState'), store = window.shiftStore;
+  // text on the desk can't be dragged: a selection pressed on and moved a little would drop all of it into the box under the mouse (text from elsewhere can still be dropped in)
+  const noDrag = (e) => e.preventDefault(); root.addEventListener('dragstart', noDrag);
   let rev = 0, desk = null, tab = 'task', view = 'alloc', job = null, typed = null, busy = false, look = null, panel = null, side = false, left = 0;
   // The repository is no tab: the dashboard's numbers open it, to look at only, for the lists are the Sources tab.
   // The agents' table (false), of them those on Live Chat, and the shift leads' (true): each with its own search, filters and order
@@ -366,7 +368,7 @@
     const close = () => { s.remove(); html.classList.remove('sheet-open'); document.removeEventListener('keydown', esc); if (back && back.isConnected) back.focus(); };
     const esc = (e) => { if (e.key === 'Escape') close(); };
     t.id = 'sdTitle'; n.setAttribute('role', 'dialog'); n.setAttribute('aria-modal', 'true'); n.setAttribute('aria-labelledby', t.id);
-    h.append(t, btn('Close', 'ghost sm', close)); n.append(h); s.append(n); document.addEventListener('keydown', esc); html.classList.add('sheet-open'); document.body.append(s); return { n, close };
+    h.append(t, btn('Close', 'ghost sm', close)); n.append(h); s.append(n); document.addEventListener('keydown', esc); html.classList.add('sheet-open'); s.addEventListener('dragstart', noDrag); document.body.append(s); return { n, close };
   }
   const hoursOf = (p) => { if (p.from != null) return [p.from, p.to]; const h = p.shift && desk.hours.find((x) => x.lead === p.lead && x.pm === (p.shift === 'PM')); return h ? [h.from, h.to] : null; };
   const times = (h) => (h ? `${brief(h[0])}–${brief(h[1])}` : 'Not Set');
@@ -436,7 +438,7 @@
       const def = own && btn('Make This My Default', 'ghost sm', async () => { if (!await flush()) return; const was = typed[k]; typed[k] = null; if (await keep({ starts: { ...desk.starts, [k]: a.value }, alloc: { ...desk.alloc, [id]: pack(typed) } })) toast('From now on it begins like this.'); else typed[k] = was; show(); }); if (def) h.append(def);
       a.oninput = () => { typed[k] = a.value; show(); later(); }; a.onblur = flush; tell.push((x, e) => { fit(a); t.textContent = `${name}${head(x, e)}`; w.replaceChildren(...odd(x, e).map((m) => el('p', '', m))); if (def) def.hidden = a.value === desk.starts[k] || !a.value.trim(); }); b.append(h, a, w); return b;
     };
-    const n = (c) => (c ? ` (${c})` : ''), line = (k, name, hint) => box(k, name, hint, '', (x) => n(x.count[k]), (x) => x.odd[k]), log = (k, name, hint, head) => box(k, name, hint, '', head, (_, e) => (e.odd[k].length ? [`Not on your team list: ${e.odd[k].join(', ')}`] : []));
+    const n = (c) => (c ? ` (${c})` : ''), line = (k, name, hint) => box(k, name, hint, '', (x) => `${n(x.count[k])}${x.unknown[k] ? ` · ${x.unknown[k]} not on your team list` : ''}`, (x) => x.odd[k]), log = (k, name, hint, head) => box(k, name, hint, '', head, (_, e) => (e.odd[k].length ? [`Not on your team list: ${e.odd[k].join(', ')}`] : []));
     if (view === 'send') { const c = el('div', 'sd-line2'); desk.messages.forEach((m) => c.append(made(m.name, (x) => x.message(m), btn('Edit Wording', 'ghost sm', async () => { if (await flush()) letter(m); })))); if (!desk.messages.length) c.append(el('p', 'sd-none', 'No messages yet.')); body.append(c); }
     else {
       const c = el('div', 'sd-work'), l = el('div', 'sd-col'), m = el('div', 'sd-col'), two = el('div', 'sd-line2'), who = el('div', 'sd-line2');
