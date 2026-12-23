@@ -279,6 +279,8 @@
 .go .sl-part, .go .sl-q tbody tr, .go .sl-sup { animation: sl-in .45s cubic-bezier(.2, .7, .2, 1) both; animation-delay: calc(var(--n, 0) * 70ms + 160ms); }
 @keyframes sl-in { from { opacity: 0; transform: translateX(-18px); } }
 @media (prefers-reduced-motion: reduce) { .sl * { animation: none !important; } }
+.sl-newer { min-width: 0; overflow: hidden; padding: 5px 10px; border-radius: 6px; background: #f0e6d2; color: #16233b; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.sl-newer[hidden] { display: none; }
 .sl-dots { display: flex; gap: 5px; margin-left: auto; }
 .sl-dots button { width: 26px; height: 20px; padding: 8px 0; border: 0; background: rgba(217, 225, 245, .35) content-box; cursor: pointer; }
 .sl-dots button.was, .sl-dots button:hover { background-color: rgba(240, 230, 210, .6); }

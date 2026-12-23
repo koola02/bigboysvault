@@ -161,7 +161,7 @@
   function tidy(t) {
     const STATE = /(on hold|pending|escalated|open|new)\s*[-:]?\s*(\d+)/gi;
     return under(t, /^queues? backlog summary:?$/i).split('\n').filter((l) => l.trim()).map((l) => {
-      const x = l.trim().replace(/^-\s+/, ''), of = [...x.matchAll(STATE)]; if (of.length && !x.replace(STATE, '').replace(/[\s|,-]/g, '')) return `   ${of.map((m) => `${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()}: ${m[2]}`).join(' | ')}`;
+      const x = l.trim().replace(/^-\s+/, ''), of = /^\|/.test(x) ? [] : [...x.matchAll(STATE)]; if (of.length && !x.replace(STATE, '').replace(/[\s|,-]/g, '')) return `   ${of.map((m) => `${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()}: ${m[2]}`).join(' | ')}`;
       return squash(x).replace(/^\|\s*([^:]+?)\s*:\s*/, '• $1: ').trimEnd();
     }).join('\n').replace(/\n(?=[^•\s])/g, '\n\n');
   }
@@ -173,9 +173,12 @@
     const put = { 'live chat': told(v.chat), leaves: told(v.leaves), kinds: v.kinds, lates: told(v.lates), ob: told(v.ob), lost: String(v.lost), pm: v.pm };
     return (wording.trim() ? wording : TOLD).split('\n').map((l) => l.replace(v.kinds ? /$^/ : /\s*\(\s*\[kinds\]\s*\)/gi, '').replace(/\[(live chat|leaves|kinds|lates|ob|lost|pm)\]/gi, (_, k, i) => { const t = put[k.toLowerCase()]; return /[a-z0-9]/i.test(l.slice(0, i)) ? t : t.charAt(0).toUpperCase() + t.slice(1); }).trimEnd()).join('\n');
   }
+  /* What is beside a name without its team ("(Team Red)"): what else is in brackets counts ("(12 mins)", "(8:15 PM)"). Hours and minutes as they are written: a number of its own, so
+     a half day's leave ("VL1H") is no hour. */
+  const teamless = (t) => t.replace(/\(\s*team\b[^)]*\)/gi, ' '), HOURS = /\b(\d+)\s*(?:hours?|hrs?|h)\b/i, MINS = /\b(\d+)\s*(?:minutes?|mins?|m)\b/i;
   /* How many minutes late: as it is written ("15 mins"), or from when they came ("8:15 PM") and when they should have. */
   function lateBy(y, begins) {
-    const t = y.beside.replace(/\([^)]*\)/g, ' '), h = /(\d+)\s*(?:hours?|hrs?|h)\b/i.exec(t), m = /(\d+)\s*(?:minutes?|mins?|m)\b/i.exec(t), at = /\b(\d{1,2})(?::(\d\d))?\s*([ap])\.?m\b/i.exec(t) || /\b(\d{1,2}):(\d\d)\b/.exec(t);
+    const t = teamless(y.beside), h = HOURS.exec(t), m = MINS.exec(t), at = /\b(\d{1,2})(?::(\d\d))?\s*([ap])\.?m\b/i.exec(t) || /\b(\d{1,2}):(\d\d)\b/.exec(t);
     if (h || m) return (h ? +h[1] * 60 : 0) + (m ? +m[1] : 0);
     if (at) { const c = (+at[1] % 12) * 60 + +(at[2] || 0), d = at[3] ? (c + (/p/i.test(at[3]) ? 720 : 0) - begins + 1440) % 1440 : (c - begins + 1440) % 720; return d < 360 ? d : 0; }
     const n = /\b(\d{1,3})\b/.exec(t); return n ? +n[1] : 0;
@@ -188,7 +191,8 @@
   /* The endorsement: how many there were, the attendance in its sentences (the EOS Attendance Narrative, as it is in its own box), who was away, late or too long on a break, and what was typed in; then the tasks and the queues. `x`: the report. */
   function endorse(d, v, typed, x) {
     const list = (n, l) => [n, ...(l.length ? l : ['None']).map((t) => `• ${t}`)], all = d.people.filter((p) => !p.off), lates = names(all, typed.lates), ob = names(all, typed.ob);
-    const mins = (y) => { const t = y.beside.replace(/\([^)]*\)/g, ' '), h = /(\d+)\s*h/i.exec(t), m = /(\d+)\s*m/i.exec(t) || (!h && /(\d+)/.exec(t)); return (h ? +h[1] * 60 : 0) + (m ? +m[1] : 0); }, lost = ob.reduce((a, y) => a + mins(y), 0);
+    // over a break: "12 mins", "1 hr 5 mins", "1:05" (an hour and five minutes), or a number alone
+    const mins = (y) => { const t = teamless(y.beside), h = HOURS.exec(t), m = MINS.exec(t), hm = !h && !m && /\b(\d{1,2}):(\d\d)\b/.exec(t), n = !h && !m && !hm && /\b(\d+)\b/.exec(t); return hm ? +hm[1] * 60 + +hm[2] : (h ? +h[1] * 60 : 0) + (m ? +m[1] : n ? +n[1] : 0); }, lost = ob.reduce((a, y) => a + mins(y), 0);
     const kinds = new Map(); x.leaves.forEach((y) => { const m = new RegExp(`\\b${LEAVE}(?:[12]h)?\\b`, 'i').exec(y.beside), k = m ? m[0] : 'Other'; kinds.set(k, (kinds.get(k) || 0) + 1); });
     const huddle = under(typed.huddle, /^updates (?:and|&) activities:?$/i, /^huddle:?$/i), fyi = under(typed.fyi, /^\W*fyis?( on sls?( end)?)?:?\W*$/i), backlog = tidy(typed.backlog), notable = under(typed.notable, /^other issues\W*notables?:?$/i), piece = (n, t) => (t.trim() ? [RULE, n, '', t] : []);
     const tasks = [`Multi Queue: ${x.n.multi}`, x.n.vr && `VR POC: ${x.n.vr}`, `Live Chat: ${x.n.chat}`, x.n.rdot && `RDOT: ${x.n.rdot}`].filter(Boolean).join(' | ');
@@ -289,11 +293,12 @@
   }
 
   // ---------------------------------------------------------------- the slides for the talk with the next shift
-  /* The queues in the backlog, as it is typed: { at: '6:45 AM', rows: [[name, number]], more: the queues that have a start and an end count, by their end count }. */
+  /* The queues in the backlog, as it is typed: { at: '6:45 AM', rows: [[name, number]], more: the queues that have a start and an end count, by their end count }. A number with more said
+     after it ("1,204 (+30)", "7 cases") is that number; the lines put in under a queue with an end count (tidy() indents them) are its details, whatever they say. */
   function queuesIn(text) {
     const out = { at: '', rows: [], more: [] }; let last = null;
     for (const l of tidy(text).split('\n')) {
-      const t = l.trim(), as = /\bas of\s+(.+?)\s*:?$/i.exec(t), one = /^(?:•\s*)?([^:•]{1,60}):\s*([\d,]*)$/.exec(t), two = /^(?:•\s*)?([^:•]{1,80}):.*\bend(?:ing)? count\s*\(?\s*([\d,]+)/i.exec(t);
+      const t = l.trim(), under1 = last && /^\s/.test(l), as = /\bas of\s+(.+?)\s*:?$/i.exec(t), one = !under1 && !as && /^(?:•\s*)?([^:•]{1,60}):\s*([\d,]*)(?:\s+[^:]*)?$/.exec(t), two = /^(?:•\s*)?([^:•]{1,80}):.*\bend(?:ing)? count\s*\(?\s*([\d,]+)/i.exec(t);
       if (two) { last = [two[1].trim(), two[2].replace(/,/g, '')]; out.more.push(last); } else if (as && !out.at) out.at = as[1]; else if (last && t && !one) last.push(t); else if (one) { last = null; if (one[2] || !/\b(?:status|summary)\b/i.test(one[1])) out.rows.push([squash(one[1]), one[2].replace(/,/g, '')]); }
     }
     return out;
@@ -345,6 +350,8 @@
     if (busy) return false; busy = true; say(doing);
     try { ({ rev, desk } = await store(what)); say(done); return true; } catch (e) { say(not, true); toast(e.message, true); return false; } finally { busy = false; }
   }
+  // a shift from long ago, from the Sheet (once: if it doesn't open, picking its date again tries again)
+  const tried = new Set(), opening = async (id) => { tried.add(id); while (busy) await new Promise((done) => setTimeout(done, 40)); if (await send({ rev, load: id }, 'Opening…', '', 'Not Opened')) { tried.delete(id); draw(); } else draw(); };
   // (what was typed while it was being saved is saved next: not "Saved" yet)
   const keep = async (change) => { const ok = await send({ rev, desk: { ...desk, ...change } }, 'Saving…', 'Saved', 'Not Saved'); if (ok && unkept()) say('Typing…'); return ok; };
   const field = (name, node) => { const l = el('label', 'sd-f'); l.append(el('span', '', name), node); return l; };
@@ -395,10 +402,13 @@
     const leads = desk.people.filter((p) => p.lead && !p.off), me = leads.find((p) => p.id === desk.me), fresh = () => shiftFor(me && me.shift ? me.shift : nowIs(desk.hours).shift); const f0 = fresh(), v = job || { ...f0, on: !!desk.alloc[`${f0.date} ${f0.shift}`] };
     const top = el('div', 'sd-box sd-start'), start = btn('Start', 'sd-go', async () => { if (!await flush()) return; job = { ...fresh(), on: true }; draw(); }), set = async (x) => { if (!await flush()) return; job = { ...v, ...x }; draw(); }, who = el('select'), date = el('input');
     who.append(...[[0, 'Choose Your Name'], ...leads.map((p) => [p.id, p.name])].map(([id, name]) => { const o = el('option', '', name); o.value = id; o.selected = id === (me ? me.id : 0); return o; })); who.onchange = async () => { if (await keep({ me: +who.value })) { job = job && { ...shiftFor((desk.people.find((p) => p.id === desk.me) || {}).shift || v.shift), on: job.on }; draw(); } };
-    date.type = 'date'; date.value = v.date; date.onchange = () => { if (date.value) set({ date: date.value }); };
+    date.type = 'date'; date.value = v.date; date.onchange = () => { if (date.value) { tried.delete(`${date.value} ${v.shift}`); set({ date: date.value }); } };
     top.append(start, field('Shift Lead', who), field('Date', date), group('Shift', picks([['AM', 'AM'], ['PM', 'PM']], (x) => x === v.shift, (x) => set({ shift: x })))); body.append(top); if (!v.on) return;
     // two pages of it: the report with all that is typed in for it and during the shift, and the messages that carry it
-    const tabs = el('div', 'sd-sides'), id = `${v.date} ${v.shift}`; if (!typed || typed.id !== id) typed = { id, steps: { edit: [], ends: [], narr: [] }, ...BLANK, ...(desk.alloc[id] || {}) }; body.append(tabs);
+    const tabs = el('div', 'sd-sides'), id = `${v.date} ${v.shift}`;
+    // a shift from long ago isn't read with the others: it is opened from the Sheet first, so nothing typed in it is put over what it has there
+    if (!desk.alloc[id] && (desk.older || []).includes(id)) { body.append(el('p', 'me-empty', tried.has(id) ? 'This shift didn’t open. Pick its date again.' : 'Opening this shift…')); if (!tried.has(id)) opening(id); return; }
+    if (!typed || typed.id !== id) typed = { id, steps: { edit: [], ends: [], narr: [] }, ...BLANK, ...(desk.alloc[id] || {}) }; body.append(tabs);
     [['alloc', 'Task Allocation'], ['send', 'Messages']].forEach(([k, name]) => { const b = el('button', 'sd-side', name); b.type = 'button'; b.dataset.b = name; b.setAttribute('aria-pressed', String(k === view)); b.onclick = async () => { if (!await flush()) return; view = k; draw(); }; tabs.append(b); });
     const go = btn('Present', 'sm sd-present', async () => { if (!await flush()) return; present({ ...v, title: report(desk, v, typed).title }, () => { const x = report(desk, v, typed); return deck(v, x, endorse(desk, v, now(), x), typed.slides || {}); }); }); tabs.append(go);
     // what is made follows every letter that is typed
@@ -440,9 +450,10 @@
   function present(v, all) {
     const has = () => typed.slides || {}, put = (change) => { typed.slides = { ...has(), ...change }; say('Typing…'); clearTimeout(late); late = setTimeout(flush, 1200); }, back = document.activeElement, html = document.documentElement;
     // a text as it was changed, and with what is new in the desk since; a number that is newer in the desk is that one
-    const read = (k, auto, one) => { const c = (has().f || {})[k]; return !c ? auto : c.base === auto ? c.text : one ? auto : weave(c, auto).text; }, write = (k, auto, text) => { const f = { ...(has().f || {}) }; if (text === auto) delete f[k]; else f[k] = { base: auto, text }; put({ f }); };
+    // (`stale`, by slide: lines that are new in the desk but not on the slide, because a line there was changed by hand: the bar says so)
+    let stale = {}; const read = (k, auto, one) => { const c = (has().f || {})[k]; if (!c) return auto; if (c.base === auto) return c.text; if (one) return auto; const w = weave(c, auto), s = k.split('.')[0]; (stale[s] ||= []).push(...w.left.filter((x) => x.trim())); return w.text; }, write = (k, auto, text) => { const f = { ...(has().f || {}) }; if (text === auto) delete f[k]; else f[k] = { base: auto, text }; put({ f }); };
     const s = el('div', 'sd sl'), page = el('div', 'sl-page'), bar = el('div', 'sl-bar'), where = el('span', 'sl-n'), skip = btn('Skip This Slide', 'ghost sm', () => { put({ skip: [...(has().skip || []), now.s.id] }); show(at, 1); }), unskip = btn('', 'ghost sm', () => { put({ skip: [] }); show(at); }), reset = btn('Reset This Slide', 'ghost sm', () => { const mine = (k) => k.startsWith(`${now.s.id}.`); put({ f: Object.fromEntries(Object.entries(has().f || {}).filter(([k]) => !mine(k))) }); show(at); });
-    const prev = btn('Back', 'sm', () => show(at - 1, -1)), next = btn('Next', 'sm', () => show(at + 1, 1)), close = btn('Close', 'ghost sm', async () => { document.removeEventListener('keydown', keys); removeEventListener('resize', sized); s.remove(); html.classList.remove('sheet-open'); await flush(); if (back && back.isConnected) back.focus(); }); const dots = el('div', 'sl-dots'); let at = 0, now = null, pages = [], cut = {}, total = null, wide = 0;
+    const prev = btn('Back', 'sm', () => show(at - 1, -1)), next = btn('Next', 'sm', () => show(at + 1, 1)), close = btn('Close', 'ghost sm', async () => { document.removeEventListener('keydown', keys); removeEventListener('resize', sized); s.remove(); html.classList.remove('sheet-open'); await flush(); if (back && back.isConnected) back.focus(); }); const dots = el('div', 'sl-dots'), newer = el('span', 'sl-newer'); let at = 0, now = null, pages = [], cut = {}, total = null, wide = 0;
     const area = (cls, value, name, input) => { const a = el('textarea', cls); a.value = value; a.rows = 1; a.spellcheck = false; a.maxLength = 20000; a.setAttribute('aria-label', name); a.oninput = () => { input(a.value); grow(a); }; return a; }, grow = (a) => { if (CSS.supports('field-sizing', 'content')) return; a.style.height = '0'; a.style.height = `${a.scrollHeight}px`; };
     const unit = () => Math.max(.62, Math.min(1.5, Math.min(page.clientWidth / 1452, page.clientHeight / 742))), size = (n) => { page.style.setProperty('--fs', `${n}px`); page.style.setProperty('--u', unit()); }, over = () => { const b = page.querySelector('.sl-body'); return b.scrollHeight > b.clientHeight + 1; }, bent = () => [...page.querySelectorAll('.sl-list .sl-text')].some((a) => a.scrollHeight > (a.value.split('\n').length + .6) * parseFloat(getComputedStyle(a).lineHeight));
     /* All the queues together, at the side: how many now, and how many more or less than at the first check when every one has both numbers. */
@@ -487,7 +498,7 @@
       at1(low); if (over()) { if (p.s.queues || !p.items.every((x) => x.p.list || x.p.k === 'sls')) return null; at1(30); return over() || bent() ? null : got(30); } for (const n of [30, 27]) { at1(n); if (!bent()) return got(n); } return got(low);
     }
     function lay() {
-      const out = [], skipped = has().skip || []; cut = {}; page.classList.remove('go');
+      const out = [], skipped = has().skip || []; cut = {}; stale = {}; page.classList.remove('go');
       for (const sl of all()) {
         if (skipped.includes(sl.id)) continue; const key = (p) => `${sl.id}.${p.k}`; sl.parts.forEach((p) => { cut[key(p)] = [p.text ? read(key(p), p.text) : '']; }); const whole = { s: sl, items: [...(sl.queues ? [{ p: null, j: 0 }] : []), ...sl.parts.map((p) => ({ p, j: 0 }))] }, f = fit(whole); if (f) { out.push({ ...whole, ...f }); continue; }
         // too much for one: at the smallest letters as many cards on each as there is room for, and a long list goes on on the next
@@ -508,11 +519,12 @@
       pages = lay(); at = Math.max(0, Math.min(pages.length - 1, to)); now = pages[at]; const gone = (has().skip || []).length;
       if (now) { paint(now); if (move) page.classList.add('go'); } else page.replaceChildren(el('p', 'sl-none', 'Every slide is skipped.'));
       dots.replaceChildren(...pages.map((p, i) => { const d = el('button', i === at ? 'on' : i < at ? 'was' : ''); d.type = 'button'; d.title = p.s.title; d.setAttribute('aria-label', `Slide ${i + 1}: ${p.s.title}`); d.onclick = () => show(i, i < at ? -1 : 1); return d; }));
+      const news = [...new Set(now ? stale[now.s.id] || [] : [])]; newer.hidden = !news.length; newer.textContent = `Newer in the report, not on this slide: ${news.join(' · ')}`; newer.title = `${news.join('\n')}\n\nReset This Slide puts them in (and takes out what was changed on it).`;
       where.textContent = now ? `${at + 1} of ${pages.length}` : ''; prev.disabled = at < 1; next.disabled = at >= pages.length - 1; skip.hidden = !now; unskip.hidden = !gone; unskip.textContent = `Show Skipped (${gone})`; reset.hidden = !now;
     }
     const sized = () => { clearTimeout(wide); wide = setTimeout(() => { if (s.isConnected && !page.contains(document.activeElement)) show(at); }, 150); }; addEventListener('resize', sized);
     const keys = (e) => { const inText = /^(input|textarea)$/i.test((document.activeElement || {}).tagName || ''); if (e.key === 'Escape') { if (inText) document.activeElement.blur(); else close.click(); } else if (e.key === 'PageDown' || (!inText && e.key === 'ArrowRight')) { e.preventDefault(); if (at < pages.length - 1) show(at + 1, 1); } else if (e.key === 'PageUp' || (!inText && e.key === 'ArrowLeft')) { e.preventDefault(); if (at) show(at - 1, -1); } };
-    s.setAttribute('role', 'dialog'); s.setAttribute('aria-modal', 'true'); s.setAttribute('aria-label', 'Slides'); s.tabIndex = -1; bar.append(close, skip, unskip, reset, el('span', 'sd-state sl-state'), dots, where, prev, next); s.append(page, bar); document.addEventListener('keydown', keys); html.classList.add('sheet-open'); body.append(s); s.focus(); show(0, 1);
+    s.setAttribute('role', 'dialog'); s.setAttribute('aria-modal', 'true'); s.setAttribute('aria-label', 'Slides'); s.tabIndex = -1; bar.append(close, skip, unskip, reset, el('span', 'sd-state sl-state'), newer, dots, where, prev, next); s.append(page, bar); document.addEventListener('keydown', keys); html.classList.add('sheet-open'); body.append(s); s.focus(); show(0, 1);
   }
   function drawBoard() {
     const on = desk.people.filter((p) => !p.off), agents = on.filter((p) => !p.lead), leads = on.filter((p) => p.lead), now = nowIs(desk.hours), v = look || { day: now.day, shift: now.shift }, teams = [...new Set(agents.map((p) => p.team || 'No Team Yet'))].sort((a, b) => a.localeCompare(b));
@@ -602,7 +614,8 @@
     const p = el('div', 'sd-box sd-pg pg-paste'), ph = el('div', 'sd-h'), a = el('textarea', 'sd-names'), odd = el('div', 'sd-odd'); ph.append(el('h2', 'h2', 'Salesforce Report'));
     if (g) ph.append(btn('Clear', 'ghost sm', () => { ob = null; draw(); }));
     a.spellcheck = false; a.setAttribute('aria-label', 'Salesforce Report'); a.placeholder = g ? `${many(found.reduce((n, x) => n + x.all.length, 0), 'agent')} read. Paste a newer report here to check again.` : 'Copy the whole report from its Google Sheet, with the headings, and paste it here.';
-    a.oninput = () => { const t = a.value; if (!t.trim()) { odd.replaceChildren(); return; } if (breaks(desk, t).length) set({ text: t, when: new Date(), pick: '', hand: {} }); else odd.replaceChildren(el('p', '', 'This can’t be read as the Salesforce report. It needs the status, its start and end date, its duration and the full name, in columns.')); };
+    // a newer report pasted: what was changed by hand in the OB box stays (by shift and by person), and only Reset or Clear takes it away
+    a.oninput = () => { const t = a.value; if (!t.trim()) { odd.replaceChildren(); return; } if (breaks(desk, t).length) set({ text: t, when: new Date(), pick: '' }); else odd.replaceChildren(el('p', '', 'This can’t be read as the Salesforce report. It needs the status, its start and end date, its duration and the full name, in columns.')); };
     p.append(ph, a, odd); body.append(p); if (!g) { a.focus({ preventScroll: true }); return; }
     if (found.length > 1) { const r = picks(found.map((x) => [x.id, `${dayName(x)} ${x.shift} (${x.all.length})`]), (x) => x === g.id, (x) => set({ pick: x })); r.classList.add('ob-pick'); body.append(r); }
     const nameOf = (x) => (x.p ? x.p.name : x.who), l = [...g.all].sort((x, y) => nameOf(x).localeCompare(nameOf(y))), over = l.filter((x) => x.over).sort((x, y) => y.over - x.over);

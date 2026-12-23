@@ -48,7 +48,8 @@ function openBringIn() {
 }
 
 /* What was copied in Shift Desk becomes the Sources tab. Lists that are there already are only replaced when that was asked for. */
-function bringIn(text, sure, off, same) {
+function bringIn(text, sure, off, same) { return locking(() => bringInNow(text, sure, off, same)); }
+function bringInNow(text, sure, off, same) {
   let all = null;
   try { all = JSON.parse(text); } catch (e) { all = null; }
   if (all && all.kind === 'shift-desk-new' && all.people && all.people.length) return newSchedule(all.people, sure, off, same || {});
@@ -64,7 +65,8 @@ function bringIn(text, sure, off, same) {
    rest stay. Who is new gets a row under them; `off`: who isn't in it becomes Inactive. The tab as it was is kept beside it first.
    A name that is nobody's, but nearly somebody's, is asked about before anything else; `same`: the answers, each the name in the Sheet, or '' for
    somebody new. The name in the Sheet stays as it is. */
-function newSchedule(list, sure, off, same) {
+function newSchedule(list, sure, off, same) { return locking(() => newScheduleNow(list, sure, off, same)); }
+function newScheduleNow(list, sure, off, same) {
   const book = SpreadsheetApp.getActive(), sheet = book.getSheetByName('Sources'); if (!sheet) throw new Error('Your lists are not here yet. In the Shift Desk menu, click Open Shift Desk once, then try this again.');
   const { top } = inSources(book), key = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase(), l = sheet.getDataRange().getDisplayValues().slice(0, top - 1), heads = l[0].map((h) => String(h).trim()), at = (h) => heads.indexOf(h);
   if (at('Full Name') < 0) throw new Error('In the Sources tab, the heading Full Name is missing. Put it back, then try again.');
@@ -201,22 +203,35 @@ function readDesk() {
   const { people, settings: lines } = inSources(book), lead = (x) => /^shift lead$/i.test(String(x.Role || '').trim());
   lines.forEach(([k, v]) => { settings[k] = v; });
   if (WORDING && !(settings['EOS Narrative Wording'] || '').trim()) { settings['EOS Narrative Wording'] = WORDING; saveDesk(JSON.stringify({ shifts: {}, settings: { 'EOS Narrative Wording': WORDING } })); }
-  rowsOf(book, 'Shifts').slice(-40).forEach((x) => { if (!x.Shift) return; const o = shifts[x.Shift] = {}; SHIFTS.forEach(([k, h]) => { o[k] = x[h] || ''; }); });
-  return { agents: people.filter((x) => !lead(x)), leads: people.filter(lead), settings, shifts };
+  const all = rowsOf(book, 'Shifts').filter((x) => x.Shift), recent = all.slice(-40), older = [...new Set(all.slice(0, -40).map((x) => x.Shift))].filter((id) => !recent.some((x) => x.Shift === id));
+  recent.forEach((x) => { shifts[x.Shift] = shiftOf(x); });
+  return { agents: people.filter((x) => !lead(x)), leads: people.filter(lead), settings, shifts, older };
 }
+const shiftOf = (x) => { const o = {}; SHIFTS.forEach(([k, h]) => { o[k] = x[h] || ''; }); return o; };
 
-/* Only what was changed comes here: the row of a shift, and lines of the settings. */
-function saveDesk(text) {
+/* One shift from long ago, when it is opened: as it is in the Sheet (its last row, as readDesk reads them), or nothing. */
+function deskShift(id) { const l = rowsOf(SpreadsheetApp.getActive(), 'Shifts').filter((x) => x.Shift === id); return JSON.stringify(l.length ? shiftOf(l[l.length - 1]) : null); }
+
+/* One change to the tabs at a time, even from two windows: the others wait for it (and one that already has it goes on). */
+let locked = false;
+function locking(go) { if (locked) return go(); const lock = LockService.getDocumentLock(); lock.waitLock(30000); locked = true; try { return go(); } finally { locked = false; lock.releaseLock(); } }
+
+/* Only what was changed comes here: of a shift only the fields that were changed (the others in its row stay as they are), and lines of the settings. */
+function saveDesk(text) { return locking(() => saveNow(text)); }
+function saveNow(text) {
   const { shifts, settings } = JSON.parse(text), book = SpreadsheetApp.getActive(), heads = ['Shift'].concat(SHIFTS.map((x) => x[1]));
   Object.keys(shifts).concat(Object.keys(settings)).forEach((k) => { const v = shifts[k] || { v: settings[k] }; Object.keys(v).forEach((f) => { if (String(v[f]).length > 49000) throw new Error('That is too long for one cell of a Google Sheet. Please make it shorter.'); }); });
   if (Object.keys(shifts).length) {
     const sheet = book.getSheetByName('Shifts') || table(book, 'Shifts', heads), have = sheet.getDataRange().getDisplayValues(), order = have[0].map((h) => String(h).trim()), more = heads.filter((h) => !order.includes(h));
     // a Sheet from before something was added: its column comes after the others
     if (more.length) { if (sheet.getMaxColumns() < order.length + more.length) sheet.insertColumnsAfter(sheet.getMaxColumns(), more.length); sheet.getRange(1, order.length + 1, 1, more.length).setNumberFormat('@').setValues([more]).setFontSize(9).setFontWeight('bold').setBackground('#1f2a4d').setFontColor('#ffffff'); order.push(...more); have[0].push(...more); }
+    const at = order.indexOf('Shift');
     Object.keys(shifts).sort().forEach((id) => {
-      let i = have.findIndex((x, n) => n && x[0] === id); if (i < 0) { i = have.length; have.push([id]); }
-      const row = order.map((h, c) => { const of = SHIFTS.find((x) => x[1] === h); return plain(h === 'Shift' ? id : of ? shifts[id][of[0]] : have[i][c]); });
-      sheet.getRange(i + 1, 1, 1, row.length).setNumberFormat('@').setValues([row]).setFontSize(9).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP); sheet.setRowHeightsForced(i + 1, 1, 18);
+      let i = -1; for (let n = have.length - 1; n > 0 && i < 0; n--) if (have[n][at] === id) i = n;
+      const put = (c, v) => sheet.getRange(i + 1, c + 1, 1, 1).setNumberFormat('@').setValues([[plain(v)]]);
+      if (i < 0) { i = have.length; have.push([]); put(at, id); }
+      order.forEach((h, c) => { const of = SHIFTS.find((x) => x[1] === h); if (of && Object.prototype.hasOwnProperty.call(shifts[id], of[0])) put(c, shifts[id][of[0]]); });
+      sheet.getRange(i + 1, 1, 1, order.length).setFontSize(9).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP); sheet.setRowHeightsForced(i + 1, 1, 18);
     });
   }
   Object.keys(settings).forEach((k) => {
@@ -240,9 +255,12 @@ function sheetStart() {
     };
     const people = [...d.agents.map((x, i) => one(x, false, i + 1)), ...d.leads.map((x, i) => one(x, true, 10001 + i))], me = people.find((p) => p.lead && key(p.name) === key(S['My Name'])), messages = [];
     for (let i = 1; S[`Message ${i} Name`] || S[`Message ${i} Text`]; i++) messages.push({ id: i, name: S[`Message ${i} Name`] || `Message ${i}`, top: S[`Message ${i} Text`] || '', tasks: /^from/i.test(S[`Message ${i} Report Under It`] || '') });
-    const read = (t) => { try { const e = JSON.parse(t); return e && typeof e.text === 'string' && typeof e.base === 'string' ? e : null; } catch (_) { return null; } }, alloc = {};
-    Object.entries(d.shifts).forEach(([id, x]) => { const a = { ...x }; ['huddle', 'notable', 'backlog'].forEach((k) => { a[k] = x[k] === '' ? null : x[k] === EMPTY ? '' : x[k]; }); ['edit', 'ends', 'narr'].forEach((k) => { a[k] = read(x[k]); }); try { a.slides = JSON.parse(x.slides || 'null'); } catch (_) { a.slides = null; } alloc[id] = a; });
-    return { people, queues: [], counts: [], hours, notes: '', boxes: [], me: me ? me.id : 0, alloc, messages, starts: Object.fromEntries(Object.entries(STARTS).map(([k, n]) => [k, S[n] || ''])) };
+    const alloc = {}; Object.entries(d.shifts).forEach(([id, x]) => { alloc[id] = allocOf(x); });
+    return { people, queues: [], counts: [], hours, notes: '', boxes: [], me: me ? me.id : 0, alloc, older: d.older || [], messages, starts: Object.fromEntries(Object.entries(STARTS).map(([k, n]) => [k, S[n] || ''])) };
+  }
+  function allocOf(x) {
+    const read = (t) => { try { const e = JSON.parse(t); return e && typeof e.text === 'string' && typeof e.base === 'string' ? e : null; } catch (_) { return null; } }, a = { ...x };
+    ['huddle', 'notable', 'backlog'].forEach((k) => { a[k] = x[k] === '' ? null : x[k] === EMPTY ? '' : x[k]; }); ['edit', 'ends', 'narr'].forEach((k) => { a[k] = read(x[k]); }); try { a.slides = JSON.parse(x.slides || 'null'); } catch (_) { a.slides = null; } return a;
   }
   // and the other way round
   const rowOf = (a) => Object.fromEntries(['poc', 'leaves', 'vr', 'rdot', 'lates', 'ob', 'huddle', 'fyi', 'notable', 'backlog', 'edit', 'ends', 'narr', 'slides'].map((k) => [k, k === 'slides' || k === 'edit' || k === 'ends' || k === 'narr' ? (a[k] ? JSON.stringify(a[k]) : '') : ['huddle', 'notable', 'backlog'].includes(k) ? (a[k] == null ? '' : a[k] === '' ? EMPTY : a[k]) : a[k] || '']));
@@ -250,8 +268,13 @@ function sheetStart() {
   let last = null;
   window.shiftStore = async (what) => {
     if (!what) { const d = window.sheetData || await new Promise((ok, no) => google.script.run.withSuccessHandler(ok).withFailureHandler((e) => no(new Error((e && e.message) || 'Your lists didn’t open. Please try again.'))).deskData()); window.sheetData = ''; last = fromSheet(JSON.parse(d)); return { rev: 1, desk: last }; }
-    const desk = { ...what.desk, people: last.people }, news = (a, b) => Object.fromEntries(Object.entries(a).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(b[k]))), all = (l) => Object.fromEntries(Object.entries(l).map(([id, a]) => [id, rowOf(a)]));
-    const body = { shifts: news(all(desk.alloc), all(last.alloc)), settings: news(linesOf(desk), linesOf(last)) };
+    const run = (f, ...a) => new Promise((ok, no) => google.script.run.withSuccessHandler(ok).withFailureHandler((e) => no(new Error((e && e.message) || 'That didn’t open. Please try again.')))[f](...a));
+    // a shift from long ago, opened: from the Sheet, as it is there
+    if (what.load) { const x = JSON.parse(await run('deskShift', what.load)); last = { ...last, alloc: x ? { ...last.alloc, [what.load]: allocOf(x) } : last.alloc, older: last.older.filter((id) => id !== what.load) }; return { rev: what.rev + 1, desk: last }; }
+    const desk = { ...what.desk, people: last.people }, news = (a, b) => Object.fromEntries(Object.entries(a).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(b[k]))), blank = rowOf({}), was = Object.fromEntries(Object.entries(last.alloc).map(([id, a]) => [id, rowOf(a)]));
+    // of each shift only the fields that are different: what another window saved in the others stays
+    const shifts = Object.fromEntries(Object.entries(desk.alloc).map(([id, a]) => [id, news(rowOf(a), was[id] || blank)]).filter(([, r]) => Object.keys(r).length));
+    const body = { shifts, settings: news(linesOf(desk), linesOf(last)) };
     if (Object.keys(body.shifts).length || Object.keys(body.settings).length) await new Promise((ok, no) => google.script.run.withSuccessHandler(ok).withFailureHandler((e) => no(new Error((e && e.message) || 'That didn’t save. Please try again.'))).saveDesk(JSON.stringify(body)));
     last = desk; return { rev: what.rev + 1, desk };
   };
