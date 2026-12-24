@@ -303,7 +303,7 @@
     }
     return out;
   }
-  /* What each slide says, in the order it is talked about: the queues at the two checks, who was there, who was late, the huddle, the FYIs, the issues. What is empty isn't in it. `x`: the report; `e`: the endorsement;
+  /* What each slide says, in the order it is talked about: the queues at the two checks, who was there, the attendance in a few sentences, who was late, the huddle, the FYIs, the issues. What is empty isn't in it, but for the attendance, the lates and the OB: those are always talked about. `x`: the report; `e`: the endorsement;
      `kept.first`: the numbers of the first check, typed on the slide itself. */
   function deck(v, x, e, kept = {}) {
     const list = (l) => l.join('\n'), pm = v.shift === 'PM', said = (n) => `${n} min${n === 1 ? '' : 's'}`, slide = (id, title, parts, fig) => { const l = parts.filter((p) => (p.text || '').trim()).map((p) => ({ num: '', ...p })), f = fig && fig.num ? fig : null; return { id, title, parts: l.length || !f ? l : [{ text: '', ...f }], fig: l.length ? f : null }; };
@@ -312,7 +312,8 @@
       { id: 'queues', title: 'SF Queues Backlog', parts: [], more: q.more.reverse().map((l) => ({ name: l[0], num: l[1], text: l.slice(2).join('\n') })), queues: { at: [`9:00 ${pm ? 'PM' : 'AM'}`, q.at || `6:45 ${pm ? 'AM' : 'PM'}`], rows: names.map((n) => [n, first[n] || '', (q.rows.find((r) => r[0] === n) || [])[1] || '']) } },
       slide('people', 'Headcount', [{ k: 'sls', name: 'SLs On Shift', text: x.leads.join(', ') }, { k: 'fpoc', name: 'FPOC', list: true, text: list(x.fpoc) }, { k: 'poc', name: 'POC', list: true, text: list(x.poc) }, { k: 'leaves', name: `Leaves (${x.leaves.length})`, list: true, text: list(x.leaves.map((y) => y.line)) }], { k: 'total', name: 'Total HC', num: String(x.total) }),
       slide('tasks', 'Live Chat And Other Tasks', [{ k: 'chat', name: `Live Chat (${x.n.chat})`, list: true, text: list(x.chat) }, { k: 'vr', name: `VR POC (${x.n.vr})`, list: true, text: list(x.vr) }], { k: 'multi', name: 'Multi Queue', num: x.n.multi ? String(x.n.multi) : '' }),
-      slide('time', 'RDOT, Lates And OB', [{ k: 'rdot', name: `RDOT (${x.n.rdot})`, list: true, text: list(x.rdot) }, { k: 'lates', name: `Lates (${e.count.lates})`, list: true, text: list(e.parts.lates) }, { k: 'ob', name: `OB (${e.count.ob})`, list: true, text: list(e.parts.ob) }], { k: 'lost', name: 'Total Lost', num: lost ? said(lost) : '' }),
+      slide('narr', 'EOS Attendance Narrative', [{ k: 'narr', name: '', text: e.narr.text }]),
+      slide('time', 'RDOT, Lates And OB', [{ k: 'rdot', name: `RDOT (${x.n.rdot})`, list: true, text: list(x.rdot) }, { k: 'lates', name: `Lates (${e.count.lates})`, list: true, text: list(e.parts.lates) || 'None' }, { k: 'ob', name: `OB (${e.count.ob})`, list: true, text: list(e.parts.ob) || 'None' }], { k: 'lost', name: 'Total Lost', num: lost ? said(lost) : '' }),
       slide('huddle', 'Huddle Updates', [{ k: 'when', name: 'Huddle Duration', list: true, text: (i < 0 ? e.parts.huddle : e.parts.huddle.slice(0, i)).trim() }, { k: 'topics', name: 'Topics Discussed', text: topics }]),
       slide('fyi', 'FYIs On SLs End', [{ k: 'fyi', name: '', text: e.parts.fyi }]),
       slide('notable', 'Other Issues', [{ k: 'notable', name: '', text: e.parts.notable }]),
