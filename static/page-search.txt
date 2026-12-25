@@ -1,0 +1,54 @@
+/**
+ * Page Search, a file of its own beside Shift Desk in the same Google Sheet (Shift Desk's onOpen shows its menu).
+ * It only reads Confluence. The token is kept for the one who typed it, never in the code or in a tab.
+ * @OnlyCurrentDoc
+ */
+function pageSearchMenu() {
+  SpreadsheetApp.getUi().createMenu('Page Search').addItem('Connect', 'openConnect').addItem('Remove My Token', 'removeToken').addToUi();
+}
+
+function openConnect() {
+  const page = HtmlService.createHtmlOutput(`
+    <style>
+      body { margin: 0; font: 14px Arial, sans-serif; color: #202124; }
+      label { display: block; margin: 0 0 12px; } input { display: block; box-sizing: border-box; width: 100%; margin-top: 4px; padding: 8px; font: 14px Arial, sans-serif; }
+      button { padding: 8px 16px; border: 0; border-radius: 4px; background: #1a56c4; color: #fff; font: bold 14px Arial, sans-serif; cursor: pointer; }
+      button:disabled { opacity: .5; }
+      #say { min-height: 36px; line-height: 1.5; }
+    </style>
+    <label>Confluence Address<input id="site" placeholder="companyname.atlassian.net"></label>
+    <label>Work Email You Use For Confluence<input id="mail"></label>
+    <label>API Token<input id="token" type="password" autocomplete="off"></label>
+    <button id="go">Connect</button>
+    <p id="say"></p>
+    <script>
+      const at = (id) => document.getElementById(id), end = (t) => { at('go').disabled = false; at('say').textContent = t; };
+      at('go').onclick = () => {
+        at('go').disabled = true; at('say').textContent = 'Checking...';
+        google.script.run.withSuccessHandler(end).withFailureHandler((e) => end(e.message)).connectPages(at('site').value, at('mail').value, at('token').value);
+      };
+    </script>`).setWidth(440).setHeight(330);
+  SpreadsheetApp.getUi().showModalDialog(page, 'Connect Page Search');
+}
+
+function connectPages(site, mail, token) {
+  const host = (/^(?:https:\/\/)?([a-z0-9-]+\.atlassian\.net)(?:\/|$)/i.exec(String(site).trim()) || [])[1], who = String(mail).trim(), key = String(token).trim();
+  if (!host) return 'The address should look like companyname.atlassian.net';
+  if (!who || !key) return 'Please fill in your email and the token.';
+  const pass = { Accept: 'application/json', Authorization: 'Basic ' + Utilities.base64Encode(who + ':' + key) }, ask = (url, headers) => UrlFetchApp.fetch(url, { headers: headers, muteHttpExceptions: true, followRedirects: false });
+  // a plain token works at the company's address, a token with scopes only at Atlassian's own one
+  const bases = ['https://' + host + '/wiki'], info = ask('https://' + host + '/_edge/tenant_info', {});
+  if (info.getResponseCode() === 200) { const id = JSON.parse(info.getContentText()).cloudId; if (/^[a-z0-9-]+$/i.test(id || '')) bases.push('https://api.atlassian.com/ex/confluence/' + id + '/wiki'); }
+  const codes = [];
+  for (const base of bases) {
+    const r = ask(base + '/api/v2/pages?limit=5', pass), code = r.getResponseCode(), found = code === 200 && (JSON.parse(r.getContentText()).results || []).length;
+    if (found) { PropertiesService.getUserProperties().setProperties({ pagesBase: base, pagesMail: who, pagesToken: key }); return 'Connected. The Sheet can read your Confluence pages.'; }
+    codes.push(code === 200 ? '200, no pages' : code);
+  }
+  return 'Not connected. Nothing was saved. Code: ' + codes.join(' / ');
+}
+
+function removeToken() {
+  const p = PropertiesService.getUserProperties(); ['pagesBase', 'pagesMail', 'pagesToken'].forEach((k) => p.deleteProperty(k));
+  SpreadsheetApp.getUi().alert('Your token is removed from this Sheet.');
+}

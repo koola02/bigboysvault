@@ -12,6 +12,7 @@ const CHOICES = { 'Role': ['Agent', 'Shift Lead'], 'Shift': DAYS, 'AM/PM': ['AM'
 
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Shift Desk').addItem('Open Shift Desk', 'openShiftDesk').addSeparator().addItem('Bring In My Lists', 'openBringIn').addToUi();
+  if (typeof pageSearchMenu === 'function') pageSearchMenu(); // Page Search is a file of its own beside this one
 }
 
 function openBringIn() {
