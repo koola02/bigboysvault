@@ -4,7 +4,7 @@
  * @OnlyCurrentDoc
  */
 function pageSearchMenu() {
-  SpreadsheetApp.getUi().createMenu('Page Search').addItem('Connect', 'openConnect').addItem('Remove My Token', 'removeToken').addToUi();
+  SpreadsheetApp.getUi().createMenu('Page Search').addItem('Search', 'openPages').addItem('Update Now', 'openPagesUpdate').addItem('Choose Pages', 'openPagesChoose').addSeparator().addItem('Connect', 'openConnect').addItem('Remove My Token', 'removeToken').addToUi();
 }
 
 function openConnect() {
@@ -42,7 +42,7 @@ function connectPages(site, mail, token) {
   const codes = [];
   for (const base of bases) {
     const r = ask(base + '/api/v2/pages?limit=5', pass), code = r.getResponseCode(), found = code === 200 && (JSON.parse(r.getContentText()).results || []).length;
-    if (found) { PropertiesService.getUserProperties().setProperties({ pagesBase: base, pagesMail: who, pagesToken: key }); return 'Connected. The Sheet can read your Confluence pages.'; }
+    if (found) { PropertiesService.getUserProperties().setProperties({ pagesBase: base, pagesMail: who, pagesToken: key }); return 'Connected. Next, close this and click Page Search, then Choose Pages.'; }
     codes.push(code === 200 ? '200, no pages' : code);
   }
   return 'Not connected. Nothing was saved. Code: ' + codes.join(' / ');
@@ -52,3 +52,234 @@ function removeToken() {
   const p = PropertiesService.getUserProperties(); ['pagesBase', 'pagesMail', 'pagesToken'].forEach((k) => p.deleteProperty(k));
   SpreadsheetApp.getUi().alert('Your token is removed from this Sheet.');
 }
+
+/* ---- What was copied: a tab with one row for each part of a page. */
+const PAGES_TAB = 'Page Search', PAGES_HEADS = ['Id', 'Version', 'Space', 'Title', 'Heading', 'Text', 'Link', 'Updated'];
+function pagesTab() {
+  const book = SpreadsheetApp.getActive(); let s = book.getSheetByName(PAGES_TAB); if (s) return s;
+  const was = book.getActiveSheet(); s = book.insertSheet(PAGES_TAB, book.getNumSheets()); s.getRange(1, 1, s.getMaxRows(), s.getMaxColumns()).setNumberFormat('@').setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP);
+  s.getRange(1, 1, 1, PAGES_HEADS.length).setValues([PAGES_HEADS]).setFontWeight('bold'); if (was) book.setActiveSheet(was); s.hideSheet(); return s;
+}
+// words out of a page never become a formula
+function pagesPlain(v) { const t = v == null ? '' : String(v); return /^[=+'@-]/.test(t) ? "'" + t : t; }
+function pagesHave(s) { const o = {}; if (s.getLastRow() > 1) s.getRange(2, 1, s.getLastRow() - 1, 2).getDisplayValues().forEach((x) => { o[x[0]] = x[1]; }); return o; }
+function pagesDrop(s, ids) {
+  if (s.getLastRow() < 2) return; const out = {}; ids.forEach((x) => { out[x] = 1; });
+  const l = s.getRange(2, 1, s.getLastRow() - 1, 1).getDisplayValues();
+  for (let i = l.length - 1; i >= 0; i--) { if (!out[l[i][0]]) continue; let n = 1; while (i > 0 && out[l[i - 1][0]]) { i--; n++; } if (s.getMaxRows() < n + 2) s.insertRowsAfter(s.getMaxRows(), 1); s.deleteRows(i + 2, n); }
+}
+// one at a time: the window and the nightly update never write together. It is a lock of its own, so Shift Desk never waits for it
+function pagesAlone(go) { const l = LockService.getUserLock(); l.waitLock(60000); try { return go(); } finally { SpreadsheetApp.flush(); l.releaseLock(); } }
+
+/* ---- Asking Confluence. The token goes to the address it was made for and nowhere else. */
+function pagesKept() { const p = PropertiesService.getUserProperties().getProperties(); if (!p.pagesBase || !p.pagesToken) throw new Error('Page Search is not connected yet. Close this, then click Page Search, then Connect.'); return p; }
+function pagesAsk(paths, calm) {
+  const p = pagesKept(), pass = { Accept: 'application/json', Authorization: 'Basic ' + Utilities.base64Encode(p.pagesMail + ':' + p.pagesToken) }, out = []; let left = paths.map((path, i) => [path, i]);
+  for (let go = 0; left.length; go++) {
+    const again = []; let rest = 0;
+    UrlFetchApp.fetchAll(left.map((x) => ({ url: p.pagesBase + x[0], headers: pass, muteHttpExceptions: true, followRedirects: false }))).forEach((r, n) => {
+      const code = r.getResponseCode();
+      if (code === 200) out[left[n][1]] = JSON.parse(r.getContentText());
+      else if ((code === 429 || code >= 500) && go < 4) { again.push(left[n]); const h = r.getHeaders(); rest = Math.max(rest, Math.min(30, +(h['Retry-After'] || h['retry-after']) || 2 * (go + 1))); }
+      else if (calm && (code === 400 || code === 404)) out[left[n][1]] = null;
+      else if (code === 401) throw new Error('Confluence did not accept your token. It may have expired. Make a new one, then click Page Search, then Connect.');
+      else if (code === 403) throw new Error('Your token is not allowed to read this in Confluence (403).');
+      else throw new Error(code === 429 ? 'Confluence is busy. Please try again in a few minutes.' : 'Confluence answered with an error (' + code + '). Please try again later.');
+    });
+    left = again; if (rest) Utilities.sleep(rest * 1000);
+  }
+  return out;
+}
+function pagesNext(r) { const n = String((r && r._links && r._links.next) || ''), i = n.indexOf('/api/v2/'); return i < 0 ? '' : n.slice(i); }
+function pagesAll(first) { // every sheet of each of these lists
+  const out = first.map(() => []); let l = first.map((path, i) => [path, i]);
+  while (l.length) { const more = []; pagesAsk(l.map((x) => x[0])).forEach((r, n) => { out[l[n][1]].push(...(r.results || [])); const next = pagesNext(r); if (next && next !== l[n][0]) more.push([next, l[n][1]]); }); l = more; }
+  return out;
+}
+
+/* ---- What the window asks for. */
+function openPages() { pagesOpen('find'); }
+function openPagesChoose() { pagesOpen('choose'); }
+function openPagesUpdate() { pagesOpen('update'); }
+function pagesOpen(view) {
+  const page = HtmlService.createHtmlOutput(`
+    <body style="margin:0;background:#0e1630;color:#f4f1ea;font:15px Arial,sans-serif">
+    <p id="wait" style="padding:24px">Opening Page Search...</p>
+    <script>
+      google.script.run
+        .withSuccessHandler(function (p) { const s = document.createElement('style'), a = document.createElement('script'); s.textContent = p.style; document.head.append(s); document.body.innerHTML = '<main id="ps"></main>'; window.pagesView = ${JSON.stringify(view)}; window.pagesNow = p.state; a.textContent = p.code; document.body.append(a); })
+        .withFailureHandler(function (e) { document.getElementById('wait').textContent = e.message; })
+        .pagesParts();
+    </script></body>`).setWidth(920).setHeight(560);
+  SpreadsheetApp.getUi().showModelessDialog(page, 'Page Search');
+}
+function pagesParts() { return { state: pagesState(), style: PAGES_STYLE, code: pagesFinder + '\n(' + pagesWindow + ')();' }; }
+function pagesState() {
+  const p = pagesKept(), s = SpreadsheetApp.getActive().getSheetByName(PAGES_TAB);
+  return JSON.stringify({ chosen: JSON.parse(p.pagesSpaces || '[]'), done: p.pagesDone || '', trouble: p.pagesTrouble || '', rows: s ? Math.max(0, s.getLastRow() - 1) : 0 });
+}
+function pagesSpaces() {
+  const own = { personal: 1, system: 1, onboarding: 1, xflow_sample_space: 1 };
+  return JSON.stringify(pagesAll(['/api/v2/spaces?limit=250&status=current'])[0].filter((x) => !own[x.type]).map((x) => ({ id: String(x.id), name: x.name || x.key })).sort((a, b) => a.name.localeCompare(b.name)));
+}
+function pagesChoose(text) {
+  const l = JSON.parse(text).map((x) => ({ id: String(x.id), name: String(x.name).slice(0, 80) })); if (l.length > 50 || l.some((x) => !/^\d+$/.test(x.id))) throw new Error('Please choose 50 spaces or fewer.');
+  PropertiesService.getUserProperties().setProperty('pagesSpaces', JSON.stringify(l)); return pagesState();
+}
+// what is new or changed in Confluence since the last time; what is no longer there leaves the tab
+function pagesPlan() {
+  return pagesAlone(() => {
+    const spaces = JSON.parse(pagesKept().pagesSpaces || '[]'), s = pagesTab(), have = pagesHave(s), todo = [], now = {}; let total = 0;
+    pagesAll(spaces.map((x) => '/api/v2/spaces/' + x.id + '/pages?limit=250&status=current')).forEach((l) => l.forEach((x) => { const id = String(x.id); if (now[id]) return; now[id] = 1; total++; if (have[id] !== pagesVersion(x)) todo.push(id); }));
+    if (spaces.length && !total) throw new Error('Confluence showed no pages in what you chose. Nothing was changed here.');
+    const gone = Object.keys(have).filter((id) => !now[id]); if (gone.length) pagesDrop(s, gone);
+    return JSON.stringify({ total: total, todo: todo });
+  });
+}
+function pagesVersion(x) { const v = x.version || {}; return String(v.number || v.createdAt || '0'); }
+function pagesTake(text) {
+  const ids = JSON.parse(text).map(String).filter((x) => /^\d+$/.test(x)).slice(0, 25), names = {}; JSON.parse(pagesKept().pagesSpaces || '[]').forEach((x) => { names[x.id] = x.name; }); if (!ids.length) return 0;
+  const first = pagesAsk(['/api/v2/pages?id=' + ids.join(',') + '&limit=' + ids.length + '&body-format=storage'], true)[0], got = {}, keep = (x, base) => { if (x && ids.includes(String(x.id)) && x.body && x.body.storage) got[x.id] = [x, base]; };
+  ((first && first.results) || []).forEach((x) => keep(x, first._links && first._links.base)); // and one by one what did not come in one go
+  const miss = ids.filter((id) => !got[id]); if (miss.length) pagesAsk(miss.map((id) => '/api/v2/pages/' + id + '?body-format=storage'), true).forEach((x) => keep(x, x && x._links && x._links.base));
+  const direct = /^https:\/\/[a-z0-9-]+\.atlassian\.net\/wiki$/i, own = pagesKept().pagesBase, rows = [];
+  ids.filter((id) => got[id]).forEach((id) => {
+    const x = got[id][0], base = /^https:\/\//.test(got[id][1] || '') ? got[id][1] : direct.test(own) ? own : '', link = base && x._links && x._links.webui ? base + x._links.webui : '';
+    pagesText(x.body.storage.value).forEach((t) => rows.push([id, pagesVersion(x), names[x.spaceId] || '', x.title || '', t[0], t[1], link, String((x.version && x.version.createdAt) || '').slice(0, 10)].map(pagesPlain)));
+  });
+  return pagesAlone(() => {
+    const s = pagesTab(); pagesDrop(s, ids); if (!rows.length) return 0;
+    const at = s.getLastRow() + 1, short = at + rows.length - 1 - s.getMaxRows(); if (short > 0) s.insertRowsAfter(s.getMaxRows(), short + 200);
+    s.getRange(at, 1, rows.length, PAGES_HEADS.length).setNumberFormat('@').setValues(rows); return Object.keys(got).length;
+  });
+}
+function pagesDone() {
+  const p = PropertiesService.getUserProperties(), any = JSON.parse(pagesKept().pagesSpaces || '[]').length; p.setProperty('pagesDone', new Date().toISOString()); p.deleteProperty('pagesTrouble');
+  try { const l = ScriptApp.getProjectTriggers().filter((t) => t.getHandlerFunction() === 'pagesNightly'); if (any && !l.length) ScriptApp.newTrigger('pagesNightly').timeBased().everyDays(1).atHour(3).inTimezone(SpreadsheetApp.getActive().getSpreadsheetTimeZone()).create(); if (!any) l.forEach((t) => ScriptApp.deleteTrigger(t)); }
+  catch (e) { p.setProperty('pagesTrouble', 'It cannot update by itself at night in this account. Please click Update Now when you need the newest pages.'); }
+  return pagesState();
+}
+// by itself every night. What does not fit in the time Google gives goes on the next night, or with Update Now
+function pagesNightly() {
+  const end = Date.now() + 240000, p = PropertiesService.getUserProperties(); if (!p.getProperty('pagesToken')) return;
+  try { const todo = JSON.parse(pagesPlan()).todo; while (todo.length && Date.now() < end) pagesTake(JSON.stringify(todo.splice(0, 25))); if (!todo.length) pagesDone(); }
+  catch (e) { p.setProperty('pagesTrouble', 'The last nightly update did not work. ' + e.message); }
+}
+function pagesRows(from) {
+  const s = SpreadsheetApp.getActive().getSheetByName(PAGES_TAB), last = s ? s.getLastRow() - 1 : 0, n = Math.min(500, last - from); if (n < 1) return JSON.stringify({ rows: [], last: last });
+  return JSON.stringify({ rows: s.getRange(from + 2, 1, n, PAGES_HEADS.length).getDisplayValues().map((x) => [x[0], x[2], x[3], x[4], x[5], x[6], x[7]].map((t) => t.replace(/^'(?=[=+'@-])/, ''))), last: last });
+}
+
+/* A page as Confluence keeps it becomes [where in the page, words] for each part under a heading. */
+function pagesText(html) {
+  const strip = (t) => t.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(), names = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", ndash: '–', mdash: '—', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', bull: '•', hellip: '…', rarr: '→', larr: '←', euro: '€', trade: '™', le: '≤', ge: '≥', ne: '≠', times: '×', zwj: '', zwnj: '' };
+  'nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml'.split(' ').forEach((n, i) => { names[n] = String.fromCharCode(160 + i); }); names.nbsp = ' '; names.shy = '';
+  const words = (t) => t.replace(/&(?:#(\d+)|#x([0-9a-f]+)|(\w+));/gi, (m, d, x, n) => { if (n) return names[n] === undefined ? m : names[n]; const c = d ? +d : parseInt(x, 16); return c > 31 && c < 1114112 ? String.fromCodePoint(c) : ' '; });
+  let s = String(html || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (m, t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\r?\n/g, '<br/>')).replace(/<!--[\s\S]*?-->/g, '').replace(/[\s\u0001-\u0003]+/g, ' ')
+    .replace(/<ac:adf-extension\b[\s\S]*?<\/ac:adf-extension>/g, (m) => (m.includes('<ac:adf-content') ? m.replace(/<ac:adf-fallback\b[\s\S]*?<\/ac:adf-fallback>/g, '') : m)).replace(/<ac:adf-attribute\b[\s\S]*?<\/ac:adf-attribute>/g, '')
+    .replace(/<ac:(task-id|task-uuid|task-status|placeholder|emoticon)\b(?:[^>]*\/>|[\s\S]*?<\/ac:\1>)/g, ' ')
+    .replace(/(<ac:structured-macro\b[^>]*ac:name="expand"[^>]*> ?(?:<ac:parameter\b(?![^>]*ac:name="title")[^>]*>[^<]*<\/ac:parameter> ?)*)<ac:parameter\b[^>]*ac:name="title"[^>]*>([\s\S]*?)<\/ac:parameter>/g, '$1<h6>$2</h6>')
+    .replace(/<ac:parameter\b([^>]*[^>\/])>([\s\S]*?)<\/ac:parameter>/g, (m, a, t) => (/ac:name="title"/.test(a) ? ' ' + t + ' ' : ''))
+    .replace(/<ac:link\b[^>]*[^>\/]>([\s\S]*?)<\/ac:link>|<ac:link>([\s\S]*?)<\/ac:link>/g, (m, a, b) => { const t = a || b || ''; return strip(t) ? t : (/ri:content-title="([^"]*)"/.exec(t) || [])[1] || ''; });
+  // a table row is one line, its cells apart with |
+  for (let i = 0; i < 6 && /<tr\b/.test(s); i++) s = s.replace(/<tr\b[^>]*>((?:(?!<tr\b)[\s\S])*?)<\/tr>/g, (m, t) => '<br/>' + t.replace(/<li\b[^>]*>/g, ' • ').replace(/<\/t[dh]>/g, '\u0001').split('\u0001').map(strip).filter(Boolean).join(' | ') + '<br/>');
+  s = s.replace(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/g, (m, n, t) => '\u0002' + n + strip(t) + '\u0003').replace(/<li\b[^>]*> ?(?:<p\b[^>]*>)?/g, '\n• ').replace(/<br\b[^>]*>|<\/?(?:p|div|table|ul|ol|blockquote|pre|ac:task|ac:structured-macro|ac:rich-text-body|ac:layout-cell)\b[^>]*>/g, '\n').replace(/<[^>]*>/g, '');
+  const path = [], out = [], tidy = (t) => words(t).split('\n').map((x) => x.replace(/\s+/g, ' ').trim()).filter((x) => x && x !== '•').join('\n'), l = s.split('\u0002').map((x, i) => (i ? { deep: +x[0], head: words(x.slice(1, x.indexOf('\u0003'))).replace(/\s+/g, ' ').trim(), text: tidy(x.slice(x.indexOf('\u0003') + 1)) } : { deep: 0, head: '', text: tidy(x) }));
+  l.forEach((x, i) => {
+    if (x.deep) { path.length = x.deep - 1; path[x.deep - 1] = x.head; } const where = path.filter(Boolean).join(' › ').slice(0, 500); let t = x.text;
+    if (!t) { if (x.head && !(l[i + 1] && l[i + 1].deep > x.deep)) out.push([where, '']); return; }
+    while (t.length > 3000) { let cut = t.lastIndexOf('\n', 3000); if (cut < 800) cut = t.lastIndexOf(' ', 3000); if (cut < 800) cut = 3000; out.push([where, t.slice(0, cut).trim()]); t = t.slice(cut).trim(); } if (t) out.push([where, t]);
+  });
+  return out.length ? out : [['', '']];
+}
+
+/* ---- The search itself. It runs in the window, so it answers while you type. rows: [id, space, title, heading, text, link, updated] */
+function pagesFinder(rows) {
+  const flat = (t) => t.normalize('NFD').replace(/[\u0300-\u036f’']/g, '').toLowerCase(), words = (t) => flat(t).match(/[\p{L}\p{N}]+/gu) || [];
+  const stem = (w) => { if (w.length < 5 || /\d/.test(w)) return w.length > 3 && /[^s]s$/.test(w) ? w.slice(0, -1) : w; const y = w.replace(/(?:ications?|ied|ies|ying)$/, 'y'); if (y !== w) return y; const t = w.replace(/(?:ations?|ated|ates?|ating|ings?|ed|es|e)$/, ''), u = t === w && /[^s]s$/.test(w) ? w.slice(0, -1) : t; return u.length < 3 ? w : u.replace(/([^aeiouls])\1$/, '$1'); };
+  const STOP = new Set('a an and are as at be been but by can could did do does for from had has have how i if in into is it its may me my of on or our shall should so that the their them then there these they this those to was we were what when where which who whom why will with would you your about need want tell please'.split(' '));
+  const docs = rows.map((r) => ({ r, len: 0 })), index = new Map(), vocab = new Map(), shorts = new Map();
+  const put = (i, t, n) => { for (const w of words(t)) { const s = stem(w); let m = index.get(s); if (!m) index.set(s, m = new Map()); m.set(i, (m.get(i) || 0) + n); vocab.set(w, (vocab.get(w) || 0) + 1); docs[i].len++; } };
+  rows.forEach((r, i) => { put(i, r[2], 3); put(i, r[3], 2); put(i, r[4], 1); }); const mean = docs.reduce((n, d) => n + d.len, 0) / (docs.length || 1) || 1;
+  // short forms: the everyday ones, and those the pages explain themselves, as in Proof of Address (POA)
+  const real = (l) => { const k = l.filter((w) => !STOP.has(w)); return k.length ? k : l; }, learn = (a, phrase) => { const k = flat(a), p = real(words(phrase)).map(stem); if (!p.length) return; const l = shorts.get(k) || []; if (!l.some((x) => x.join(' ') === p.join(' '))) l.push(p); shorts.set(k, l); }, fits = (a, l) => { const k = flat(a); return l.map((w) => w[0]).join('') === k || real(l).map((w) => w[0]).join('') === k; };
+  Object.entries({ poa: 'proof of address', kyc: 'know your customer', dob: 'date of birth', id: 'identification', sop: 'standard operating procedure', kb: 'knowledge base', aml: 'anti money laundering', sof: 'source of funds', sow: 'source of wealth', faq: 'frequently asked questions', ssn: 'social security number', '2fa': 'two factor authentication' }).forEach(([a, b]) => learn(a, b));
+  rows.forEach((r) => [r[2], r[3], r[4]].forEach((t) => { if (!t.includes('(')) return;
+    for (const m of t.matchAll(/((?:[\p{L}\p{N}]+[ -]){1,7}[\p{L}\p{N}]+) \(([A-Z][A-Z0-9]{1,5})\)/gu)) { const l = words(m[1]); for (let n = 2; n <= l.length; n++) if (fits(m[2], l.slice(-n)) && !STOP.has(l[l.length - n])) { learn(m[2], l.slice(-n).join(' ')); break; } }
+    for (const m of t.matchAll(/\b([A-Z][A-Z0-9]{1,5}) \(([^()\n]{5,70})\)/g)) if (fits(m[1], words(m[2]))) learn(m[1], m[2]); }));
+  const far = (a, b, most) => { if (Math.abs(a.length - b.length) > most) return 9; let p = [], q = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { const n = [i]; let low = i; for (let j = 1; j <= b.length; j++) { n[j] = Math.min(q[j] + 1, n[j - 1] + 1, q[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) n[j] = Math.min(n[j], p[j - 2] + 1); low = Math.min(low, n[j]); } if (low > most) return 9; p = q; q = n; } return q[b.length]; };
+  const options = (w, tidy) => { // the ways one word can be found, and how much each counts
+    const l = [[[stem(w)], 1]], here = index.has(stem(w)); (shorts.get(w) || []).forEach((p) => l.push([p, .9])); if (here && l.length > 1) return l;
+    if (w.length > 2) { const more = [...vocab.keys()].filter((v) => v.length > w.length && v.startsWith(w)).sort((a, b) => vocab.get(b) - vocab.get(a)).slice(0, 12); more.forEach((v) => { if (stem(v) !== stem(w)) l.push([[stem(v)], .5]); }); if (here || more.length || l.length > 1) return l; }
+    if (w.length > 3 && !/\d/.test(w)) { const most = w.length > 7 ? 2 : 1; let best = 9, near = []; for (const v of vocab.keys()) { if (v.length < 4) continue; const d = far(w, v, most); if (d <= most && d <= best) { if (d < best) near = []; best = d; near.push(v); } } near.sort((a, b) => (b[0] === w[0]) - (a[0] === w[0]) || vocab.get(b) - vocab.get(a)); near.slice(0, 2).forEach((v) => l.push([[stem(v)], .7])); if (near.length) tidy.push([w, near[0]]); }
+    return l;
+  };
+  return { words, stem, find(text) {
+    const all = words(text), asked = real(all), tidy = []; if (!asked.length) return { pages: [], marks: new Set(), tidy };
+    const terms = [];
+    for (let i = 0; i < asked.length; i++) { // a phrase that has a short form is one thing to find
+      let long = null, ways = []; for (const [k, l] of shorts) for (const p of l) { if (p.length < 2 || (long && p.length < long.length) || !p.every((x, n) => asked[i + n] && stem(asked[i + n]) === x)) continue; if (!long || p.length > long.length) ways = []; long = p; ways.push([[k], 1]); }
+      if (long) { terms.push([[long, 1], ...ways]); i += long.length - 1; } else terms.push(options(asked[i], tidy));
+    }
+    const sum = new Map(), marks = new Set(), N = docs.length;
+    terms.forEach((opts) => { const best = new Map(); opts.forEach(([stems, w]) => { const l = stems.map((s) => index.get(s)); if (l.some((m) => !m)) return; stems.forEach((s) => marks.add(s)); for (const i of l[0].keys()) { let v = 0; if (!l.every((m) => m.has(i))) continue; l.forEach((m) => { const tf = m.get(i); v += Math.log(1 + N / m.size) * tf / (tf + .5 + docs[i].len / mean); }); v = v / l.length * w; if (v > (best.get(i) || 0)) best.set(i, v); } }); best.forEach((v, i) => { const s = sum.get(i) || [0, 0]; s[0] += v; s[1]++; sum.set(i, s); }); });
+    const whole = flat(text).replace(/\s+/g, ' ').trim(), pages = new Map();
+    sum.forEach(([v, n], i) => { const r = rows[i]; v *= (n / terms.length) ** 2; if (all.length > 1 && [r[2], r[3], r[4]].some((t) => flat(t).replace(/\s+/g, ' ').includes(whole))) v *= 1.6; let p = pages.get(r[0]); if (!p) pages.set(r[0], p = { id: r[0], space: r[1], title: r[2], link: r[5], updated: r[6], score: 0, parts: [] }); p.score = Math.max(p.score, v); p.parts.push({ head: r[3], text: r[4], score: v }); });
+    const l = [...pages.values()].sort((a, b) => b.score - a.score || a.title.localeCompare(b.title)), top = l.length ? l[0].score : 0;
+    l.forEach((p) => { p.parts.sort((a, b) => b.score - a.score); p.parts = p.parts.filter((x, i) => !i || x.score > p.parts[0].score * .5).slice(0, 3); });
+    return { pages: l.filter((p) => p.score > top * .15).slice(0, 30), marks, tidy };
+  } };
+}
+
+/* ---- The window. */
+function pagesWindow() {
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }, btn = (text, cls, go) => { const b = el('button', 'btn ' + cls, text); b.type = 'button'; b.onclick = go; return b; };
+  const ask = (name, ...a) => new Promise((yes, no) => { google.script.run.withSuccessHandler(yes).withFailureHandler(no)[name](...a); });
+  const root = document.getElementById('ps'); let now = JSON.parse(window.pagesNow), finder = null, busy = false;
+  const top = el('div', 'top'), q = el('input'), say = el('p', 'say'), body = el('div', 'body'), update = btn('Update Now', 'ghost', () => copy()), pick = btn('Choose Pages', 'ghost', () => choose());
+  q.type = 'search'; q.placeholder = 'Type a word or a question'; q.setAttribute('aria-label', 'Search the pages'); say.setAttribute('role', 'status'); top.append(q, update, pick); root.append(top, say, body);
+  const when = () => { const d = new Date(now.done); return now.done && !isNaN(d) ? 'Updated ' + d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ', ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : ''; };
+  const tell = (t, bad) => { say.textContent = t; say.classList.toggle('bad', !!bad); }, lock = (on) => { busy = on; [update, pick, ...body.querySelectorAll('button')].forEach((b) => { b.disabled = on; }); };
+  const note = () => tell(now.trouble || [pages ? pages + (pages === 1 ? ' page' : ' pages') : '', when()].filter(Boolean).join(' · '), !!now.trouble); let pages = 0;
+  const marked = (text, marks) => { const f = document.createDocumentFragment(); let at = 0; for (const m of text.matchAll(/[\p{L}\p{N}’']+/gu)) { const w = finder.words(m[0])[0]; if (!w || !marks.has(finder.stem(w))) continue; f.append(text.slice(at, m.index), el('mark', '', m[0])); at = m.index + m[0].length; } f.append(text.slice(at)); return f; };
+  // the lines with the most of the words that were asked for, and what stands around them
+  const piece = (text, marks) => { if (text.length <= 420) return [text, false]; const l = text.split('\n'), hits = l.map((x) => new Set(finder.words(x).map(finder.stem).filter((s) => marks.has(s))).size); let a = hits.indexOf(Math.max(...hits)), b = a, n = l[a].length; while (n < 320 && (b < l.length - 1 || a > 0)) { if (b < l.length - 1) n += l[++b].length; else n += l[--a].length; } let t = l.slice(a, b + 1).join('\n'); if (t.length > 700) { const hit = [...t.matchAll(/[\p{L}\p{N}]+/gu)].find((m) => marks.has(finder.stem(finder.words(m[0])[0] || ''))), from = Math.max(0, (hit ? hit.index : 0) - 150); t = (from ? '…' : '') + t.slice(from, from + 550) + '…'; } return [(a ? '…\n' : '') + t + (b < l.length - 1 ? '\n…' : ''), true]; };
+  const show = () => {
+    if (!finder || busy) return; const text = q.value.trim(); body.scrollTop = 0; if (!text) { body.replaceChildren(el('p', 'hint', 'Type a word or a question above. You will see the parts of the pages that match, and a link to each page.')); return note(); }
+    const r = finder.find(text), out = []; if (r.tidy.length) out.push(el('p', 'hint', 'Also looked for: ' + r.tidy.map((x) => x[1]).join(', ')));
+    r.pages.forEach((p) => {
+      const c = el('article', 'hit'), h = el('h2'), a = el(/^https:\/\//.test(p.link) ? 'a' : 'span'); a.append(marked(p.title, r.marks)); if (a.tagName === 'A') { a.href = p.link; a.target = '_blank'; a.rel = 'noopener'; } h.append(a); c.append(h, el('p', 'meta', [p.space, p.updated && 'Changed ' + p.updated].filter(Boolean).join(' · ')));
+      p.parts.forEach((x) => { const d = el('div', 'part'), t = el('p', 'text'), [some, cut] = piece(x.text, r.marks); if (x.head) { const w = el('h3'); w.append(marked(x.head, r.marks)); d.append(w); } t.append(marked(some, r.marks)); d.append(t); if (cut) { let open = false; const more = btn('Show More', 'ghost sm', () => { open = !open; t.replaceChildren(marked(open ? x.text : some, r.marks)); more.textContent = open ? 'Show Less' : 'Show More'; }); d.append(more); } c.append(d); }); out.push(c);
+    });
+    if (!r.pages.length) out.push(el('p', 'hint', 'Nothing found. Try another word, or fewer words.')); body.replaceChildren(...out); note();
+  };
+  const load = async () => { const rows = []; let last = 1; while (rows.length < last) { const r = JSON.parse(await ask('pagesRows', rows.length)); last = r.last; if (!r.rows.length) break; rows.push(...r.rows); if (rows.length < last) tell('Opening ' + rows.length + ' of ' + last + ' parts...'); } pages = new Set(rows.map((x) => x[0])).size; finder = pagesFinder(rows); };
+  const copy = async () => {
+    if (busy) return; if (!now.chosen.length) return choose(); lock(true); body.replaceChildren(el('p', 'hint', 'You can keep working in the Sheet. Please leave this window open until it is done.')); tell('Looking for new and changed pages...');
+    try {
+      const p = JSON.parse(await ask('pagesPlan')), all = p.todo.length; while (p.todo.length) { tell('Copying pages: ' + (all - p.todo.length) + ' of ' + all); await ask('pagesTake', JSON.stringify(p.todo.splice(0, 25))); }
+      now = JSON.parse(await ask('pagesDone')); tell('Opening the pages...'); await load(); lock(false); show(); q.focus();
+    } catch (e) { lock(false); body.replaceChildren(el('p', 'hint', 'What was copied so far is kept. Click Update Now to go on.')); tell(e.message, true); }
+  };
+  const choose = async () => {
+    if (busy) return; lock(true); body.replaceChildren(); tell('Asking Confluence for your spaces...');
+    try {
+      const l = JSON.parse(await ask('pagesSpaces')), on = new Set(now.chosen.map((x) => x.id)), find = el('input'), list = el('div', 'list'), save = btn('Save and Copy', '', async () => { if (busy) return; lock(true); try { now = JSON.parse(await ask('pagesChoose', JSON.stringify(l.filter((x) => on.has(x.id))))); lock(false); if (now.chosen.length) copy(); else { lock(true); await ask('pagesPlan'); now = JSON.parse(await ask('pagesDone')); await load(); lock(false); choose(); } } catch (e) { lock(false); tell(e.message, true); } }), count = () => tell(on.size ? on.size + (on.size === 1 ? ' space' : ' spaces') + ' chosen' : 'Nothing is chosen yet'), acts = el('div', 'acts');
+      find.type = 'search'; find.placeholder = 'Find a space'; find.setAttribute('aria-label', 'Find a space');
+      const draw = () => { const w = find.value.trim().toLowerCase(); list.replaceChildren(...l.filter((x) => x.name.toLowerCase().includes(w)).map((x) => { const b = el('label', 'row'), c = el('input'); c.type = 'checkbox'; c.checked = on.has(x.id); c.onchange = () => { if (c.checked) on.add(x.id); else on.delete(x.id); count(); }; b.append(c, el('span', '', x.name)); return b; })); if (!list.children.length) list.append(el('p', 'hint', l.length ? 'No space with that name.' : 'Confluence showed no spaces for your token.')); };
+      find.oninput = draw; draw(); acts.append(find, save); if (finder) acts.append(btn('Back to Search', 'ghost', show)); lock(false); body.replaceChildren(el('p', 'hint', 'Tick the Confluence spaces you want to search. Anyone who can open this Google Sheet can read the copied pages.'), acts, list); count();
+    } catch (e) { lock(false); body.replaceChildren(btn('Try Again', '', choose)); tell(e.message, true); }
+  };
+  let late = 0; q.oninput = () => { clearTimeout(late); late = setTimeout(show, 120); };
+  (async () => { try { if (window.pagesView === 'choose' || !now.chosen.length) { if (now.rows) await load(); return choose(); } if (window.pagesView === 'update' || !now.rows) return copy(); lock(true); tell('Opening the pages...'); await load(); lock(false); show(); q.focus(); } catch (e) { lock(false); tell(e.message, true); } })();
+}
+
+const PAGES_STYLE = `
+:root { color-scheme: dark; } * { box-sizing: border-box; } html, body { height: 100%; } body { margin: 0; background: #0e1630; color: #f4f1ea; font: 400 15px/1.45 "Segoe UI", system-ui, Roboto, Arial, sans-serif; }
+#ps { display: grid; grid-template-rows: auto auto 1fr; gap: 8px; height: 100%; padding: 12px; } .top, .acts { display: flex; flex-wrap: wrap; gap: 8px; } .top input, .acts input { flex: 1 1 260px; min-width: 0; }
+input[type="search"] { min-height: 44px; padding: 8px 12px; border: 1px solid rgba(150,178,232,.28); border-radius: 6px; background: #26345a; color: inherit; font: inherit; } .top input { font-size: 17px; } input::placeholder { color: #a2adc6; } input:focus, button:focus-visible, a:focus-visible { outline: 2px solid #b3cbf7; outline-offset: 1px; }
+.btn { min-height: 44px; padding: 0 16px; border: 0; border-radius: 6px; background: linear-gradient(180deg, #3f6ac0, #2c4f93); color: #fff; font: inherit; font-weight: 700; line-height: 1; white-space: nowrap; cursor: pointer; } .btn:hover { filter: brightness(1.08); } .btn.ghost { background: #30406c; } .btn.sm { min-height: 32px; padding: 0 12px; font-size: 13px; } .btn:disabled { opacity: .5; pointer-events: none; }
+p, h2, h3 { margin: 0; } .say { min-height: 21px; color: #c6cee2; font-size: 14px; } .say.bad { color: #ffb4ad; } .hint { padding: 4px 0; color: #c6cee2; } .body { display: grid; align-content: start; gap: 10px; min-height: 0; overflow-y: auto; scrollbar-color: #3a4a76 transparent; }
+.hit { display: grid; gap: 8px; min-width: 0; padding: 14px; border-radius: 8px; background: #151f3a; box-shadow: inset 0 0 0 1px rgba(150,178,232,.16); overflow-wrap: anywhere; } .hit h2 { font-size: 17px; line-height: 1.3; } .hit a { color: #b3cbf7; } .meta { color: #c6cee2; font-size: 13px; } .part { display: grid; justify-items: start; gap: 6px; padding-top: 8px; border-top: 1px solid rgba(150,178,232,.16); } .part h3 { color: #d6e3fd; font-size: 14px; } .text { white-space: pre-line; } mark { padding: 0 2px; border-radius: 3px; background: #ffd873; color: #14203f; }
+.list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px; } .row { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 12px; border-radius: 6px; background: #151f3a; cursor: pointer; } .row:hover { background: #1d2a4d; } .row input { width: 18px; height: 18px; flex: none; accent-color: #6f9bf0; }
+`;
