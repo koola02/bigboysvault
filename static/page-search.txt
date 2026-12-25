@@ -136,7 +136,8 @@ function pagesPlan() {
     return JSON.stringify({ total: total, todo: todo });
   });
 }
-function pagesVersion(x) { const v = x.version || {}; return String(v.number || v.createdAt || '0'); }
+// (the b: how a page is read. When that changes, a new letter makes the next update read every page again)
+function pagesVersion(x) { const v = x.version || {}; return String(v.number || v.createdAt || '0') + 'b'; }
 function pagesTake(text) {
   const ids = JSON.parse(text).map(String).filter((x) => /^\d+$/.test(x)).slice(0, 25), names = {}; JSON.parse(pagesKept().pagesSpaces || '[]').forEach((x) => { names[x.id] = x.name; }); if (!ids.length) return 0;
   const first = pagesAsk(['/api/v2/pages?id=' + ids.join(',') + '&limit=' + ids.length + '&body-format=storage'], true)[0], got = {}, keep = (x, base) => { if (x && ids.includes(String(x.id)) && x.body && x.body.storage) got[x.id] = [x, base]; };
@@ -175,14 +176,21 @@ function pagesText(html) {
   const strip = (t) => t.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(), names = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", ndash: '–', mdash: '—', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', bull: '•', hellip: '…', rarr: '→', larr: '←', euro: '€', trade: '™', le: '≤', ge: '≥', ne: '≠', times: '×', zwj: '', zwnj: '' };
   'nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml'.split(' ').forEach((n, i) => { names[n] = String.fromCharCode(160 + i); }); names.nbsp = ' '; names.shy = '';
   const words = (t) => t.replace(/&(?:#(\d+)|#x([0-9a-f]+)|(\w+));/gi, (m, d, x, n) => { if (n) return names[n] === undefined ? m : names[n]; const c = d ? +d : parseInt(x, 16); return c > 31 && c < 1114112 ? String.fromCodePoint(c) : ' '; });
-  let s = String(html || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (m, t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\r?\n/g, '<br/>')).replace(/<!--[\s\S]*?-->/g, '').replace(/[\s\u0001-\u0003]+/g, ' ')
+  let s = String(html || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (m, t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\r?\n/g, '<br/>')).replace(/<!--[\s\S]*?-->/g, '').replace(/[\s\u0001-\u0004]+/g, ' ')
     .replace(/<ac:adf-extension\b[\s\S]*?<\/ac:adf-extension>/g, (m) => (m.includes('<ac:adf-content') ? m.replace(/<ac:adf-fallback\b[\s\S]*?<\/ac:adf-fallback>/g, '') : m)).replace(/<ac:adf-attribute\b[\s\S]*?<\/ac:adf-attribute>/g, '')
     .replace(/<ac:(task-id|task-uuid|task-status|placeholder|emoticon)\b(?:[^>]*\/>|[\s\S]*?<\/ac:\1>)/g, ' ')
     .replace(/(<ac:structured-macro\b[^>]*ac:name="expand"[^>]*> ?(?:<ac:parameter\b(?![^>]*ac:name="title")[^>]*>[^<]*<\/ac:parameter> ?)*)<ac:parameter\b[^>]*ac:name="title"[^>]*>([\s\S]*?)<\/ac:parameter>/g, '$1<h6>$2</h6>')
     .replace(/<ac:parameter\b([^>]*[^>\/])>([\s\S]*?)<\/ac:parameter>/g, (m, a, t) => (/ac:name="title"/.test(a) ? ' ' + t + ' ' : ''))
     .replace(/<ac:link\b[^>]*[^>\/]>([\s\S]*?)<\/ac:link>|<ac:link>([\s\S]*?)<\/ac:link>/g, (m, a, b) => { const t = a || b || ''; return strip(t) ? t : (/ri:content-title="([^"]*)"/.exec(t) || [])[1] || ''; });
-  // a table row is one line, its cells apart with |
-  for (let i = 0; i < 6 && /<tr\b/.test(s); i++) s = s.replace(/<tr\b[^>]*>((?:(?!<tr\b)[\s\S])*?)<\/tr>/g, (m, t) => '<br/>' + t.replace(/<li\b[^>]*>/g, ' • ').replace(/<\/t[dh]>/g, '\u0001').split('\u0001').map(strip).filter(Boolean).join(' | ') + '<br/>');
+  // a table row is one line, its cells apart with |. A row with a whole text in it (a table inside, headings, long lists) stays a text
+  for (let i = 0; i < 6 && /<tr\b/.test(s); i++) s = s.replace(/<tr\b[^>]*>((?:(?!<tr\b)[\s\S])*?)<\/tr>/g, (m, t) => {
+    const cells = t.split(/<\/t[dh]>/).map(strip).filter(Boolean), long = cells.join(' ').length;
+    if (long > 300 && (/<h[1-6]\b|\u0004/.test(t) || (t.match(/<(?:li|p)\b/g) || []).length > cells.length + 2)) return '<br/>' + t.replace(/<\/?t[dh]\b[^>]*>/g, '<br/>') + '<br/>';
+    return '\u0004' + t.replace(/\u0004/g, ' ').replace(/<li\b[^>]*>/g, ' • ').split(/<\/t[dh]>/).map(strip).filter(Boolean).join(' | ') + '\u0004';
+  });
+  s = s.replace(/\u0004/g, '<br/>');
+  // a short line that is all bold is a heading too
+  s = s.replace(/<p\b[^>]*> ?((?:<(?:strong|b|u|em|span)\b[^>]*> ?)*<(?:strong|b)\b[^>]*>(?:(?!<\/p>)[\s\S])*?) ?<\/p>/g, (m, t) => { const bare = strip(t.replace(/<(strong|b)\b[^>]*>[\s\S]*?<\/\1>/g, '')), w = words(strip(t)); return !bare && w.length > 2 && w.length <= 80 && !/[.,;]$/.test(w) ? '<h6>' + strip(t) + '</h6>' : m; });
   s = s.replace(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/g, (m, n, t) => '\u0002' + n + strip(t) + '\u0003').replace(/<li\b[^>]*> ?(?:<p\b[^>]*>)?/g, '\n• ').replace(/<br\b[^>]*>|<\/?(?:p|div|table|ul|ol|blockquote|pre|ac:task|ac:structured-macro|ac:rich-text-body|ac:layout-cell)\b[^>]*>/g, '\n').replace(/<[^>]*>/g, '');
   const path = [], out = [], tidy = (t) => words(t).split('\n').map((x) => x.replace(/\s+/g, ' ').trim()).filter((x) => x && x !== '•').join('\n'), l = s.split('\u0002').map((x, i) => (i ? { deep: +x[0], head: words(x.slice(1, x.indexOf('\u0003'))).replace(/\s+/g, ' ').trim(), text: tidy(x.slice(x.indexOf('\u0003') + 1)) } : { deep: 0, head: '', text: tidy(x) }));
   l.forEach((x, i) => {
@@ -223,11 +231,13 @@ function pagesFinder(rows) {
     }
     const sum = new Map(), marks = new Set(), N = docs.length;
     terms.forEach((opts) => { const best = new Map(); opts.forEach(([stems, w]) => { const l = stems.map((s) => index.get(s)); if (l.some((m) => !m)) return; stems.forEach((s) => marks.add(s)); for (const i of l[0].keys()) { let v = 0; if (!l.every((m) => m.has(i))) continue; l.forEach((m) => { const tf = m.get(i); v += Math.log(1 + N / m.size) * tf / (tf + .5 + docs[i].len / mean); }); v = v / l.length * w; if (v > (best.get(i) || 0)) best.set(i, v); } }); best.forEach((v, i) => { const s = sum.get(i) || [0, 0]; s[0] += v; s[1]++; sum.set(i, s); }); });
-    const whole = flat(text).replace(/\s+/g, ' ').trim(), pages = new Map();
-    sum.forEach(([v, n], i) => { const r = rows[i]; v *= (n / terms.length) ** 2; if (all.length > 1 && [r[2], r[3], r[4]].some((t) => flat(t).replace(/\s+/g, ' ').includes(whole))) v *= 1.6; let p = pages.get(r[0]); if (!p) pages.set(r[0], p = { id: r[0], space: r[1], title: r[2], link: r[5], updated: r[6], score: 0, parts: [] }); p.score = Math.max(p.score, v); p.parts.push({ head: r[3], text: r[4], score: v }); });
+    // the parts with all the words, when there are any; and first those where the words stand together
+    const most = Math.max(0, ...[...sum.values()].map((x) => x[1])), hits = terms.map((o) => new Set(o.map((x) => x[0][x[0].length - 1]))), pages = new Map();
+    const near = (t) => { if (terms.length < 2) return 1; const at = []; words(t).filter((w) => !STOP.has(w)).map(stem).forEach((s, i) => hits.forEach((h, k) => { if (h.has(s)) at.push([i, k]); })); const n = Array(terms.length).fill(0); let have = 0, a = 0, best = 1e9; at.forEach(([i, k]) => { if (!n[k]++) have++; while (have === terms.length) { best = Math.min(best, i - at[a][0] + 1); if (!--n[at[a][1]]) have--; a++; } }); const free = best - terms.length; return free <= 0 ? 3 : free <= 3 ? 2 : free <= 10 ? 1.3 : 1; };
+    [...sum].filter(([, x]) => x[1] === most).map(([i, x]) => [i, x[0] * (most / terms.length) ** 2]).sort((a, b) => b[1] - a[1]).slice(0, 400).forEach(([i, v]) => { const r = rows[i]; if (most === terms.length) v *= Math.max(near(r[2]) > 1 ? near(r[2]) * 1.2 : 1, near(r[3]), near(r[4])); let p = pages.get(r[0]); if (!p) pages.set(r[0], p = { id: r[0], space: r[1], title: r[2], link: r[5], updated: r[6], score: 0, parts: [] }); p.score = Math.max(p.score, v); p.parts.push({ head: r[3], text: r[4], score: v }); });
     const l = [...pages.values()].sort((a, b) => b.score - a.score || a.title.localeCompare(b.title)), top = l.length ? l[0].score : 0;
-    l.forEach((p) => { p.parts.sort((a, b) => b.score - a.score); p.parts = p.parts.filter((x, i) => !i || x.score > p.parts[0].score * .5).slice(0, 3); });
-    return { pages: l.filter((p) => p.score > top * .15).slice(0, 30), marks, tidy };
+    l.forEach((p) => { p.parts.sort((a, b) => b.score - a.score); p.parts = p.parts.filter((x, i) => !i || x.score > p.parts[0].score * .5).slice(0, 5); });
+    return { pages: l.filter((p) => p.score > top * .3).slice(0, 25), marks, tidy };
   } };
 }
 
@@ -247,11 +257,13 @@ function pagesWindow() {
   const show = () => {
     if (!finder || busy) return; const text = q.value.trim(); body.scrollTop = 0; if (!text) { body.replaceChildren(el('p', 'hint', 'Type a word or a question above. You will see the parts of the pages that match, and a link to each page.')); return note(); }
     const r = finder.find(text), out = []; if (r.tidy.length) out.push(el('p', 'hint', 'Also looked for: ' + r.tidy.map((x) => x[1]).join(', ')));
-    r.pages.forEach((p) => {
-      const c = el('article', 'hit'), h = el('h2'), a = el(/^https:\/\//.test(p.link) ? 'a' : 'span'); a.append(marked(p.title, r.marks)); if (a.tagName === 'A') { a.href = p.link; a.target = '_blank'; a.rel = 'noopener'; } h.append(a); c.append(h, el('p', 'meta', [p.space, p.updated && 'Changed ' + p.updated].filter(Boolean).join(' · ')));
-      p.parts.forEach((x) => { const d = el('div', 'part'), t = el('p', 'text'), [some, cut] = piece(x.text, r.marks); if (x.head) { const w = el('h3'); w.append(marked(x.head, r.marks)); d.append(w); } t.append(marked(some, r.marks)); d.append(t); if (cut) { let open = false; const more = btn('Show More', 'ghost sm', () => { open = !open; t.replaceChildren(marked(open ? x.text : some, r.marks)); more.textContent = open ? 'Show Less' : 'Show More'; }); d.append(more); } c.append(d); }); out.push(c);
-    });
-    if (!r.pages.length) out.push(el('p', 'hint', 'Nothing found. Try another word, or fewer words.')); body.replaceChildren(...out); note();
+    const part = (x) => { const d = el('div', 'part'), t = el('p', 'text'), [some, cut] = piece(x.text, r.marks); if (x.head) { const w = el('h3'); w.append(marked(x.head, r.marks)); d.append(w); } t.append(marked(some, r.marks)); d.append(t); if (cut) { let open = false; const more = btn('Show More', 'ghost sm', () => { open = !open; t.replaceChildren(marked(open ? x.text : some, r.marks)); more.textContent = open ? 'Show Less' : 'Show More'; }); d.append(more); } return d; };
+    const card = (p) => {
+      const c = el('article', 'hit'), h = el('h2'), a = el(/^https:\/\//.test(p.link) ? 'a' : 'span'), left = p.parts.slice(1); a.append(marked(p.title, r.marks)); if (a.tagName === 'A') { a.href = p.link; a.target = '_blank'; a.rel = 'noopener'; } h.append(a); c.append(h, el('p', 'meta', [p.space, p.updated && 'Changed ' + p.updated].filter(Boolean).join(' · ')), part(p.parts[0]));
+      if (left.length) { const more = btn(left.length + ' More on This Page', 'ghost sm also', () => more.replaceWith(...left.map(part))); c.append(more); } return c;
+    };
+    out.push(...r.pages.slice(0, 5).map(card)); if (r.pages.length > 5) { const more = btn('Show ' + (r.pages.length - 5) + ' More Pages', 'ghost', () => more.replaceWith(...r.pages.slice(5).map(card))); out.push(more); }
+    if (!r.pages.length) out.push(el('p', 'hint', 'Nothing found. Try another word, or fewer words.')); body.replaceChildren(...out); if (r.pages.length) tell(r.pages.length > 5 ? 'The best 5 of ' + r.pages.length + ' pages' : r.pages.length + (r.pages.length === 1 ? ' page' : ' pages') + ' found'); else note();
   };
   const load = async () => { const rows = []; let last = 1; while (rows.length < last) { const r = JSON.parse(await ask('pagesRows', rows.length)); last = r.last; if (!r.rows.length) break; rows.push(...r.rows); if (rows.length < last) tell('Opening ' + rows.length + ' of ' + last + ' parts...'); } pages = new Set(rows.map((x) => x[0])).size; finder = pagesFinder(rows); };
   const copy = async () => {
@@ -280,6 +292,6 @@ const PAGES_STYLE = `
 input[type="search"] { min-height: 44px; padding: 8px 12px; border: 1px solid rgba(150,178,232,.28); border-radius: 6px; background: #26345a; color: inherit; font: inherit; } .top input { font-size: 17px; } input::placeholder { color: #a2adc6; } input:focus, button:focus-visible, a:focus-visible { outline: 2px solid #b3cbf7; outline-offset: 1px; }
 .btn { min-height: 44px; padding: 0 16px; border: 0; border-radius: 6px; background: linear-gradient(180deg, #3f6ac0, #2c4f93); color: #fff; font: inherit; font-weight: 700; line-height: 1; white-space: nowrap; cursor: pointer; } .btn:hover { filter: brightness(1.08); } .btn.ghost { background: #30406c; } .btn.sm { min-height: 32px; padding: 0 12px; font-size: 13px; } .btn:disabled { opacity: .5; pointer-events: none; }
 p, h2, h3 { margin: 0; } .say { min-height: 21px; color: #c6cee2; font-size: 14px; } .say.bad { color: #ffb4ad; } .hint { padding: 4px 0; color: #c6cee2; } .body { display: grid; align-content: start; gap: 10px; min-height: 0; overflow-y: auto; scrollbar-color: #3a4a76 transparent; }
-.hit { display: grid; gap: 8px; min-width: 0; padding: 14px; border-radius: 8px; background: #151f3a; box-shadow: inset 0 0 0 1px rgba(150,178,232,.16); overflow-wrap: anywhere; } .hit h2 { font-size: 17px; line-height: 1.3; } .hit a { color: #b3cbf7; } .meta { color: #c6cee2; font-size: 13px; } .part { display: grid; justify-items: start; gap: 6px; padding-top: 8px; border-top: 1px solid rgba(150,178,232,.16); } .part h3 { color: #d6e3fd; font-size: 14px; } .text { white-space: pre-line; } mark { padding: 0 2px; border-radius: 3px; background: #ffd873; color: #14203f; }
+.hit { display: grid; gap: 8px; min-width: 0; padding: 14px; border-radius: 8px; background: #151f3a; box-shadow: inset 0 0 0 1px rgba(150,178,232,.16); overflow-wrap: anywhere; } .hit h2 { font-size: 17px; line-height: 1.3; } .hit a { color: #b3cbf7; } .meta { color: #c6cee2; font-size: 13px; } .part { display: grid; justify-items: start; gap: 6px; padding-top: 8px; border-top: 1px solid rgba(150,178,232,.16); } .part h3 { color: #d6e3fd; font-size: 14px; } .text { white-space: pre-line; } .also { justify-self: start; } mark { padding: 0 2px; border-radius: 3px; background: #ffd873; color: #14203f; }
 .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px; } .row { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 12px; border-radius: 6px; background: #151f3a; cursor: pointer; } .row:hover { background: #1d2a4d; } .row input { width: 18px; height: 18px; flex: none; accent-color: #6f9bf0; }
 `;
