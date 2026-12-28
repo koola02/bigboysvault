@@ -694,6 +694,37 @@
     const fill = () => { note.box = t; t.value = note.text; t.readOnly = false; t.placeholder = 'Type Your Notes Here'; }; t.oninput = () => { if (!note) return; note.text = t.value; say('Typing…'); clearTimeout(noteLate); noteLate = setTimeout(keepNote, 1200); };
     if (note) fill(); else team.notes().then((x) => { if (!box.isConnected) return; note = { text: x, kept: x }; fill(); }).catch((e) => { t.placeholder = e.message; toast(e.message, true); });
   }
+  // ---- How Tos And FAQs, from the settings. `boss`: whose Sheet it is
+  function guide(boss) {
+    const own = team.owner, B = boss || 'the owner of the Sheet', parts = [
+      ['Your Shift', [
+        ['How do I begin a shift?', 'Open Task Allocation and Reports and choose the Date and the Shift. Start opens the shift that is on now.'],
+        ['How do I fill in the boxes?', 'Type or paste one name on each line, like “Full Name - 15 mins”. The reports on the same page follow what you type.'],
+        ['Do I have to save?', 'No. It saves by itself while you type, and the upper right says Saved. If it says Not Saved, check your internet and type again.'],
+        ['Can I change the wording of a report?', 'Yes. Type in the report itself. Undo Edit takes back your last change, and Reset takes back all of them.'],
+        ['Where are the messages for Slack?', 'In Templates, beside Task Allocation. Copy takes the whole text, and Edit Wording changes how it begins.'],
+        ['How do I show the endorsement in a meeting?', 'Press Present. The arrow keys go from slide to slide, and Escape closes it.'],
+        ['How do I hand in my endorsement?', 'Press Save Endorsement. It goes to Daily Endorsement Reports, where every shift lead can read it. If you change something later, press it again: that is a new version, and the one before stays.']]],
+      ['Working Together', [
+        ['How do two of us work on the same shift?', 'Press Share This Shift, tick who works on it with you, then press Share. A tab with that shift shows at the top of their page in a few seconds, with no refresh. They click it.'],
+        ['Why can’t I type in a box?', 'Somebody else is typing there, and the box says who. It opens again when they are done.'],
+        ['How do I stop sharing?', 'Press the same button, now called Shared With, then Stop Sharing. It also ends by itself 3 hours after the shift. What you both typed stays.'],
+        ['How do I message another shift lead?', own ? 'Open Messages, then choose a name or All Shift Leads. Enter sends, and Shift + Enter makes a new line.' : 'Click their name at the top, or open Messages and choose a name or All Shift Leads. Enter sends, and Shift + Enter makes a new line.']]],
+      ['Your Privacy', [
+        ['Who sees my desk?', own ? 'Only you. A shift lead sees one of your shifts only when you share it.' : `You, and ${B}, who can open it to help you. A change they make has their name on it. Other shift leads see only a shift that you share with them.`],
+        ['Who sees my notes and messages?', own ? 'Your Personal Notes show only on your page, and a message only to who it is for. All of them are kept in hidden tabs of your Sheet.' : `Other shift leads don’t see your Personal Notes, and a message shows only to who it is for. They are kept in the Google Sheet of ${B}, who could open them there.`]]],
+      own ? ['For You, The Owner', [
+        ['How do I give a shift lead access?', 'In the Shift Desk menu of the Sheet, open SL Access and press Create Code beside their name. Send them the link and the code. A code works once, for 7 days.'],
+        ['Somebody forgot their password. What now?', 'Open SL Access and press Reset beside their name, then send them the new code. Their work stays.'],
+        ['How do I help a shift lead with their desk?', 'Click their name at the top. You are only looking until you press Edit. What went wrong on their page is listed in SL Errors.'],
+        ['How do I update Shift Desk?', 'Paste the new code in Apps Script and save it. For the link, open Deploy, then Manage deployments, click the pencil, choose New version, and press Deploy. The link stays the same.']]]
+        : ['Your Password', [
+        ['How do I change my password?', 'Press the gear, then Change Password.'],
+        ['I forgot my password. What now?', `Ask ${B} for a new code. On the login page, press First Time, Or Forgot It, enter the code and choose a new password. Your work stays.`],
+        ['Why does it ask for my password again?', 'It locks after 5 hours with no activity. Lock at the top does it at once, for a computer that others use too.'],
+        ['Something doesn’t work. What now?', `Refresh the page first; what says Saved is safe. If it happens again, message ${B}. They can see the error and open your desk.`]]]];
+    const { n } = sheet('How Tos And FAQs'); n.classList.add('sd-guide'); parts.forEach(([name, l]) => { n.append(el('h3', '', name), ...l.map(([q, a]) => { const d = el('details'); d.append(el('summary', '', q), el('p', '', a)); return d; })); });
+  }
   // ---- Messages: to one shift lead or to all of them. `chat`: as the Sheet gave it; what is typed and not sent stays with the name it is for
   const ALL = 'Everyone', drafts = {}; let chat = null, chatWith = '', chatTo = '', chatNow = null;
   const talk = (x) => (x[2] === ALL ? ALL : key(x[1]) === key(chat.me) ? x[2] : x[1]), fresh = (n) => (chat ? chat.rows.filter((x) => key(x[1]) !== key(chat.me) && key(talk(x)) === key(n) && x[0] > (chat.seen[key(n)] || 0)) : []), called = (n) => (n === ALL ? 'All Shift Leads' : n);
@@ -737,7 +768,7 @@
   document.querySelectorAll('.sd-tabs [data-tab]').forEach((b) => { b.onclick = async () => { if (!desk || !await flush()) return; tab = b.dataset.tab; if (tab === 'reps') saved = null; if (tab === 'notes') note = null; draw(); if (tab !== 'task' && tab !== 'reps' && tab !== 'notes' && tab !== 'mail' && tab !== 'errs' && await send(null, 'Reading Sources…', '', '')) draw(); }; });      // (a Sheet can be changed beside it: the dashboard is always of what is there now)
   addEventListener('beforeunload', (e) => { if (desk && (unkept() || unnoted())) { flush(); e.preventDefault(); } });
   /* Another desk in this page (`anew`), or this one again, with what somebody else changed in it: only while nothing is being typed or shown over it. */
-  if (window.shiftDesk) Object.assign(window.shiftDesk, { flush, mailed, chatting: () => tab === 'mail', write: async (n) => { if (!desk || !await flush()) return; tab = 'mail'; chatWith = chatTo = n; draw(); }, openId: () => (tab === 'task' && typed ? typed.id : ''), again: async (anew) => {
+  if (window.shiftDesk) Object.assign(window.shiftDesk, { flush, guide, mailed, chatting: () => tab === 'mail', write: async (n) => { if (!desk || !await flush()) return; tab = 'mail'; chatWith = chatTo = n; draw(); }, openId: () => (tab === 'task' && typed ? typed.id : ''), again: async (anew) => {
     // somebody else on the same shift: what they changed comes in around the box that is being typed in
     const a = document.activeElement, p = a && a.tagName === 'TEXTAREA' && body.contains(a) ? a.closest('.sd-pg') : null; if (!anew && (p || (desk && typed && (desk.only || (desk.shared || {})[typed.id]))) && !busy && desk && typed && tab === 'task' && view === 'alloc' && soft && !unkept() && !document.querySelector('.sl, .sd-sheet')) {
       const box = p ? (/pg-(\w+)/.exec(p.className) || [])[1] : '', id = typed.id, said = state.textContent; if (!await send({ at: { id, box } }, said, said, said)) return false; if (!typed || typed.id !== id) return true;
