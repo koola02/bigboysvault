@@ -166,13 +166,15 @@
       return squash(x).replace(/^\|\s*([^:]+?)\s*:\s*/, '• $1: ').trimEnd();
     }).join('\n').replace(/\n(?=[^•\s])/g, '\n\n');
   }
-  /* The attendance in a few sentences. The wording is the trainer's own (`starts.narrative`); in it these are filled in, with "No" for nothing: [Live Chat] [Leaves] [Kinds] [Lates] [OB] [Lost] [PM]. */
+  /* The attendance in a few sentences. The wording is the trainer's own (`starts.narrative`); in it these are filled in, with "No" for nothing: [Live Chat] [Leaves] [Kinds] [Lates] [OB] [Lost] [PM].
+     Under the sentence of the leaves, of the lates and of the overbreaks: who (`who`), a line for each. */
   const TOLD = 'Team Attendance\n• [Live Chat] agent(s) on Live Chat\n• [Leaves] agent(s) on leave ([Kinds])\n• [Lates] late login(s) in the [PM] shift.\n• [OB] overbreak(s) in the [PM] shift.\n• Lost: [Lost] mins';
   const ONES = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'], TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
   const inWords = (n) => (n < 20 ? ONES[n] : n < 100 ? TENS[Math.floor(n / 10)] + (n % 10 ? `-${ONES[n % 10]}` : '') : ''), told = (n) => (!n ? 'no' : n < 100 ? `${inWords(n)} (${n})` : String(n));
   function narrate(wording, v) {
-    const put = { 'live chat': told(v.chat), leaves: told(v.leaves), kinds: v.kinds, lates: told(v.lates), ob: told(v.ob), lost: String(v.lost), pm: v.pm };
-    return (wording.trim() ? wording : TOLD).split('\n').map((l) => l.replace(v.kinds ? /$^/ : /\s*\(\s*\[kinds\]\s*\)/gi, '').replace(/\[(live chat|leaves|kinds|lates|ob|lost|pm)\]/gi, (_, k, i) => { const t = put[k.toLowerCase()]; return /[a-z0-9]/i.test(l.slice(0, i)) ? t : t.charAt(0).toUpperCase() + t.slice(1); }).trimEnd()).join('\n');
+    const put = { 'live chat': told(v.chat), leaves: told(v.leaves), kinds: v.kinds, lates: told(v.lates), ob: told(v.ob), lost: String(v.lost), pm: v.pm }, left = { ...(v.who || {}) };
+    const under1 = (l) => [['leaves', /\[(leaves|kinds)\]/i], ['lates', /\[lates\]/i], ['ob', /\[ob\]/i]].flatMap(([k, f]) => { const x = f.test(l) && left[k]; if (!x) return []; delete left[k]; return x; });
+    return (wording.trim() ? wording : TOLD).split('\n').map((l) => l.replace(v.kinds ? /$^/ : /\s*\(\s*\[kinds\]\s*\)/gi, '').replace(/\[(live chat|leaves|kinds|lates|ob|lost|pm)\]/gi, (_, k, i) => { const t = put[k.toLowerCase()]; return /[a-z0-9]/i.test(l.slice(0, i)) ? t : t.charAt(0).toUpperCase() + t.slice(1); }).trimEnd() + under1(l).map((x) => `\n${x}`).join('')).join('\n');
   }
   /* What is beside a name without its team ("(Team Red)"): what else is in brackets counts ("(12 mins)", "(8:15 PM)"). Hours and minutes as they are written: a number of its own, so
      a half day's leave ("VL1H") is no hour. */
@@ -197,8 +199,11 @@
     const kinds = new Map(); x.leaves.forEach((y) => { const m = new RegExp(`\\b${LEAVE}(?:[12]h)?\\b`, 'i').exec(y.beside), k = m ? m[0] : 'Other'; kinds.set(k, (kinds.get(k) || 0) + 1); });
     const huddle = under(typed.huddle, /^updates (?:and|&) activities:?$/i, /^huddle:?$/i), fyi = under(typed.fyi, /^\W*fyis?( on sls?( end)?)?:?\W*$/i), backlog = tidy(typed.backlog), notable = under(typed.notable, /^other issues\W*notables?:?$/i), piece = (n, t) => (t.trim() ? ['', RULE, n, '', t] : []);
     const tasks = [`Multi Queue: ${x.n.multi}`, x.n.vr && `VR POC: ${x.n.vr}`, `Live Chat: ${x.n.chat}`, x.n.rdot && `RDOT: ${x.n.rdot}`].filter(Boolean).join(' | ');
-    const pm = v.shift === 'PM', of = d.hours.find((h) => !h.lead && h.pm === pm), late = lates.reduce((a, y) => a + lateBy(y, y.p && y.p.from != null ? y.p.from : of ? of.from : pm ? 1200 : 480), 0);
-    const tale = narrate((d.starts && d.starts.narrative) || '', { chat: x.n.chat, leaves: x.leaves.length, kinds: [...kinds].map(([k, n]) => `${n} ${k}`).join(', '), lates: lates.length, ob: ob.length, lost: lost + late, pm: v.shift }), narr = { auto: tale, ...(typed.narr ? renew(typed.narr, tale) : { text: tale, left: [] }) };
+    const pm = v.shift === 'PM', of = d.hours.find((h) => !h.lead && h.pm === pm), who = { leaves: x.leaves.filter((y) => SUDDEN.test(y.beside)), lates, ob }, late = lates.reduce((a, y) => a + lateBy(y, y.p && y.p.from != null ? y.p.from : of ? of.from : pm ? 1200 : 480), 0);
+    // (somebody who was written in it by hand already isn't in it a second time)
+    const based = typed.narr ? typed.narr.base.split('\n') : [], as = (y) => `${y.p ? y.p.name : y.name} ${SUDDEN.test(y.beside) ? 'away' : mins(y)}`, own = new Set((typed.narr ? typed.narr.text.split('\n') : []).filter((l) => !based.includes(l)).flatMap((l) => names(all, l)).filter((y) => y.p).map(as));
+    const says = (w) => narrate((d.starts && d.starts.narrative) || '', { chat: x.n.chat, leaves: x.leaves.length, kinds: [...kinds].map(([k, n]) => `${n} ${k}`).join(', '), lates: lates.length, ob: ob.length, lost: lost + late, pm: v.shift, who: w }), lines = (skip) => Object.fromEntries(Object.entries(who).map(([k, l]) => [k, l.filter((y) => !skip || !own.has(as(y)) || based.includes(withTeam(y))).map(withTeam)])), tale = says(lines());
+    const narr = { auto: tale, ...(typed.narr ? (says() === tale && based.length === tale.split('\n').length ? renew : weave)(typed.narr, says(lines(true))) : { text: tale, left: [] }) };
     const auto = ['ENDORSEMENT REPORT', x.title, '', `SLs on shift: ${x.leads.join(', ') || 'NA'}`, `FPOC: ${x.fpoc.join(', ') || 'NA'}`, ...(x.poc.length ? [`POC: ${x.poc.join(', ')}`] : []), `Total headcount: ${x.total}`, tasks, '', RULE, ...narr.text.split('\n'),
       '', RULE, 'ATTENDANCE', '', ...list('Planned/Unplanned Leaves', x.leaves.map((y) => y.line)), '', ...list('Late Logins', lates.map(withTeam)), '', ...list('Overbreaks', ob.map(withTeam)), ...piece('HUDDLE UPDATES & ACTIVITIES', huddle), ...piece('FYIs ON SLs END', fyi.trim() ? fyi : '• None'), ...piece('OTHER ISSUES/NOTABLES', notable), ...piece('TASK ALLOCATION', tasksOf(x.text)), ...piece('QUEUES BACKLOG SUMMARY', backlog || '• None')].join('\n'), w = typed.ends ? weave(typed.ends, auto) : { text: auto, left: [] };
     return { ...w, auto, narr, late, parts: { huddle, fyi, notable, backlog: typed.backlog || '', lates: lates.map(withTeam), ob: ob.map(withTeam) }, count: { lates: lates.length, ob: ob.length }, lost, odd: { lates: lates.filter((y) => !y.p).map((y) => y.name), ob: ob.filter((y) => !y.p).map((y) => y.name) } };
@@ -407,7 +412,7 @@
   }
   const letter = (m) => wording(m.name, 'What Is On Top', m.top, [['[evening]', 'evening or morning'], ['[GY]', 'GY or AM'], ['[PM]', 'PM or AM'], ['[SLs]', 'the shift leads on shift'], ['[POC]', 'the FPOC on shift']],
     `These are filled in by themselves. ${m.tasks ? 'The lists, from Multi Queue on, come under it.' : 'The whole Task Allocation comes under it.'}`, (top) => ({ messages: desk.messages.map((x) => (x.id === m.id ? { ...x, top } : x)) }));
-  const narrative = () => wording('EOS Attendance Narrative', 'Wording', desk.starts.narrative || TOLD, [['[Live Chat]', 'how many are on Live Chat'], ['[Leaves]', 'how many are on leave'], ['[Kinds]', 'which leaves, like 1 VL, 1 SL'], ['[Lates]', 'how many were late'], ['[OB]', 'how many had an overbreak'], ['[Lost]', 'minutes lost, from Lates and OB together'], ['[PM]', 'PM or AM']],
+  const narrative = () => wording('EOS Attendance Narrative', 'Wording', desk.starts.narrative || TOLD, [['[Live Chat]', 'how many are on Live Chat'], ['[Leaves]', 'how many are on leave, with the names of SL and EL under it'], ['[Kinds]', 'which leaves, like 1 VL, 1 SL'], ['[Lates]', 'how many were late, with their names under it'], ['[OB]', 'how many had an overbreak, with their names under it'], ['[Lost]', 'minutes lost, from Lates and OB together'], ['[PM]', 'PM or AM']],
     'These are filled in by themselves, for every shift.', (t) => ({ starts: { ...desk.starts, narrative: t } }));
   // ---- the first tab: one button, and the report is there
   function drawTask() {
@@ -795,6 +800,7 @@
       ['slack', 'Where are the messages for Slack?', 'In Templates, beside Task Allocation. Copy takes the whole text, and Edit Wording changes how it begins.'],
       ['board', 'Where do I see who is scheduled?', 'In Dashboard, beside Templates. It follows the Date and the Shift at the top. Click a number to see the names it counts.'],
       ['present', 'How do I show the endorsement in a meeting?', 'Press Present. The arrow keys go from slide to slide, and Escape closes it.'],
+      ['attend', 'Which names are in the EOS Attendance Narrative?', 'Under the leaves: those on SL or EL, half days too. Under the lates and the overbreaks: everybody who is in those boxes. The team comes from the team list, or type it beside the name, like (Team Red).'],
       ['endorse', 'How do I hand in my endorsement?', 'Press Save Endorsement. It goes to Daily Endorsement Reports. If you change something later, press it again: that is a new version, and the one before stays.']]],
     ['Working Together', [
       ['links', 'Where do we keep the files we always use?', 'In Links, beside Daily Endorsement Reports. Press Add A Link, type a name and paste the link. A group, like Reports, keeps some of them together. Edit and Delete change the list of the whole team; Deleted, at the bottom, brings one back.'],
@@ -867,6 +873,8 @@
   /* Version Updates: what each update brought, the newest first. The first one is the update with photos in Messages (the owner, 29 Dec 2026). Every update that goes out gets its own here, in the words of who uses it;
      what only the owner of the Sheet has to do with isn't in it. */
   const VERSIONS = [
+    ['3', 'December 29, 2026', [
+      ['Attendance with names', 'In the EOS Attendance Narrative, the names and teams are under the leaves (SL and EL, half days too), the lates and the overbreaks.']]],
     ['2', 'December 29, 2026', [
       ['Links', 'A new tab for the files we always use. Add, edit or delete a link, and the list changes for the whole team at once.'],
       ['Links on words', 'In Messages, highlight a word or a phrase and paste the address on it, or press the chain beside B, I and U.'],
