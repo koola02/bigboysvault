@@ -790,6 +790,7 @@
       ['boxes', 'How do I fill in the boxes?', 'Type or paste one name on each line, like “Full Name - 15 mins”. The reports on the same page follow what you type.'],
       ['reports', 'Where do I see who saved a report, and when?', 'In Daily Endorsement Reports, press Other Details above the report. It also has the versions before, and pressing one shows it.'],
       ['save', 'Do I have to save?', 'No. It saves by itself while you type, and the upper right says Saved. If it says Not Saved, check your internet and type again.'],
+      ['windows', 'Can I have my desk open in two windows?', 'Yes. What you save in one comes to the other in a few seconds, and if you type in the same box in both, the lines of both stay.'],
       ['wording', 'Can I change the wording of a report?', 'Yes. Type in the report itself. Undo Edit takes back your last change, and Reset takes back all of them.'],
       ['slack', 'Where are the messages for Slack?', 'In Templates, beside Task Allocation. Copy takes the whole text, and Edit Wording changes how it begins.'],
       ['board', 'Where do I see who is scheduled?', 'In Dashboard, beside Templates. It follows the Date and the Shift at the top. Click a number to see the names it counts.'],
@@ -875,7 +876,7 @@
       ['Easier to read', 'Titles are bigger, the text under them is smaller, and the writing on the pads is black.'],
       ['Less empty space', 'Reports, links and templates sit close together, the date and the shift are in one row with the tabs, and the tables of the Dashboard are beside the agents.'],
       ['Settings', 'The designs open with a click, and Version Updates is new.'],
-      ['Saving', 'When the desk locks while something is being saved, it is saved after you log in again.']]],
+      ['Saving', 'With your desk open in two windows, what you type in both stays. When the desk locks while something is being saved, it is saved after you log in again.']]],
     ['1', 'December 29, 2026', [
       ['Photos in Messages', 'Send a photo, or paste a screenshot with Ctrl + V.'],
       ['Replies in Messages', 'Reply to a message or in a thread, forward it, or react with an emoji.'],
