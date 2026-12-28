@@ -694,55 +694,98 @@
     const fill = () => { note.box = t; t.value = note.text; t.readOnly = false; t.placeholder = 'Type Your Notes Here'; }; t.oninput = () => { if (!note) return; note.text = t.value; say('Typing…'); clearTimeout(noteLate); noteLate = setTimeout(keepNote, 1200); };
     if (note) fill(); else team.notes().then((x) => { if (!box.isConnected) return; note = { text: x, kept: x }; fill(); }).catch((e) => { t.placeholder = e.message; toast(e.message, true); });
   }
-  // ---- How Tos And FAQs, from the settings. `boss`: whose Sheet it is
+  // ---- How Tos And FAQs, from the settings: one list for everybody, which everybody can change. `B`: whose Sheet it is. What is not changed is as it is here.
+  const OWNERS = 'For You, The Owner', guideOf = (B) => [
+    ['Your Shift', [
+      ['begin', 'How do I begin a shift?', 'Open Task Allocation and Reports and choose the Date and the Shift. Start opens the shift that is on now.'],
+      ['boxes', 'How do I fill in the boxes?', 'Type or paste one name on each line, like “Full Name - 15 mins”. The reports on the same page follow what you type.'],
+      ['save', 'Do I have to save?', 'No. It saves by itself while you type, and the upper right says Saved. If it says Not Saved, check your internet and type again.'],
+      ['wording', 'Can I change the wording of a report?', 'Yes. Type in the report itself. Undo Edit takes back your last change, and Reset takes back all of them.'],
+      ['slack', 'Where are the messages for Slack?', 'In Templates, beside Task Allocation. Copy takes the whole text, and Edit Wording changes how it begins.'],
+      ['present', 'How do I show the endorsement in a meeting?', 'Press Present. The arrow keys go from slide to slide, and Escape closes it.'],
+      ['endorse', 'How do I hand in my endorsement?', 'Press Save Endorsement. It goes to Daily Endorsement Reports, where every shift lead can read it. If you change something later, press it again: that is a new version, and the one before stays.']]],
+    ['Working Together', [
+      ['share', 'How do two of us work on the same shift?', 'Press Share This Shift, tick who works on it with you, then press Share. A tab with that shift shows at the top of their page in a few seconds, with no refresh. They click it.'],
+      ['held', 'Why can’t I type in a box?', 'Somebody else is typing there, and the box says who. It opens again when they are done.'],
+      ['stop', 'How do I stop sharing?', 'Press the same button, now called Shared With, then Stop Sharing. It also ends by itself 3 hours after the shift. What you both typed stays.'],
+      ['message', 'How do I message another shift lead?', 'Open Messages and choose a name, a group or All Shift Leads. Enter sends, and Shift + Enter makes a new line.'],
+      ['group', 'How do I make a group?', 'In Messages, press New Group, type a name and tick who is in it. Everybody in the group can change it with Edit Group, and leave it there.']]],
+    ['Privacy', [
+      ['desk', 'Who sees my desk?', `You, and ${B}, who can open it to help you. A change they make has their name on it. Other shift leads see only a shift that you share with them.`],
+      ['notes', 'Who sees my notes and messages?', `Your Personal Notes show only on your own page, and a message only to who it is for. They are kept in the Google Sheet of ${B}, who could open them there.`]]],
+    ['Passwords And Problems', [
+      ['password', 'How do I change my password?', 'On your page, press the gear, then Change Password.'],
+      ['forgot', 'I forgot my password. What now?', `Ask ${B} for a new code. On the login page, press First Time, Or Forgot It, enter the code and choose a new password. Your work stays.`],
+      ['locked', 'Why does it ask for my password again?', 'It locks after 5 hours with no activity. Lock at the top does it at once, for a computer that others use too.'],
+      ['wrong', 'Something doesn’t work. What now?', `Refresh the page first; what says Saved is safe. If it happens again, message ${B}. They can see the error and open your desk.`]]],
+    ['More From The Team', []],
+    [OWNERS, [
+      ['own-access', 'How do I give a shift lead access?', 'In the Shift Desk menu of the Sheet, open SL Access and press Create Code beside their name. Send them the link and the code. A code works once, for 7 days.'],
+      ['own-reset', 'Somebody forgot their password. What now?', 'Open SL Access and press Reset beside their name, then send them the new code. Their work stays.'],
+      ['own-help', 'How do I help a shift lead with their desk?', 'Click their name at the top. You are only looking until you press Edit. What went wrong on their page is listed in SL Errors.'],
+      ['own-update', 'How do I update Shift Desk?', 'Paste the new code in Apps Script and save it. For the link, open Deploy, then Manage deployments, click the pencil, choose New version, and press Deploy. The link stays the same.']]]];
+  let faq = null, asked = null;                                                      // (`faq`: what was changed or added, as the Sheet has it; `asked`: the one being written, still there after Close)
   function guide(boss) {
-    const own = team.owner, B = boss || 'the owner of the Sheet', parts = [
-      ['Your Shift', [
-        ['How do I begin a shift?', 'Open Task Allocation and Reports and choose the Date and the Shift. Start opens the shift that is on now.'],
-        ['How do I fill in the boxes?', 'Type or paste one name on each line, like “Full Name - 15 mins”. The reports on the same page follow what you type.'],
-        ['Do I have to save?', 'No. It saves by itself while you type, and the upper right says Saved. If it says Not Saved, check your internet and type again.'],
-        ['Can I change the wording of a report?', 'Yes. Type in the report itself. Undo Edit takes back your last change, and Reset takes back all of them.'],
-        ['Where are the messages for Slack?', 'In Templates, beside Task Allocation. Copy takes the whole text, and Edit Wording changes how it begins.'],
-        ['How do I show the endorsement in a meeting?', 'Press Present. The arrow keys go from slide to slide, and Escape closes it.'],
-        ['How do I hand in my endorsement?', 'Press Save Endorsement. It goes to Daily Endorsement Reports, where every shift lead can read it. If you change something later, press it again: that is a new version, and the one before stays.']]],
-      ['Working Together', [
-        ['How do two of us work on the same shift?', 'Press Share This Shift, tick who works on it with you, then press Share. A tab with that shift shows at the top of their page in a few seconds, with no refresh. They click it.'],
-        ['Why can’t I type in a box?', 'Somebody else is typing there, and the box says who. It opens again when they are done.'],
-        ['How do I stop sharing?', 'Press the same button, now called Shared With, then Stop Sharing. It also ends by itself 3 hours after the shift. What you both typed stays.'],
-        ['How do I message another shift lead?', own ? 'Open Messages, then choose a name or All Shift Leads. Enter sends, and Shift + Enter makes a new line.' : 'Click their name at the top, or open Messages and choose a name or All Shift Leads. Enter sends, and Shift + Enter makes a new line.']]],
-      ['Your Privacy', [
-        ['Who sees my desk?', own ? 'Only you. A shift lead sees one of your shifts only when you share it.' : `You, and ${B}, who can open it to help you. A change they make has their name on it. Other shift leads see only a shift that you share with them.`],
-        ['Who sees my notes and messages?', own ? 'Your Personal Notes show only on your page, and a message only to who it is for. All of them are kept in hidden tabs of your Sheet.' : `Other shift leads don’t see your Personal Notes, and a message shows only to who it is for. They are kept in the Google Sheet of ${B}, who could open them there.`]]],
-      own ? ['For You, The Owner', [
-        ['How do I give a shift lead access?', 'In the Shift Desk menu of the Sheet, open SL Access and press Create Code beside their name. Send them the link and the code. A code works once, for 7 days.'],
-        ['Somebody forgot their password. What now?', 'Open SL Access and press Reset beside their name, then send them the new code. Their work stays.'],
-        ['How do I help a shift lead with their desk?', 'Click their name at the top. You are only looking until you press Edit. What went wrong on their page is listed in SL Errors.'],
-        ['How do I update Shift Desk?', 'Paste the new code in Apps Script and save it. For the link, open Deploy, then Manage deployments, click the pencil, choose New version, and press Deploy. The link stays the same.']]]
-        : ['Your Password', [
-        ['How do I change my password?', 'Press the gear, then Change Password.'],
-        ['I forgot my password. What now?', `Ask ${B} for a new code. On the login page, press First Time, Or Forgot It, enter the code and choose a new password. Your work stays.`],
-        ['Why does it ask for my password again?', 'It locks after 5 hours with no activity. Lock at the top does it at once, for a computer that others use too.'],
-        ['Something doesn’t work. What now?', `Refresh the page first; what says Saved is safe. If it happens again, message ${B}. They can see the error and open your desk.`]]]];
-    const { n } = sheet('How Tos And FAQs'); n.classList.add('sd-guide'); parts.forEach(([name, l]) => { n.append(el('h3', '', name), ...l.map(([q, a]) => { const d = el('details'); d.append(el('summary', '', q), el('p', '', a)); return d; })); });
+    const { n } = sheet('How Tos And FAQs'), box = el('div', 'sd-faq'), opened = new Set(), MORE = 'More From The Team'; n.classList.add('sd-guide'); n.append(box);
+    // every question as it is now: { k, part, q, a, by, when, at, gone, first } (`first`: as it is in here, for one of these)
+    const list = () => {
+      const rows = new Map((faq ? faq.rows : []).map((x) => [x.k, x])), own = faq ? faq.owner : team.owner, parts = guideOf(boss || 'the owner of the Sheet').filter(([p]) => own || p !== OWNERS), l = parts.flatMap(([part, qs]) => qs.map(([k, q, a]) => { const x = rows.get(k); rows.delete(k); return { q, a, ...(x && x.q ? x : { at: x ? x.at : '' }), k, part, first: true }; }));
+      rows.forEach((x) => l.push({ ...x, part: parts.some(([p]) => p === x.part) ? x.part : MORE })); return { parts: parts.map(([p]) => p), l };
+    };
+    // an address in an answer can be clicked
+    const words = (text) => { const p = el('p', 'sd-fa'); String(text).split(/(https:\/\/[^\s<>"]+[^\s<>".,;:!?)])/).forEach((t, i) => { if (!(i % 2)) { p.append(t); return; } const a = el('a', '', t); a.href = t; a.target = '_blank'; a.rel = 'noopener noreferrer'; p.append(a); }); return p; };
+    async function keep(x, b) {
+      if (b.disabled) return; b.disabled = true;
+      try { faq = await team.keepFaq({ k: x.k, part: x.part, q: x.q, a: x.a, gone: !!x.gone }, x.at || ''); if (asked && asked.k === x.k) asked = null; paint(); return; }
+      catch (e) { toast(e.message, true); b.disabled = false; try { const m = await team.faqs(); if (m) faq = m; const now = list().l.find((y) => y.k === x.k); if (asked && now && now.at !== asked.at) { asked.at = now.at; asked.theirs = now; paint(); } } catch (_) { /* it is said above */ } }
+    }
+    function form(x, parts) {
+      const f = el('form', 'sd-ff'), row = (name, c) => { const w = el('label', 'sd-field'); c.readOnly = false; w.append(el('span', '', name), c); f.append(w); return c; };
+      if (!x.first) { const s = row('Part', el('select')); parts.forEach((p) => { const o = el('option', '', p === OWNERS ? `${p} (Only You See It)` : p); o.value = p; s.append(o); }); s.value = x.part; s.onchange = () => { x.part = s.value; }; }
+      const q = row('Question', el('input')), a = row('Answer', el('textarea')); q.type = 'text'; q.maxLength = 300; a.maxLength = 5000; a.rows = 5; q.value = x.q; a.value = x.a; q.oninput = () => { x.q = q.value; }; a.oninput = () => { x.a = a.value; };
+      if (x.theirs) f.append(el('p', 'sd-fb', `${x.theirs.by || 'Somebody'} changed it while you were typing. Save puts your text in place of theirs:`), el('p', 'sd-fa', x.theirs.gone ? 'It was removed.' : `${x.theirs.q}\n${x.theirs.a}`));
+      const go = btn('Save', 'sm', () => {}), acts = el('div', 'sd-acts'); go.type = 'submit'; acts.append(go, btn('Cancel', 'ghost sm', () => { asked = null; paint(); }));
+      if (x.first && x.by) acts.append(btn('Original Text', 'ghost sm', (e) => keep({ ...x, q: '', a: '', gone: false }, e.currentTarget))); if (x.k) acts.append(btn('Remove', 'ghost sm', (e) => { const was = list().l.find((y) => y.k === x.k); keep({ ...was, gone: true, at: x.at }, e.currentTarget); }));
+      f.append(acts); f.onsubmit = (e) => { e.preventDefault(); if (!x.q.trim() || !x.a.trim()) { toast('Type both the question and the answer.', true); (x.q.trim() ? a : q).focus(); return; } if (x.k) opened.add(x.k); keep(x, go); }; return f;
+    }
+    const write = (x) => { asked = x; paint(); const f = box.querySelector('.sd-ff'); f.scrollIntoView({ block: 'nearest' }); f.querySelector('input').focus(); };
+    function paint() {
+      const { parts, l } = list(), gone = l.filter((x) => x.gone), out = []; if (asked && !asked.k) out.push(form(asked, parts)); else { const add = btn('Add A Question', 'sm', () => write({ k: '', part: MORE, q: '', a: '', at: '' })), top = el('div', 'sd-acts'); add.disabled = !faq; top.append(add); out.push(top); }
+      parts.forEach((p) => { const qs = l.filter((x) => x.part === p && !x.gone); if (!qs.length) return; out.push(el('h3', '', p)); qs.forEach((x) => {
+        if (asked && asked.k === x.k) { out.push(form(asked, parts)); return; }
+        const d = el('details'), foot = el('div', 'sd-fe'), edit = btn('Edit', 'ghost sm', () => write({ ...x })); edit.disabled = !faq; d.open = opened.has(x.k); d.ontoggle = () => { if (d.open) opened.add(x.k); else opened.delete(x.k); }; foot.append(el('small', '', x.by ? `Changed by ${x.by}, ${x.when}` : ''), edit); d.append(el('summary', '', x.q), words(x.a), foot); out.push(d); }); });
+      if (gone.length) { const d = el('details', 'sd-gone'); d.open = opened.has(' gone'); d.ontoggle = () => { if (d.open) opened.add(' gone'); else opened.delete(' gone'); }; d.append(el('summary', '', `Removed (${gone.length})`), ...gone.map((x) => { const r = el('div', 'sd-fe'); r.append(el('span', '', x.q), btn('Bring Back', 'ghost sm', (e) => keep({ ...x, ...(x.by ? {} : { q: '', a: '' }), gone: false }, e.currentTarget))); return r; })); out.push(d); }
+      box.replaceChildren(...out);
+    }
+    paint(); team.faqs().then((m) => { if (!m) return; faq = m; if (!box.isConnected) return; const typing = asked && box.contains(document.activeElement) && document.activeElement.matches('.sd-ff *'); if (!typing) paint(); }).catch((e) => toast(e.message, true));
   }
   // ---- Messages: to one shift lead or to all of them. `chat`: as the Sheet gave it; what is typed and not sent stays with the name it is for
   const ALL = 'Everyone', drafts = {}; let chat = null, chatWith = '', chatTo = '', chatNow = null;
-  const talk = (x) => (x[2] === ALL ? ALL : key(x[1]) === key(chat.me) ? x[2] : x[1]), fresh = (n) => (chat ? chat.rows.filter((x) => key(x[1]) !== key(chat.me) && key(talk(x)) === key(n) && x[0] > (chat.seen[key(n)] || 0)) : []), called = (n) => (n === ALL ? 'All Shift Leads' : n);
-  function badge() { const b = document.querySelector('.sd-tabs [data-tab="mail"]'); if (!b) return; const n = chat ? [ALL, ...chat.mates].reduce((s, x) => s + fresh(x).length, 0) : 0; let s = b.querySelector('.sd-new'); if (!n) { if (s) s.remove(); return; } if (!s) { s = el('span', 'sd-new'); b.append(s); } s.textContent = String(n); s.setAttribute('aria-label', `${n} new`); }
+  const isGroup = (n) => /^Group \d+$/i.test(n), crew = (n) => (chat ? chat.groups.find((g) => g.id === n) : null), everyone = () => (chat ? [...(chat.all ? [ALL] : []), ...chat.groups.map((g) => g.id), ...chat.mates] : []);
+  const talk = (x) => (x[2] === ALL || isGroup(x[2]) ? x[2] : key(x[1]) === key(chat.me) ? x[2] : x[1]), fresh = (n) => (chat ? chat.rows.filter((x) => key(x[1]) !== key(chat.me) && key(talk(x)) === key(n) && x[0] > (chat.seen[key(n)] || 0)) : []), called = (n) => (n === ALL ? 'All Shift Leads' : (crew(n) || { name: n }).name);
+  function badge() { const b = document.querySelector('.sd-tabs [data-tab="mail"]'); if (!b) return; const n = chat ? everyone().reduce((s, x) => s + fresh(x).length, 0) : 0; let s = b.querySelector('.sd-new'); if (!n) { if (s) s.remove(); return; } if (!s) { s = el('span', 'sd-new'); b.append(s); } s.textContent = String(n); s.setAttribute('aria-label', `${n} new`); }
   function mailed(m, quiet) {
-    const old = chat; chat = m; if (!m) { chatWith = ''; Object.keys(drafts).forEach((k) => delete drafts[k]); badge(); return; }
-    if (tab === 'mail' && chatNow) chatNow(); const last = !quiet ? m.rows.filter((x) => !(old ? old.rows : []).some((y) => y[0] === x[0]) && fresh(talk(x)).includes(x)).at(-1) : null; badge(); if (last) toast(`${last[1]}: ${last[3].replace(/\s+/g, ' ').slice(0, 90)}`);
+    const old = chat; chat = m; if (!m) { faq = asked = null; chatWith = ''; Object.keys(drafts).forEach((k) => delete drafts[k]); badge(); return; }
+    if (tab === 'mail' && chatNow) chatNow(); const last = !quiet ? m.rows.filter((x) => !(old ? old.rows : []).some((y) => y[0] === x[0]) && fresh(talk(x)).includes(x)).at(-1) : null; badge(); if (last) toast(`${last[1]}${isGroup(last[2]) ? `, ${called(last[2])}` : ''}: ${last[3].replace(/\s+/g, ' ').slice(0, 90)}`);
+  }
+  // a new group, or one that is changed: its name, and who is in it
+  function grouping(g) {
+    const { n, close } = sheet(g ? 'Edit Group' : 'New Group'), title = el('input'), w = el('label', 'sd-field'), l = el('div', 'sd-mates'), on = g ? g.who : [], all = [...chat.mates, ...on.filter((x) => key(x) !== key(chat.me) && !chat.mates.some((y) => key(y) === key(x)))].map((name) => { const c = el('input'), m = el('label', 'sd-mate'); c.type = 'checkbox'; c.checked = on.some((x) => key(x) === key(name)); m.append(c, el('span', '', name)); l.append(m); return [c, name, c.checked]; });
+    title.type = 'text'; title.maxLength = 40; title.value = g ? g.name : ''; w.append(el('span', '', 'Group Name'), title); n.classList.add('sd-grp');
+    const put = async (drop, add, left) => { [go, out].forEach((b) => { b.disabled = true; }); try { const m = await team.group(g ? g.id : '', title.value.trim() || (g ? g.name : ''), add, drop); if (!left) { chatWith = m.group; } close(); mailed(m, true); } catch (e) { toast(e.message, true); [go, out].forEach((b) => { b.disabled = false; }); } };
+    const go = btn('Save', '', () => { if (!title.value.trim()) { toast('Type a name for the group.', true); title.focus(); return; } if (!all.some(([c]) => c.checked)) { toast('Choose who is in the group.', true); return; } put(all.filter(([c, , was]) => was && !c.checked).map((x) => x[1]), all.filter(([c, , was]) => !was && c.checked).map((x) => x[1])); }), out = btn('Leave Group', 'ghost', () => put([chat.me], [], true)), acts = el('div', 'sd-acts'); out.hidden = !g; acts.append(go, out);
+    n.append(el('p', '', 'Everybody in the group reads and writes in it, and can change it. Somebody who is added later sees the messages from then on.'), w, l, acts); title.focus();
   }
   function drawChat() {
     const box = el('div', 'sd-box sd-chat'), two = el('div', 'sd-ct'), who = el('div', 'sd-cl'), right = el('div', 'sd-cr'), log = el('div', 'sd-log'), form = el('form', 'sd-cf'), t = el('textarea'), none = el('p', 'sd-none', 'Opening…'), title = el('h2', 'h2'); who.setAttribute('role', 'group'); who.setAttribute('aria-label', 'Shift Leads'); log.setAttribute('role', 'log'); log.setAttribute('aria-label', 'Messages'); log.tabIndex = 0;
-    t.setAttribute('aria-label', 'Message'); t.placeholder = 'Type A Message'; t.rows = 2; t.maxLength = 4000; const go = btn('Send', '', () => {}); go.type = 'submit'; form.append(t, go); right.append(title, log, form); two.append(who, right); two.hidden = true; box.append(el('h2', 'h2', 'Messages'), none, two); body.append(box);
+    t.setAttribute('aria-label', 'Message'); t.placeholder = 'Type A Message'; t.rows = 2; t.maxLength = 4000; const go = btn('Send', '', () => {}); go.type = 'submit'; form.append(t, go); const top = el('div', 'sd-ch'), names = el('small'), change = btn('Edit Group', 'ghost sm', () => { const g = crew(chatWith); if (g) grouping(g); }), side = el('div', 'sd-cs'); top.append(title, names, change); side.append(who, btn('New Group', 'ghost sm', () => grouping(null))); right.append(top, log, form); two.append(side, right); two.hidden = true; box.append(el('h2', 'h2', 'Messages'), none, two); body.append(box);
     t.oninput = () => { drafts[key(chatWith)] = t.value; }; t.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } };
     form.onsubmit = async (e) => { e.preventDefault(); const to = chatWith, x = t.value; if (go.disabled || !x.trim()) return; go.disabled = true; go.textContent = 'Sending…'; try { const m = await team.send(to, x); if (key(drafts[key(to)]) === key(x)) delete drafts[key(to)]; if (chatWith === to && t.value === x) t.value = ''; mailed(m); } catch (err) { toast(err.message, true); } go.disabled = false; go.textContent = 'Send'; };
     let shown = ''; const paint = chatNow = () => {
-      if (!box.isConnected) { chatNow = null; return; } none.hidden = true; two.hidden = false; const all = [...(chat.all ? [ALL] : []), ...chat.mates]; if (chatTo && !all.some((n) => key(n) === key(chatTo))) toast(`You can’t message ${chatTo} from here.`, true); chatTo = ''; if (!all.some((n) => key(n) === key(chatWith))) chatWith = all.find((n) => fresh(n).length) || all[0] || ''; if (!chatWith) { two.hidden = true; none.hidden = false; none.textContent = 'There is nobody to write to yet.'; return; }
+      if (!box.isConnected) { chatNow = null; return; } none.hidden = true; two.hidden = false; const all = everyone(); if (chatTo && !all.some((n) => key(n) === key(chatTo))) toast(`You can’t message ${chatTo} from here.`, true); chatTo = ''; if (!all.some((n) => key(n) === key(chatWith))) chatWith = all.find((n) => fresh(n).length) || all[0] || ''; if (!chatWith) { two.hidden = true; none.hidden = false; none.textContent = 'There is nobody to write to yet.'; return; }
       const l = chat.rows.filter((x) => key(talk(x)) === key(chatWith)), low = log.scrollHeight - log.scrollTop - log.clientHeight < 60 || shown !== chatWith; const last = l.length ? l[l.length - 1][0] : 0; if (fresh(chatWith).length && !document.hidden) { chat.seen[key(chatWith)] = last; team.seen(chatWith, last); }
       who.replaceChildren(...all.map((n) => { const b = el('button', 'sd-cw', called(n)), k = fresh(n).length; b.type = 'button'; b.setAttribute('aria-pressed', String(n === chatWith)); if (k) { const s = el('span', 'sd-new', String(k)); s.setAttribute('aria-label', `${k} new`); b.append(s); } b.onclick = () => { chatWith = n; t.value = drafts[key(n)] || ''; paint(); badge(); t.focus(); }; return b; }));
-      title.textContent = called(chatWith); let day = ''; log.replaceChildren(...l.flatMap((x) => { const d = new Date(x[0]), on = d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }), mine = key(x[1]) === key(chat.me), m = el('div', `sd-m${mine ? ' me' : ''}`); m.append(el('small', '', `${mine ? 'You' : x[1]}, ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`), el('p', '', x[3])); if (on === day) return [m]; day = on; return [el('p', 'sd-day', on), m]; })); if (!l.length) log.append(el('p', 'sd-none', 'No messages yet.')); if (low) log.scrollTop = log.scrollHeight;
+      title.textContent = called(chatWith); { const g = crew(chatWith); change.hidden = names.hidden = !g; names.textContent = g ? g.who.map((x) => (key(x) === key(chat.me) ? 'You' : x)).join(', ') : ''; } let day = ''; log.replaceChildren(...l.flatMap((x) => { const d = new Date(x[0]), on = d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }), mine = key(x[1]) === key(chat.me), m = el('div', `sd-m${mine ? ' me' : ''}`); m.append(el('small', '', `${mine ? 'You' : x[1]}, ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`), el('p', '', x[3])); if (on === day) return [m]; day = on; return [el('p', 'sd-day', on), m]; })); if (!l.length) log.append(el('p', 'sd-none', 'No messages yet.')); if (low) log.scrollTop = log.scrollHeight;
       if (shown !== chatWith) t.value = drafts[key(chatWith)] || ''; shown = chatWith; badge();
     };
     if (chat) paint(); else team.mail().then((m) => { if (m) { chat = m; paint(); } }).catch((e) => { none.textContent = e.message; toast(e.message, true); });

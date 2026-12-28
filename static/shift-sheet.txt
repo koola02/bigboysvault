@@ -146,6 +146,8 @@ function inSources_(book) {
 }
 
 /* A tab with headings that stay in sight. */
+// a tab begins with 1,000 rows: more are added when they are needed
+function room_(sheet, row) { const have = sheet.getMaxRows(); if (row > have) sheet.insertRowsAfter(have, row - have + 200); }
 function table_(book, name, heads) {
   const sheet = book.insertSheet(name, book.getNumSheets());
   sheet.getRange(1, 1, 1, heads.length).setNumberFormat('@').setValues([heads]).setFontSize(9).setFontWeight('bold').setBackground('#1f2a4d').setFontColor('#ffffff'); sheet.setFrozenRows(1);
@@ -258,7 +260,7 @@ function saveNow_(text, who, by) {
     Object.keys(shifts).sort().forEach((id) => {
       let i = -1; for (let n = have.length - 1; n > 0 && i < 0; n--) if (have[n][at] === id && (!who || same_(have[n][of], who))) i = n;
       const put = (c, v) => sheet.getRange(i + 1, c + 1, 1, 1).setNumberFormat('@').setValues([[plain(v)]]);
-      if (i < 0) { i = have.length; have.push([]); put(at, id); if (who) put(of, who); }
+      if (i < 0) { i = have.length; have.push([]); room_(sheet, i + 1); put(at, id); if (who) put(of, who); }
       order.forEach((h, c) => { const f = SHIFTS.find((x) => x[1] === h); if (f && Object.prototype.hasOwnProperty.call(shifts[id], f[0])) {
         let v = String(shifts[id][f[0]]); const w = was && was[id], now = String((have[i] || [])[c] || ''); if (w && typeof w[f[0]] === 'string' && now !== w[f[0]] && now !== v) { v = both_(f[0], w[f[0]], v, now); if (v.length > 49000) throw new Error('That is too long for one cell of a Google Sheet. Please make it shorter.'); merged = true; } put(c, v);
       } });
@@ -271,7 +273,7 @@ function saveNow_(text, who, by) {
   if (who) {
     const mine = Object.keys(settings).filter((k) => OWN_SETTINGS.test(k)); if (!mine.length) return merged ? 'merged' : true;
     const s = book.getSheetByName(SL_SETTINGS) || table_(book, SL_SETTINGS, ['Shift Lead', 'Name', 'Value']), l = s.getDataRange().getDisplayValues();
-    mine.forEach((k) => { let i = l.findIndex((x, n) => n && same_(x[0], who) && x[1] === k); if (i < 0) { i = l.length; l.push([who, k]); } s.getRange(i + 1, 1, 1, 3).setNumberFormat('@').setValues([[plain(who), k, plain(settings[k])]]).setFontSize(9).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP); });
+    mine.forEach((k) => { let i = l.findIndex((x, n) => n && same_(x[0], who) && x[1] === k); if (i < 0) { i = l.length; l.push([who, k]); room_(s, i + 1); } s.getRange(i + 1, 1, 1, 3).setNumberFormat('@').setValues([[plain(who), k, plain(settings[k])]]).setFontSize(9).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP); });
     return merged ? 'merged' : true;
   }
   Object.keys(settings).forEach((k) => {
@@ -336,7 +338,7 @@ function sheetStart() {
   };
   // the saved reports (all of them, the newest first), and for the owner what went wrong at the shift leads'
   window.shiftTeam = {
-    owner: !link, share: async (id, names) => { const l = JSON.parse(await call('share', id, names)), me = link ? link.name : lists.mine; shares = shares.filter((x) => key(x.from) !== key(me) || x.id !== id).concat(l.length ? [{ from: me, id, with: l }] : []); ownShares(); return l; }, endorse: async (id, text) => JSON.parse(await call('endorse', id, text)), errors: async () => JSON.parse(await call('errors')), mail: async () => { const m = JSON.parse(await call('mail') || 'null'); if (m) mailAt = m.at; return m; }, send: async (to, text) => { const m = JSON.parse(await call('sendmail', to, text)); mailAt = m.at; return m; }, seen: (who, at) => call('seen', who, at).catch(() => {}), notes: async () => JSON.parse(await call('notes')), keepNotes: async (text, was) => JSON.parse(await call('savenotes', text, was)),
+    owner: !link, share: async (id, names) => { const l = JSON.parse(await call('share', id, names)), me = link ? link.name : lists.mine; shares = shares.filter((x) => key(x.from) !== key(me) || x.id !== id).concat(l.length ? [{ from: me, id, with: l }] : []); ownShares(); return l; }, endorse: async (id, text) => JSON.parse(await call('endorse', id, text)), errors: async () => JSON.parse(await call('errors')), mail: async () => { const m = JSON.parse(await call('mail') || 'null'); if (m) mailAt = m.at; return m; }, send: async (to, text) => { const m = JSON.parse(await call('sendmail', to, text)); mailAt = m.at; return m; }, group: async (id, title, add, drop) => { const m = JSON.parse(await call('group', id, title, add, drop)); mailAt = m.at; return m; }, seen: (who, at) => call('seen', who, at).catch(() => {}), notes: async () => JSON.parse(await call('notes')), keepNotes: async (text, was) => JSON.parse(await call('savenotes', text, was)), faqs: async () => JSON.parse(await call('faqs')), keepFaq: async (x, was) => JSON.parse(await call('savefaq', x, was)),
     reports: async (got) => { const all = []; let from = 0; do { const x = JSON.parse(await call('reports', from)); x.rows.forEach((y) => all.push({ date: y[0], shift: y[1], name: y[2], at: y[3], n: +y[4], text: y[5] })); from = x.from; got(all, from > 2); } while (from > 2); }
   };
   /* The shift leads at the right, the open desk first. On the link another name asks for its password; in the Sheet the owner looks into it. */
@@ -475,10 +477,10 @@ function mine_() { const p = prop_('owner'); if (p) return p; const x = inSource
 function endorse_(name, id, text, by) {
   const m = /^(\d{4}-\d\d-\d\d) (AM|PM)$/.exec(String(id)), t = String(text || ''); if (!name) throw new Error('Choose your name first, at Shift Lead.'); if (!m || !t.trim()) throw new Error('There is no report to save yet.'); if (t.length > 49000) throw new Error('That report is too long to save. Please make it shorter.');
   return locking_(() => {
-    const x = share_(name, id), names = [name].concat(x ? x.with.filter((n) => !same_(n, TEST) && (x.edits[key_(n)] || same_(n, by))) : []).join(' + '), book = SpreadsheetApp.getActive(), s = book.getSheetByName(REPORTS) || table_(book, REPORTS, REPORTS_HEADS), half = m[2] === 'PM' ? 'GY' : 'AM', l = s.getDataRange().getDisplayValues(); let n = 0, last = '';
-    l.forEach((x, i) => { if (i && x[0] === m[1] && x[1] === half && same_(x[2].split(' + ')[0], name)) { n = Math.max(n, +x[4] || 0); last = x[5]; } });
-    if (n && last === t) return JSON.stringify({ version: n, same: true });
-    s.getRange(l.length + 1, 1, 1, 6).setNumberFormat('@').setValues([[m[1], half, plain(names), stamp_(), String(n + 1), plain(t)]]).setFontSize(9).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP); s.setRowHeightsForced(l.length + 1, 1, 18);
+    const x = share_(name, id), names = [name].concat(x ? x.with.filter((n) => !same_(n, TEST) && (x.edits[key_(n)] || same_(n, by))) : []).join(' + '), book = SpreadsheetApp.getActive(), s = book.getSheetByName(REPORTS) || table_(book, REPORTS, REPORTS_HEADS), half = m[2] === 'PM' ? 'GY' : 'AM', end = s.getLastRow(), l = s.getRange(1, 1, end, 5).getDisplayValues(); let n = 0, at = 0;   // (the reports themselves are long: only the last one of this shift is read)
+    l.forEach((x, i) => { if (i && x[0] === m[1] && x[1] === half && same_(x[2].split(' + ')[0], name)) { n = Math.max(n, +x[4] || 0); at = i + 1; } });
+    if (at && s.getRange(at, 6, 1, 1).getDisplayValues()[0][0] === t) return JSON.stringify({ version: n, same: true });
+    room_(s, end + 1); s.getRange(end + 1, 1, 1, 6).setNumberFormat('@').setValues([[m[1], half, plain(names), stamp_(), String(n + 1), plain(t)]]).setFontSize(9).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP); s.setRowHeightsForced(end + 1, 1, 18);
     return JSON.stringify({ version: n + 1 });
   });
 }
@@ -513,8 +515,8 @@ function news_(name, from, id) {
 function together_(name, what, a) {
   const from = String(a[0] || ''), id = String(a[1] || ''), at = () => (same_(from, mine_()) ? '' : from);
   if (what === 'share') return shareWith_(name, a[0], a[1]);
-  if (what === 'mail') return JSON.stringify(mail_(name)); if (what === 'sendmail') return sendMail_(name, a[0], a[1]); if (what === 'seen') return seenMail_(name, a[0], a[1]);
-  if (what === 'notes') return JSON.stringify(myNotes_(name)); if (what === 'savenotes') return saveNotes_(name, a[0], a[1]);
+  if (what === 'mail') return JSON.stringify(mail_(name)); if (what === 'sendmail') return sendMail_(name, a[0], a[1]); if (what === 'seen') return seenMail_(name, a[0], a[1]); if (what === 'group') return saveGroup_(name, a[0], a[1], a[2], a[3]);
+  if (what === 'notes') return JSON.stringify(myNotes_(name)); if (what === 'savenotes') return saveNotes_(name, a[0], a[1]); if (what === 'faqs') return JSON.stringify(faqs_(name)); if (what === 'savefaq') return saveFaq_(name, a[0], a[1]);
   if (what === 'shared') {
     allowed_(name, from, id); const d = forLink_(from), own = forLink_(name); // (the shift is theirs, the messages stay each one's own)
     Object.keys(d.settings).forEach((k) => { if (/^(Message |Design$)/.test(k)) delete d.settings[k]; }); Object.keys(own.settings).forEach((k) => { if (/^(Message |Design$)/.test(k)) d.settings[k] = own.settings[k]; });
@@ -553,29 +555,65 @@ function saveNotes_(name, text, was) {
     const book = SpreadsheetApp.getActive(); let s = book.getSheetByName(NOTES); if (!s) { s = table_(book, NOTES, ['Shift Lead', 'Notes']); s.hideSheet(); }
     const l = s.getDataRange().getDisplayValues(); let i = l.findIndex((x, n) => n && same_(x[0], name)); const now = i < 0 ? '' : l[i][1] || ''; if (i < 0) i = l.length; if (typeof was === 'string' && now !== was && now !== t) t = lines_(was, t, now);
     if (t.length > 49000) throw new Error('Your notes are too long for one page. Please make them shorter.');
-    s.getRange(i + 1, 1, 1, 2).setNumberFormat('@').setValues([[plain(name), plain(t)]]).setFontSize(9).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP); s.setRowHeightsForced(i + 1, 1, 18); return JSON.stringify(t);
+    room_(s, i + 1); s.getRange(i + 1, 1, 1, 2).setNumberFormat('@').setValues([[plain(name), plain(t)]]).setFontSize(9).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP); s.setRowHeightsForced(i + 1, 1, 18); return JSON.stringify(t);
   });
+}
+
+/* How Tos And FAQs: what was changed or added to them, in a hidden tab of its own. One list for all; everybody can change it, and it says who did.
+   What is only for the owner of the Sheet goes to nobody else. Nothing is lost by Remove: it can be brought back. */
+const FAQS = 'How Tos And FAQs', FOR_OWNER = 'For You, The Owner';
+function faqs_(name) {
+  const owner = same_(name, mine_()), l = rowsOf_(SpreadsheetApp.getActive(), FAQS).filter((x) => x.Key && (owner || !forOwner_(x.Key, x.Part)));
+  return { owner: owner, rows: l.map((x) => ({ k: x.Key, part: x.Part, q: x.Question, a: x.Answer, by: x['Changed By'], when: x.Changed, gone: x.Removed === 'Yes', at: x.Order })) };
+}
+function forOwner_(k, part) { return /^own-/.test(k) || part === FOR_OWNER; }
+function saveFaq_(name, x, was) {
+  if (!name) throw new Error('Choose your name first, at Shift Lead.'); x = x || {}; const text = (v) => String(v == null ? '' : v).trim(), q = text(x.q), a = text(x.a), part = text(x.part).slice(0, 60), key = text(x.k), owner = same_(name, mine_()), no = 'That is not possible here.';
+  if (!/^(|n\d{1,6}|(own-)?[a-z]{1,20})$/.test(key) || (!owner && forOwner_(key, part))) throw new Error(no); const first = !!key && !/^n\d/.test(key); if (!q !== !a || (!q && !first)) throw new Error('Type both the question and the answer.'); if (q.length > 300 || a.length > 5000) throw new Error('That is too long. Please make it shorter.');
+  locking_(() => {
+    const book = SpreadsheetApp.getActive(); let s = book.getSheetByName(FAQS); if (!s) { s = table_(book, FAQS, ['Key', 'Part', 'Question', 'Answer', 'Changed By', 'Changed', 'Removed', 'Order']); s.hideSheet(); }
+    const l = s.getDataRange().getDisplayValues(); let i = key ? l.findIndex((r, n) => n && r[0] === key) : -1; const old = i < 0 ? null : l[i]; if (old && !owner && forOwner_(old[0], old[1])) throw new Error(no); if (key && !old && !first) throw new Error(no);
+    if ((old ? old[7] : '') !== text(was)) throw new Error((old && old[4] || 'Somebody') + ' changed this question in the meantime. Nothing of yours is lost: look at both, then save.'); if (i < 0) { i = l.length; if (i > 400) throw new Error('The list is full. Please change one that is there.'); }
+    const k = key || 'n' + (1 + Math.max(0, ...l.map((r) => +(/^n(\d+)$/.exec(r[0]) || [])[1] || 0))), at = Math.max(Date.now(), ...l.map((r) => (+r[7] || 0) + 1));
+    room_(s, i + 1); s.getRange(i + 1, 1, 1, 8).setNumberFormat('@').setValues([[k, plain(part), plain(q), plain(a), q || x.gone ? plain(name) : '', stamp_(), x.gone ? 'Yes' : '', String(at)]]).setFontSize(9).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP); s.setRowHeightsForced(i + 1, 1, 18);
+  });
+  return JSON.stringify(faqs_(name));
 }
 
 /* Messages between the shift leads, in a hidden tab of its own: to one, or to all of them. A page gets only what is from or to its own shift lead.
    `mail`: when the last one came, kept beside the Sheet, so that looking for new ones reads no tab. */
 const MAIL = 'SL Messages', ALL = 'Everyone';
+/* A group: a name and who is in it, since when (they see what was written from then on). Everybody in it can change it. In the tab its messages are to 'Group 1', 'Group 2'. */
+function groups_(name) {
+  const all = allProps_(), k = key_(name); return Object.keys(all).filter((x) => /^group \d+$/.test(x)).map((x) => { const g = JSON.parse(all[x]), me = Object.keys(g.who).find((n) => key_(n) === k); return me ? { id: 'G' + x.slice(1), name: g.name, who: Object.keys(g.who), since: g.who[me] } : null; }).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
+}
+function saveGroup_(name, id, title, add, drop) {
+  if (!name) throw new Error('Choose your name first, at Shift Lead.'); const t = String(title || '').trim(), plus = (add || []).map((n) => mates_(name).find((m) => same_(m, n))), mine = groups_(name), old = id ? mine.find((g) => g.id === id) : null; if (id && !old) throw new Error('You are not in this group anymore.');
+  if (!t) throw new Error('Type a name for the group.'); if (t.length > 40) throw new Error('That name is too long. Please make it shorter.'); if (mine.some((g) => g.id !== id && same_(g.name, t))) throw new Error('You already have a group with that name.'); if (plus.some((n) => !n)) throw new Error('Choose who is in the group.');
+  locking_(() => {
+    const p = props_(), num = id ? id.slice(6) : String((+p.getProperty('group last') || 0) + 1), g = id ? JSON.parse(p.getProperty('group ' + num) || 'null') : { name: t, who: { [name]: 0 } }, now = Math.max(Date.now(), (+p.getProperty('mail last') || 0) + 1); if (!g) throw new Error('This group is not there anymore.'); const told = Object.keys(g.who); g.name = t;
+    plus.forEach((n) => { if (!told.some((m) => same_(m, n))) { g.who[n] = now; told.push(n); } }); Object.keys(g.who).forEach((n) => { if ((drop || []).some((m) => same_(m, n))) delete g.who[n]; });
+    const left = Object.keys(g.who); if (left.length < 2 && !(drop || []).some((m) => same_(m, name))) throw new Error('Choose who is in the group.'); if (!id) p.setProperty('group last', num);
+    if (left.length) p.setProperty('group ' + num, JSON.stringify(g)); else p.deleteProperty('group ' + num); const at = String(Math.max(now, (+p.getProperty('mail last') || 0) + 1)); p.setProperty('mail last', at); told.forEach((n) => p.setProperty('mail ' + key_(n), at)); id = 'Group ' + num;
+  });
+  const m = mail_(name); m.group = id; return JSON.stringify(m);
+}
 function mailAt_(name) { return String(Math.max(+prop_('mail ' + key_(name)) || 0, same_(name, TEST) ? 0 : +prop_('mail *') || 0) || ''); }
 function mail_(name) {
-  const book = SpreadsheetApp.getActive(), s = book.getSheetByName(MAIL), end = s ? s.getLastRow() : 0, from = Math.max(2, end - 499), rows = end < 2 ? [] : s.getRange(from, 1, end - from + 1, 5).getDisplayValues();
-  return { me: name, all: !same_(name, TEST), mates: mates_(name, book), at: mailAt_(name), seen: JSON.parse(prop_('seen ' + key_(name)) || '{}'), rows: rows.filter((x) => same_(x[1], name) || same_(x[2], name) || (x[2] === ALL && !same_(name, TEST))).map((x) => [+x[4], x[1], x[2], x[3]]) };
+  const book = SpreadsheetApp.getActive(), s = book.getSheetByName(MAIL), end = s ? s.getLastRow() : 0, from = Math.max(2, end - 1999), rows = end < 2 ? [] : s.getRange(from, 1, end - from + 1, 5).getDisplayValues(), groups = groups_(name), mine = {}; groups.forEach((g) => { mine[g.id] = g.since; });
+  return { me: name, groups: groups.map((g) => ({ id: g.id, name: g.name, who: g.who })), all: !same_(name, TEST), mates: mates_(name, book), at: mailAt_(name), seen: JSON.parse(prop_('seen ' + key_(name)) || '{}'), rows: rows.filter((x) => same_(x[1], name) || same_(x[2], name) || x[2] in mine || (x[2] === ALL && !same_(name, TEST))).filter((x) => !/^Group \d+$/.test(x[2]) || (x[2] in mine && +x[4] >= mine[x[2]])).map((x) => [+x[4], x[1], x[2], x[3]]) };
 }
 function sendMail_(name, to, text) {
-  const t = String(text == null ? '' : text).trim(), who = to === ALL && !same_(name, TEST) ? ALL : mates_(name).find((n) => same_(n, to)); if (!name) throw new Error('Choose your name first, at Shift Lead.'); if (!who) throw new Error('Choose who gets this message.'); if (!t) throw new Error('Type your message first.'); if (t.length > 4000) throw new Error('That message is too long. Please make it shorter.');
+  const t = String(text == null ? '' : text).trim(), group = groups_(name).find((g) => g.id === to), who = to === ALL && !same_(name, TEST) ? ALL : group ? group.id : mates_(name).find((n) => same_(n, to)); if (!name) throw new Error('Choose your name first, at Shift Lead.'); if (!who) throw new Error('Choose who gets this message.'); if (!t) throw new Error('Type your message first.'); if (t.length > 4000) throw new Error('That message is too long. Please make it shorter.');
   locking_(() => {
     const book = SpreadsheetApp.getActive(); let s = book.getSheetByName(MAIL); if (!s) { s = table_(book, MAIL, ['When', 'From', 'To', 'Message', 'Order']); s.hideSheet(); }
     const p = props_(), i = s.getLastRow() + 1, at = Math.max(Date.now(), (+p.getProperty('mail last') || 0) + 1);
-    s.getRange(i, 1, 1, 5).setNumberFormat('@').setValues([[stamp_(), plain(name), plain(who), plain(t), String(at)]]).setFontSize(9).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP); s.setRowHeightsForced(i, 1, 18);
-    const o = { 'mail last': String(at) }; o['mail ' + (who === ALL ? '*' : key_(who))] = String(at); Object.keys(o).forEach((k) => p.setProperty(k, o[k]));
+    room_(s, i); s.getRange(i, 1, 1, 5).setNumberFormat('@').setValues([[stamp_(), plain(name), plain(who), plain(t), String(at)]]).setFontSize(9).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP); s.setRowHeightsForced(i, 1, 18);
+    const o = { 'mail last': String(at) }; (group ? group.who.filter((n) => !same_(n, name)) : [who === ALL ? '*' : who]).forEach((n) => { o['mail ' + key_(n)] = String(at); }); Object.keys(o).forEach((k) => p.setProperty(k, o[k]));
   });
   return JSON.stringify(mail_(name));
 }
-function seenMail_(name, who, at) { return locking_(() => { const k = 'seen ' + key_(name), x = JSON.parse(prop_(k) || 'null') || {}, w = key_(who).slice(0, 80); if (!(who === ALL || mates_(name).some((n) => same_(n, who)))) return true; x[w] = Math.max(x[w] || 0, Math.min(+at || 0, Date.now() + 1000)); props_().setProperty(k, JSON.stringify(x)); return true; }); }
+function seenMail_(name, who, at) { return locking_(() => { const k = 'seen ' + key_(name), x = JSON.parse(prop_(k) || 'null') || {}, w = key_(who).slice(0, 80); if (!(who === ALL || groups_(name).some((g) => key_(g.id) === key_(who)) || mates_(name).some((n) => same_(n, who)))) return true; x[w] = Math.max(x[w] || 0, Math.min(+at || 0, Date.now() + 1000)); props_().setProperty(k, JSON.stringify(x)); return true; }); }
 
 /* What went wrong at a shift lead's: who, when, at what, and the message. Never what they typed. */
 function error_(who, doing, message) {
@@ -583,7 +621,7 @@ function error_(who, doing, message) {
     const c = CacheService.getScriptCache(), k = 'errors ' + key_(who), n = +(c.get(k) || 0); if (n >= 20) return; c.put(k, String(n + 1), 3600);
     locking_(() => {
       const book = SpreadsheetApp.getActive(), s = book.getSheetByName(ERRORS) || table_(book, ERRORS, ERRORS_HEADS), row = s.getLastRow() + 1;
-      s.getRange(row, 1, 1, 4).setNumberFormat('@').setValues([[stamp_(), plain(who), plain(String(doing).slice(0, 80)), plain(String(message).slice(0, 500))]]).setFontSize(9); if (row > 600) s.deleteRows(2, 100);
+      room_(s, row); s.getRange(row, 1, 1, 4).setNumberFormat('@').setValues([[stamp_(), plain(who), plain(String(doing).slice(0, 80)), plain(String(message).slice(0, 500))]]).setFontSize(9); if (row > 600) s.deleteRows(2, 100);
     });
   } catch (e) { console.log(e.message); }
 }
@@ -654,10 +692,10 @@ function deskLink(token, what, args) { return quick_(() => deskLink_(token, what
 function deskLink_(token, what, args) {
   const name = who_(token, ['news', 'mail', 'seen'].includes(what)), who = same_(name, mine_()) ? '' : name, a = JSON.parse(args || '[]');
   const can = {
-    data: () => JSON.stringify(forLink_(name)), shift: () => oneShift_(String(a[0]), who), endorse: () => endorse_(name, a[0], a[1]), reports: () => reports_(a[0], name), share: () => together_(name, what, a), shared: () => together_(name, what, a), savein: () => together_(name, what, a), endorsein: () => together_(name, what, a), mail: () => together_(name, what, a), sendmail: () => together_(name, what, a), seen: () => together_(name, what, a), notes: () => together_(name, what, a), savenotes: () => together_(name, what, a), news: () => together_(name, 'news', a), stay: () => together_(name, 'news', a),
+    data: () => JSON.stringify(forLink_(name)), shift: () => oneShift_(String(a[0]), who), endorse: () => endorse_(name, a[0], a[1]), reports: () => reports_(a[0], name), share: () => together_(name, what, a), shared: () => together_(name, what, a), savein: () => together_(name, what, a), endorsein: () => together_(name, what, a), mail: () => together_(name, what, a), sendmail: () => together_(name, what, a), seen: () => together_(name, what, a), group: () => together_(name, what, a), notes: () => together_(name, what, a), savenotes: () => together_(name, what, a), faqs: () => together_(name, what, a), savefaq: () => together_(name, what, a), news: () => together_(name, 'news', a), stay: () => together_(name, 'news', a),
     save: () => { const b = clean_(a[0]); return locking_(() => saveNow_(JSON.stringify(b), who)); },
     password: () => newPassword_(name, token, a[0], a[1]), oops: () => { error_(name, a[0], a[1]); return true; }, out: () => { props_().deleteProperty('s ' + short_(String(token))); return true; }
-  }, doing = { data: 'Opening the desk', shift: 'Opening an older shift', save: 'Saving what was typed', share: 'Sharing a shift', shared: 'Opening a shared shift', savein: 'Saving in a shared shift', endorsein: 'Saving the endorsement report', endorse: 'Saving the endorsement report', reports: 'Opening Daily Endorsement Reports', notes: 'Opening their notes', savenotes: 'Saving their notes', mail: 'Opening Messages', sendmail: 'Sending a message' };
+  }, doing = { data: 'Opening the desk', shift: 'Opening an older shift', save: 'Saving what was typed', share: 'Sharing a shift', shared: 'Opening a shared shift', savein: 'Saving in a shared shift', endorsein: 'Saving the endorsement report', endorse: 'Saving the endorsement report', reports: 'Opening Daily Endorsement Reports', notes: 'Opening their notes', savenotes: 'Saving their notes', faqs: 'Opening How Tos And FAQs', savefaq: 'Saving a question', mail: 'Opening Messages', sendmail: 'Sending a message', group: 'Saving a group' };
   if (!Object.prototype.hasOwnProperty.call(can, what)) throw new Error('That is not possible here.');
   try { return can[what](); } catch (e) { if (doing[what] && e.message !== LOCKED && !/not shared with you/.test(e.message)) error_(name, doing[what], e.message); throw e; }
 }
