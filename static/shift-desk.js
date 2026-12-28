@@ -337,7 +337,7 @@
 
   // ---------------------------------------------------------------- the page
   const root = $('shiftDesk'); if (!root) return;
-  const body = $('sdBody'), state = $('sdState'), store = window.shiftStore;
+  const body = $('sdBody'), state = $('sdState'), store = window.shiftStore, team = window.shiftTeam;      // (`team`: in the Sheet and on its link, the reports that are saved for everybody)
   // text on the desk can't be dragged: a selection pressed on and moved a little would drop all of it into the box under the mouse (text from elsewhere can still be dropped in)
   const noDrag = (e) => e.preventDefault(); root.addEventListener('dragstart', noDrag);
   let rev = 0, desk = null, tab = 'task', view = 'alloc', job = null, typed = null, busy = false, look = null, panel = null, side = false, left = 0;
@@ -345,8 +345,9 @@
   // The agents' table (false), of them those on Live Chat, and the shift leads' (true): each with its own search, filters and order
   const SIDES = [[false, 'Agents', (p) => !p.lead], ['chat', 'Live Chat', (p) => !p.lead && p.task === 'chat'], [true, 'Shift Leads', (p) => p.lead]], TASKS = [['', 'Multi Queue'], ['chat', 'Live Chat'], ['fpoc', 'FPOC']];
   const VIEW = new Map(SIDES.map((x) => x[0]).map((k) => [k, { find: '', only: {}, sort: { by: 'name', way: 1 } }]));
-  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
-  const btn = (text, cls, go) => { const b = el('button', `btn ${cls}`.trim(), text); b.type = 'button'; b.dataset.b = text; b.onclick = go; return b; };
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; if (tag === 'textarea' && desk && desk.view) n.readOnly = true; return n; };
+  const CHANGE = new Set(['Undo Edit', 'Reset', 'Edit Wording', 'Make This My Default', 'Skip This Slide', 'Reset This Slide']);
+  const btn = (text, cls, go) => { const b = el('button', `btn ${cls}`.trim(), text); b.type = 'button'; b.dataset.b = text; b.onclick = go; if (CHANGE.has(text)) b.classList.add('sd-change'); return b; };      // (`sd-change`: not there for somebody who only looks)
   const toast = (t, bad) => { if (window.bbvToast) window.bbvToast(t, bad); };
   const say = (t, bad) => { [state, ...document.querySelectorAll('.sl-state')].forEach((x) => { x.textContent = t; x.classList.toggle('bad', !!bad); }); };
   // One thing at a time. False: it didn't work, and the lists are as they were.
@@ -403,11 +404,11 @@
     'These are filled in by themselves, for every shift.', (t) => ({ starts: { ...desk.starts, narrative: t } }));
   // ---- the first tab: one button, and the report is there
   function drawTask() {
-    const leads = desk.people.filter((p) => p.lead && !p.off), me = leads.find((p) => p.id === desk.me), fresh = () => shiftFor(me && me.shift ? me.shift : nowIs(desk.hours).shift); const f0 = fresh(), v = job || { ...f0, on: !!desk.alloc[`${f0.date} ${f0.shift}`] };
+    const leads = desk.people.filter((p) => p.lead && !p.off && (!desk.fixed || p.id === desk.me)), me = leads.find((p) => p.id === desk.me), fresh = () => shiftFor(me && me.shift ? me.shift : nowIs(desk.hours).shift); const f0 = fresh(), v = desk.only ? { date: desk.only.slice(0, 10), shift: desk.only.slice(11), on: true } : job || { ...f0, on: !!desk.alloc[`${f0.date} ${f0.shift}`] };
     const top = el('div', 'sd-box sd-start'), start = btn('Start', 'sd-go', async () => { if (!await flush()) return; job = { ...fresh(), on: true }; draw(); }), set = async (x) => { if (!await flush()) return; job = { ...v, ...x }; draw(); }, who = el('select'), date = el('input');
-    who.append(...[[0, 'Choose Your Name'], ...leads.map((p) => [p.id, p.name])].map(([id, name]) => { const o = el('option', '', name); o.value = id; o.selected = id === (me ? me.id : 0); return o; })); who.onchange = async () => { if (await keep({ me: +who.value })) { job = job && { ...shiftFor((desk.people.find((p) => p.id === desk.me) || {}).shift || v.shift), on: job.on }; draw(); } };
+    who.append(...[[0, desk.fixed && !me ? desk.name : 'Choose Your Name'], ...leads.map((p) => [p.id, p.name])].map(([id, name]) => { const o = el('option', '', name); o.value = id; o.selected = id === (me ? me.id : 0); return o; })); who.disabled = !!desk.fixed; who.onchange = async () => { if (await keep({ me: +who.value })) { job = job && { ...shiftFor((desk.people.find((p) => p.id === desk.me) || {}).shift || v.shift), on: job.on }; draw(); } };
     date.type = 'date'; date.value = v.date; date.onchange = () => { if (date.value) { tried.delete(`${date.value} ${v.shift}`); set({ date: date.value }); } };
-    top.append(start, field('Shift Lead', who), field('Date', date), group('Shift', picks([['AM', 'AM'], ['PM', 'PM']], (x) => x === v.shift, (x) => set({ shift: x })))); body.append(top); if (!v.on) return;
+    top.append(start, field('Shift Lead', who), field('Date', date), group('Shift', picks([['AM', 'AM'], ['PM', 'PM']], (x) => x === v.shift, (x) => set({ shift: x })))); if (desk.only) { start.hidden = date.disabled = true; top.querySelectorAll('.chip').forEach((b) => { b.disabled = true; }); } body.append(top); if (!v.on) return;
     // two pages of it: the report with all that is typed in for it and during the shift, and the messages that carry it
     const tabs = el('div', 'sd-sides'), id = `${v.date} ${v.shift}`;
     // a shift from long ago isn't read with the others: it is opened from the Sheet first, so nothing typed in it is put over what it has there
@@ -415,10 +416,17 @@
     if (!typed || typed.id !== id) typed = { id, steps: { edit: [], ends: [], narr: [] }, ...BLANK, ...(desk.alloc[id] || {}) }; body.append(tabs);
     [['alloc', 'Task Allocation'], ['send', 'Messages']].forEach(([k, name]) => { const b = el('button', 'sd-side', name); b.type = 'button'; b.dataset.b = name; b.setAttribute('aria-pressed', String(k === view)); b.onclick = async () => { if (!await flush()) return; view = k; draw(); }; tabs.append(b); });
     const go = btn('Present', 'sm sd-present', async () => { if (!await flush()) return; present({ ...v, title: report(desk, v, typed).title }, () => { const x = report(desk, v, typed); return deck(v, x, endorse(desk, v, now(), x), typed.slides || {}); }); }); tabs.append(go);
+    if (team && (desk.link || desk.only || !desk.fixed)) {
+      const done = btn('Save Endorsement', 'sm sd-done', async () => { if (done.disabled || !await flush()) return; done.disabled = true; say('Saving…'); try { const x = report(desk, v, typed), k = await team.endorse(id, endorse(desk, v, now(), x).text); saved = null; say('Saved'); toast(k.same ? `Nothing is new since version ${k.version}, so that one stays.` : `Saved in Daily Endorsement Reports${k.version > 1 ? `, version ${k.version}` : ''}.`); } catch (e) { say('Not Saved', true); toast(e.message, true); } done.disabled = false; });
+      done.title = 'Everybody can read it in Daily Endorsement Reports'; tabs.append(done);
+      // others of the shift leads in this one shift: each with their own password, and only until some hours after it
+      if (!desk.only && desk.team.length) { const on = (desk.shared[id] || []), sh = btn(on.length ? `Shared With ${on.map((n) => (n === 'SL Test' ? n : n.split(/\s+/)[0])).join(', ')}` : 'Share This Shift', 'sm sd-share', async () => { if (await flush()) sharing(id, on); }); tabs.append(sh); }
+    }
+    if (desk.edited && desk.edited[id]) body.append(el('p', 'sd-by', `${desk.edited[id]}.`));
     // what is made follows every letter that is typed
     const tell = [], now = () => ({ ...typed, huddle: typed.huddle ?? desk.starts.huddle, notable: typed.notable ?? desk.starts.notable, backlog: typed.backlog ?? desk.starts.backlog }), show = () => { const x = report(desk, v, typed), e = view === 'alloc' ? endorse(desk, v, now(), x) : null; tell.forEach((f) => f(x, e)); };
     const copy = (what) => btn('Copy', 'sm', async () => { try { await navigator.clipboard.writeText(what()); toast('Copied. Paste it in Slack.'); } catch (_) { toast('Select the text and copy it.', true); } });
-    const fit = (a) => { if (CSS.supports('field-sizing', 'content')) return; const y = scrollY; a.style.height = '0'; a.style.height = `${a.scrollHeight + a.offsetHeight - a.clientHeight}px`; scrollTo(0, y); }, later = () => { say('Typing…'); clearTimeout(late); late = setTimeout(flush, 1200); };
+    const fit = (a) => { if (CSS.supports('field-sizing', 'content')) return; const y = scrollY; a.style.height = '0'; a.style.height = `${a.scrollHeight + a.offsetHeight - a.clientHeight}px`; scrollTo(0, y); }, later = () => { say('Typing…'); if (soon && (desk.only || desk.shared && desk.shared[id])) return; clearTimeout(late); soon = true; late = setTimeout(flush, 1200); };      // (with others on the shift it is saved also while the typing goes on)
     const made = (name, text, ...more) => { const b = el('div', 'sd-box sd-report sd-pg pg-send'), h = el('div', 'sd-h'), o = el('pre', 'sd-out'); h.append(el('h2', 'h2', name), ...more, copy(() => o.textContent)); b.append(h, o); tell.push((x, e) => { o.textContent = text(x, e); }); return b; };
     /* A report that can be changed by hand (`k`: where that is kept; `of`: which one). When the typing is over the numbers follow, in the one that has `settle`; Undo Edit goes back one change,
        Reset to the report as it is made. */
@@ -438,7 +446,7 @@
     const box = (k, name, hint, cls, head = () => '', odd = () => []) => {
       const b = el('div', `sd-box sd-pg pg-${k}`), h = el('div', 'sd-h'), t = el('h2', 'h2'), a = el('textarea', `sd-names ${cls}`.trim()), w = el('div', 'sd-odd'), own = k in desk.starts; a.value = typed[k] ?? desk.starts[k]; a.maxLength = own || k === 'fyi' ? 20000 : 6000; a.placeholder = hint; a.spellcheck = false; a.setAttribute('aria-label', name); h.append(t);
       const def = own && btn('Make This My Default', 'ghost sm', async () => { if (!await flush()) return; const was = typed[k]; typed[k] = null; if (await keep({ starts: { ...desk.starts, [k]: a.value }, alloc: { ...desk.alloc, [id]: pack(typed) } })) toast('From now on it begins like this.'); else typed[k] = was; show(); }); if (def) h.append(def);
-      a.oninput = () => { typed[k] = a.value; show(); later(); }; a.onblur = flush; tell.push((x, e) => { fit(a); t.textContent = `${name}${head(x, e)}`; w.replaceChildren(...odd(x, e).map((m) => el('p', '', m))); if (def) def.hidden = a.value === desk.starts[k] || !a.value.trim(); }); b.append(h, a, w); return b;
+      a.oninput = () => { typed[k] = a.value; show(); later(); }; a.onblur = flush; tell.push((x, e) => { if (document.activeElement !== a && !late1(k)) a.value = typed[k] ?? desk.starts[k]; fit(a); t.textContent = `${name}${head(x, e)}`; w.replaceChildren(...odd(x, e).map((m) => el('p', '', m))); if (def) def.hidden = a.value === desk.starts[k] || !a.value.trim(); }); b.append(h, a, w); return b;
     };
     const n = (c) => (c ? ` (${c})` : ''), line = (k, name, hint) => box(k, name, hint, '', (x) => `${n(x.count[k])}${x.unknown[k] ? ` · ${x.unknown[k]} not on your team list` : ''}`, (x) => x.odd[k]), log = (k, name, hint, head) => box(k, name, hint, '', head, (_, e) => (e.odd[k].length ? [`Not on your team list: ${e.odd[k].join(', ')}`] : []));
     if (view === 'send') { const c = el('div', 'sd-line2'); desk.messages.forEach((m) => c.append(made(m.name, (x) => x.message(m), btn('Edit Wording', 'ghost sm', async () => { if (await flush()) letter(m); })))); if (!desk.messages.length) c.append(el('p', 'sd-none', 'No messages yet.')); body.append(c); }
@@ -448,7 +456,13 @@
       two.append(log('lates', 'Lates', 'One name on each line:\nFull Name - 15 mins', (_, e) => (e.count.lates ? ` (${e.count.lates}, ${e.late} min${e.late === 1 ? '' : 's'})` : '')), log('ob', 'OB', 'One name on each line:\nFull Name - 9 mins', (_, e) => (e.count.ob ? ` (${e.count.ob}, ${e.lost} min${e.lost === 1 ? '' : 's'})` : '')));
       m.append(who, el('div', 'sd-cut'), two, box('huddle', 'Huddle Updates & Activities', 'Type Or Paste Here', ''), box('fyi', 'FYIs On SLs End', 'Type Or Paste Here', ''), box('notable', 'Other Issues/Notables', 'Type Or Paste Here', ''), box('backlog', 'Queues Backlog Summary', 'Type Or Paste Here', ''), hand('EOS Attendance Narrative', 'narr', (_, e) => e.narr, btn('Edit Wording', 'ghost sm', async () => { if (await flush()) narrative(); }))); c.append(l, m, hand('Endorsement Report', 'ends', (_, e) => e)); body.append(c);
     }
-    show();
+    soft = show; show();
+  }
+  let soft = null; const late1 = (k) => { const a = document.activeElement; return !!a && !!a.closest && !!a.closest(`.pg-${k}`); };
+  function sharing(id, on) {
+    const { n, close } = sheet('Share This Shift'), l = el('div', 'sd-mates'), all = desk.team.map((name) => { const c = el('input'), w = el('label', 'sd-mate'); c.type = 'checkbox'; c.checked = on.includes(name); w.append(c, el('span', '', name)); l.append(w); return [c, name]; });
+    const put = async (names) => { [go, stop].forEach((b) => { b.disabled = true; }); try { await team.share(id, names); close(); draw(); toast(names.length ? 'Shared. It shows at the top of their desk within a minute.' : 'This shift is only yours again.'); } catch (e) { toast(e.message, true); [go, stop].forEach((b) => { b.disabled = false; }); } }, go = btn('Share', '', () => { const x = all.filter(([c]) => c.checked).map((y) => y[1]); if (!x.length && !on.length) return toast('Choose who works on it with you.', true); put(x); }), stop = btn('Stop Sharing', 'ghost', () => put([])), acts = el('div', 'sd-acts'); stop.hidden = !on.length; acts.append(go, stop);
+    n.append(el('p', '', 'Who works on this shift with you? They open it with their own password, and see only this shift. It ends by itself 3 hours after the shift.'), l, acts);
   }
   // ---- the slides: over the whole window, one topic on each, and every word on them can be changed. What is changed here is kept for the shift, and the endorsement stays as it is.
   function present(v, all) {
@@ -493,7 +507,7 @@
         const k = `${sl.id}.${p.k}`, c = el('div', `sl-part${p.name ? '' : ' sl-alone'}${p.list ? ' sl-list' : ''} sl-p-${p.k}`); c.style.setProperty('--n', i); if (p.name) c.append(el('h3', 'sl-k', p.name));
         c.append(p.num ? num(p) : area('sl-text', cut[k][j], p.name || sl.title, (x) => { cut[k][j] = x; write(k, p.text, cut[k].join('\n')); })); parts.append(c);
       });
-      b.append(parts); page.replaceChildren(head, b); sum(); page.querySelectorAll('textarea').forEach(grow); return b;
+      b.append(parts); page.replaceChildren(head, b); if (desk.view) page.querySelectorAll('input, textarea').forEach((x) => { x.readOnly = true; }); sum(); page.querySelectorAll('textarea').forEach(grow); return b;
     }
     /* How big the letters are: one of a few sizes, the biggest that fits, with no name broken over two lines if that can be. */
     const SIZES = [58, 52, 46, 42, 38, 34, 30, 27, 24, 21];
@@ -551,13 +565,13 @@
     table('Agents By Schedule', 'Days', [...new Set(agents.map((p) => p.days))].sort((x, y) => startOf(x) - startOf(y) || x - y).map((d) => [spell(d), agents.filter((p) => p.days === d), { days: [d] }]));
     table('Agents By Team Leader', 'Team', teams.map((t) => [t, agents.filter((p) => (p.team || 'No Team Yet') === t), { team: [t === 'No Team Yet' ? 'Not Set' : t] }]));
     const todo = on.filter((p) => !p.days || !p.shift), last = el('div', 'sd-box'); if (!todo.length) return;
-    last.append(el('h2', 'h2', 'Still Needed'), el('p', 'sd-todo', `${many(todo.length, 'person', 'people')} without days or shift: ${todo.slice(0, 8).map((p) => p.name).join(', ')}${todo.length > 8 ? '…' : ''}. Complete them in the Sources tab.`)); body.append(last);
+    last.append(el('h2', 'h2', 'Still Needed'), el('p', 'sd-todo', `${many(todo.length, 'person', 'people')} without days or shift: ${todo.slice(0, 8).map((p) => p.name).join(', ')}${todo.length > 8 ? '…' : ''}.${desk.link ? '' : ' Complete them in the Sources tab.'}`)); body.append(last);
   }
   function drawPeople() {
     const nowAt = nowIs(desk.hours).date.toISOString().slice(0, 10), iso = dateAt || nowAt, theDay = new Date(`${iso}T00:00:00Z`), bit = 1 << theDay.getUTCDay(), dayName = theDay.toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }), there = (p) => (!p.days ? 'Not Set' : p.days & bit ? 'With Shift' : 'RD');
     const v = VIEW.get(side), filters = FILTERS.get(side), [, what, of1] = SIDES.find((x) => x[0] === side), mine = desk.people.filter(of1);
     const acts = el('div', 'sd-acts'), box = el('div', 'sd-box'), head = el('h2', 'h2'), q = el('input'), picked = el('div', 'sd-filters'), all = btn('Clear Filters', 'ghost sm', () => { v.only = {}; v.find = q.value = ''; list(); }), chosen = el('div', 'sd-chosen'), fold = el('div', 'sd-fold'), press = btn('Filters', 'ghost', () => show(picked.hidden)), t = el('table', 'sd-table'), hd = el('thead'), hr = el('tr'), tb = el('tbody');
-    acts.append(btn('Back To Dashboard', 'sm', () => { tab = 'board'; draw(); scrollTo(0, left); }), el('span', 'sd-note', 'To change somebody, use the Sources tab of your Sheet.')); body.append(acts);
+    acts.append(btn('Back To Dashboard', 'sm', () => { tab = 'board'; draw(); scrollTo(0, left); }), el('span', 'sd-note', desk.link ? `${desk.owner || 'The owner of the Sheet'} keeps these lists. Tell them if something has changed.` : 'To change somebody, use the Sources tab of your Sheet.')); body.append(acts);
     const sides = el('div', 'sd-sides'); SIDES.forEach(([k, name, f]) => { const b = el('button', 'sd-side', `${name} (${desk.people.filter(f).length})`); b.type = 'button'; b.setAttribute('aria-pressed', String(k === side)); b.onclick = () => { if (dateAt) VIEW.get(k).only.on = new Set([theDay.getUTCDay()]); side = k; draw(); }; sides.append(b); });
     // all the filters behind one button; what is picked stays in sight, and a tap on it takes it off
     const show = (yes) => { picked.hidden = !yes; press.setAttribute('aria-expanded', String(yes)); }; panel = { at: fold, close: () => { if (!picked.hidden) { show(false); press.focus(); } } }; show(false);
@@ -646,19 +660,57 @@
     add('SF Name Not In Your Sources Tab', l.filter((x) => !x.p).map((x) => x.who)); ch.append(el('h2', 'h2', 'Please Check'), copy(() => told.join('\n').trim())); check.append(ch, told.length ? ul : el('p', 'ob-fine', 'Nothing to check.'));
     const two = el('div', 'ob-two'); two.append(box, check); body.append(two);
   }
+  /* ---- The endorsement reports that were saved: to read and copy, by everybody, and to change by nobody. */
+  let saved = null, more = false, open1 = null, sift = { q: '', date: '', half: '', who: '' };
+  function drawReps() {
+    const box = el('div', 'sd-box sd-reps'), bar = el('div', 'sd-sift'), two = el('div', 'sd-two'), left = el('div', 'sd-rl'), right = el('div', 'sd-rr'), q = el('input'), date = el('input'), who = el('select'), t = el('table', 'sd-table'), hd = el('thead'), hr = el('tr'), tb = el('tbody'), none = el('p', 'sd-none'), of = (x) => `${x.date} ${x.shift} ${key(x.name.split(' + ')[0])}`;
+    q.type = 'search'; q.placeholder = 'Find A Name Or Word'; q.setAttribute('aria-label', 'Find A Name Or Word'); q.value = sift.q; q.oninput = () => { sift.q = q.value; list(); }; date.type = 'date'; date.setAttribute('aria-label', 'Date'); date.value = sift.date; date.onchange = () => { sift.date = date.value; list(); }; who.setAttribute('aria-label', 'Shift Lead'); who.onchange = () => { sift.who = who.value; list(); };
+    const half = picks([['', 'All'], ['AM', 'AM'], ['GY', 'GY']], (x) => x === sift.half, (x) => { sift.half = x; list(); }); half.setAttribute('role', 'group'); half.setAttribute('aria-label', 'Shift'); const all = btn('Clear Filters', 'ghost sm', () => { sift = { q: '', date: '', half: '', who: '' }; draw(); });
+    bar.append(q, date, half, who, all); ['Date', 'Shift', 'Shift Lead', 'Saved', 'Version'].forEach((x) => { const h = el('th', '', x); h.scope = 'col'; hr.append(h); }); hd.append(hr); t.append(hd, tb); left.append(t, none); two.append(left, right); box.append(el('h2', 'h2', 'Daily Endorsement Reports'), bar, two); body.append(box);
+    const long = (d, o) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', ...o });
+    function read(x) {
+      open1 = x; [...tb.children].forEach((r) => r.classList.toggle('on', r.x === x)); if (!x) { right.replaceChildren(); return; }
+      const h = el('div', 'sd-h'); h.append(el('h2', 'h2', `${x.shift} Shift, ${long(x.date, { month: 'long', day: 'numeric', year: 'numeric' })}`), btn('Copy', 'sm', async () => { try { await navigator.clipboard.writeText(x.text); toast('Copied.'); } catch (_) { toast('Select the text and copy it.', true); } })); right.replaceChildren(h, el('p', 'sd-rby', `${x.name}, saved ${x.at}`), el('pre', 'sd-out', x.text));
+    }
+    let shown = 100; function list() {
+      const have = saved || [], top = new Map(), names1 = [...new Map(have.flatMap((x) => x.name.split(' + ')).map((x) => [key(x), x])).values()].sort((a, b) => a.localeCompare(b)), words = key(sift.q).split(' ').filter(Boolean); have.forEach((x) => top.set(of(x), Math.max(top.get(of(x)) || 0, x.n)));
+      who.replaceChildren(...['', ...names1].map((n) => { const o = el('option', '', n || 'All Shift Leads'); o.value = n; o.selected = n === sift.who; return o; })); all.hidden = !(sift.q || sift.date || sift.half || sift.who);
+      const l = have.filter((x) => (!sift.date || x.date === sift.date) && (!sift.half || x.shift === sift.half) && (!sift.who || x.name.split(' + ').includes(sift.who)) && words.every((w) => key(`${x.name} ${x.text} ${long(x.date, { month: 'long', day: 'numeric', year: 'numeric' })}`).includes(w)));
+      tb.replaceChildren(...l.slice(0, shown).map((x) => { const r = el('tr'), d = el('td'), b = el('button', 'sd-num', long(x.date, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })); b.type = 'button'; d.append(b); r.x = x; r.onclick = () => read(x); r.append(d, el('td', '', x.shift), el('td', '', x.name), el('td', '', x.at.replace(/, \d{4},/, ',')), el('td', '', `${x.n}${top.get(of(x)) > 1 && x.n === top.get(of(x)) ? ' (latest)' : ''}`)); return r; }));
+      if (l.length > shown) { const r = el('tr'), d = el('td'); d.colSpan = 5; d.append(btn(`Show More (${l.length - shown})`, 'ghost sm', () => { shown += 200; list(); })); r.append(d); tb.append(r); }
+      t.hidden = !l.length; none.hidden = !!l.length; none.textContent = !saved || (more && !l.length) ? 'Opening…' : have.length ? 'No report fits these filters.' : 'No reports yet. At the end of a shift, press Save Endorsement in Task Allocation and Reports.'; read(l.find((x) => open1 && of(x) === of(open1) && x.n === open1.n) || l[0] || null);
+    }
+    list(); if (saved && !more) return; more = true; team.reports((l, on) => { saved = [...l].sort((a, b) => b.date.localeCompare(a.date) || b.shift.localeCompare(a.shift)); more = on; if (box.isConnected) { if (document.activeElement === who) return; list(); } }).catch((e) => { more = false; none.hidden = false; none.textContent = e.message; toast(e.message, true); });
+  }
+  // ---- for the owner: what went wrong at the shift leads'
+  function drawErrs() {
+    const box = el('div', 'sd-box sd-reps'), t = el('table', 'sd-table'), hd = el('thead'), hr = el('tr'), tb = el('tbody'), none = el('p', 'sd-none', 'Opening…'); ['When', 'Shift Lead', 'What They Were Doing', 'Message'].forEach((x) => { const h = el('th', '', x); h.scope = 'col'; hr.append(h); }); hd.append(hr); t.append(hd, tb); t.hidden = true; box.append(el('h2', 'h2', 'SL Errors'), t, none); body.append(box);
+    team.errors().then((l) => { l.forEach((x) => { const r = el('tr'); r.append(...x.map((y) => el('td', '', y))); tb.append(r); }); t.hidden = !l.length; none.hidden = !!l.length; none.textContent = 'No errors.'; }).catch((e) => { none.textContent = e.message; });
+  }
   // What is typed in for a shift's report saves itself, a moment after the last letter.
-  let late = 0; const BLANK = { poc: '', leaves: '', vr: '', rdot: '', lates: '', ob: '', fyi: '', huddle: null, backlog: null, notable: null, edit: null, ends: null, narr: null, slides: null };
+  let late = 0, soon = false; const BLANK = { poc: '', leaves: '', vr: '', rdot: '', lates: '', ob: '', fyi: '', huddle: null, backlog: null, notable: null, edit: null, ends: null, narr: null, slides: null };
   const pack = (t) => Object.fromEntries(Object.keys(BLANK).map((k) => [k, k === 'slides' ? t[k] || null : k === 'edit' || k === 'ends' || k === 'narr' ? (t[k] ? { base: t[k].base, text: t[k].text } : null) : k in desk.starts ? (t[k] == null || t[k] === desk.starts[k] ? null : t[k]) : (t[k] || '').trim() ? t[k] : '']));
   const unkept = () => !!typed && JSON.stringify(pack(typed)) !== JSON.stringify(pack(desk.alloc[typed.id] || BLANK));
-  async function flush() { clearTimeout(late); while (busy) await new Promise((done) => setTimeout(done, 40)); if (!unkept()) { if (state.textContent === 'Typing…') say('Saved'); return true; } return keep({ alloc: { ...desk.alloc, [typed.id]: pack(typed) } }); }
+  async function flush() { clearTimeout(late); soon = false; if (desk && desk.view) return true; while (busy) await new Promise((done) => setTimeout(done, 40)); if (!unkept()) { if (state.textContent === 'Typing…') say('Saved'); return true; } return keep({ alloc: { ...desk.alloc, [typed.id]: pack(typed) } }); }
   // The open filters close by a tap beside them, or Escape. (The path: a tapped choice is drawn anew, and no longer in the page by now.)
   document.addEventListener('click', (e) => { if (panel && panel.at.isConnected && !e.composedPath().includes(panel.at)) panel.close(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && panel && panel.at.isConnected && !document.querySelector('.sd-sheet')) panel.close(); });
   function draw() {
     document.querySelectorAll('.sd-tabs [data-tab]').forEach((b) => { const on = b.dataset.tab === (tab === 'people' ? 'board' : tab); b.setAttribute('aria-selected', String(on)); b.classList.toggle('on', on); }); body.replaceChildren();
-    if (tab === 'task') drawTask(); else if (tab === 'board') drawBoard(); else if (tab === 'ob') drawOb(); else drawPeople();
+    if (tab === 'task') drawTask(); else if (tab === 'board') drawBoard(); else if (tab === 'ob') drawOb(); else if (tab === 'reps') drawReps(); else if (tab === 'errs') drawErrs(); else drawPeople();
   }
-  document.querySelectorAll('.sd-tabs [data-tab]').forEach((b) => { b.onclick = async () => { if (!desk || !await flush()) return; tab = b.dataset.tab; draw(); if (tab !== 'task' && await send(null, 'Reading Sources…', '', '')) draw(); }; });      // (a Sheet can be changed beside it: the dashboard is always of what is there now)
+  document.querySelectorAll('.sd-tabs [data-tab]').forEach((b) => { b.onclick = async () => { if (!desk || !await flush()) return; tab = b.dataset.tab; if (tab === 'reps') saved = null; draw(); if (tab !== 'task' && tab !== 'reps' && tab !== 'errs' && await send(null, 'Reading Sources…', '', '')) draw(); }; });      // (a Sheet can be changed beside it: the dashboard is always of what is there now)
   addEventListener('beforeunload', (e) => { if (desk && unkept()) { flush(); e.preventDefault(); } });
+  /* Another desk in this page (`anew`), or this one again, with what somebody else changed in it: only while nothing is being typed or shown over it. */
+  if (window.shiftDesk) Object.assign(window.shiftDesk, { flush, openId: () => (tab === 'task' && typed ? typed.id : ''), again: async (anew) => {
+    // somebody else on the same shift: what they changed comes in around the box that is being typed in
+    const a = document.activeElement, p = a && a.tagName === 'TEXTAREA' && body.contains(a) ? a.closest('.sd-pg') : null; if (!anew && (p || (desk && typed && (desk.only || (desk.shared || {})[typed.id]))) && !busy && desk && typed && tab === 'task' && view === 'alloc' && soft && !unkept() && !document.querySelector('.sl, .sd-sheet')) {
+      const box = p ? (/pg-(\w+)/.exec(p.className) || [])[1] : '', id = typed.id, said = state.textContent; if (!await send({ at: { id, box } }, said, said, said)) return false; if (!typed || typed.id !== id) return true;
+      const x = desk.alloc[id] || BLANK; Object.keys(BLANK).forEach((k) => { if (k !== box) typed[k] = x[k] ?? BLANK[k]; }); soft(); return true;
+    }
+    if (!anew && (busy || !desk || unkept() || document.querySelector('.sl, .sd-sheet') || (body.contains(document.activeElement) && /^(input|textarea|select)$/i.test(document.activeElement.tagName)))) return false; while (busy) await new Promise((done) => setTimeout(done, 40));
+    if (anew) { document.querySelectorAll('.sl, .sd-sheet').forEach((x) => x.remove()); document.documentElement.classList.remove('sheet-open'); clearTimeout(late); typed = job = look = saved = open1 = null; tried.clear(); dateAt = ''; if (tab === 'people') tab = 'board'; body.replaceChildren(el('p', 'me-empty', 'Opening…')); }
+    if (!await send(null, 'Opening…', '', 'Not Opened')) { if (anew) body.replaceChildren(el('p', 'me-empty', 'That didn’t open. Please try again.')); return false; } typed = null; draw(); return true;
+  } });
   store().then((j) => { ({ rev, desk } = j); draw(); }).catch((e) => { body.replaceChildren(el('p', 'me-empty', e.message)); });
 })();

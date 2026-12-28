@@ -3,11 +3,14 @@
  * It only reads Confluence. The token is kept for the one who typed it, never in the code or in a tab.
  * @OnlyCurrentDoc
  */
+/* Only a window of the Sheet itself may use this: the shift leads' link could ask for every function here whose name does not end with _ . */
+function pagesOwner_() { let ui = null; try { ui = SpreadsheetApp.getUi(); } catch (e) { ui = null; } if (!ui) throw new Error('This works only in the Sheet itself.'); }
 function pageSearchMenu() {
   SpreadsheetApp.getUi().createMenu('Page Search').addItem('Search', 'openPages').addItem('Update Now', 'openPagesUpdate').addItem('Choose Pages', 'openPagesChoose').addSeparator().addItem('Connect', 'openConnect').addItem('Remove My Token', 'removeToken').addToUi();
 }
 
 function openConnect() {
+  pagesOwner_();
   const page = HtmlService.createHtmlOutput(`
     <style>
       body { margin: 0; font: 14px Arial, sans-serif; color: #202124; }
@@ -32,6 +35,7 @@ function openConnect() {
 }
 
 function connectPages(site, mail, token) {
+  pagesOwner_();
   const host = (/^(?:https:\/\/)?([a-z0-9-]+\.atlassian\.net)(?:\/|$)/i.exec(String(site).trim()) || [])[1], who = String(mail).trim(), key = String(token).trim();
   if (!host) return 'The address should look like companyname.atlassian.net';
   if (!who || !key) return 'Please fill in your email and the token.';
@@ -49,32 +53,33 @@ function connectPages(site, mail, token) {
 }
 
 function removeToken() {
+  pagesOwner_();
   const p = PropertiesService.getUserProperties(); ['pagesBase', 'pagesMail', 'pagesToken'].forEach((k) => p.deleteProperty(k));
   SpreadsheetApp.getUi().alert('Your token is removed from this Sheet.');
 }
 
 /* ---- What was copied: a tab with one row for each part of a page. */
 const PAGES_TAB = 'Page Search', PAGES_HEADS = ['Id', 'Version', 'Space', 'Title', 'Heading', 'Text', 'Link', 'Updated'];
-function pagesTab() {
+function pagesTab_() {
   const book = SpreadsheetApp.getActive(); let s = book.getSheetByName(PAGES_TAB); if (s) return s;
   const was = book.getActiveSheet(); s = book.insertSheet(PAGES_TAB, book.getNumSheets()); s.getRange(1, 1, s.getMaxRows(), s.getMaxColumns()).setNumberFormat('@').setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP);
   s.getRange(1, 1, 1, PAGES_HEADS.length).setValues([PAGES_HEADS]).setFontWeight('bold'); if (was) book.setActiveSheet(was); s.hideSheet(); return s;
 }
 // words out of a page never become a formula
-function pagesPlain(v) { const t = v == null ? '' : String(v); return /^[=+'@-]/.test(t) ? "'" + t : t; }
-function pagesHave(s) { const o = {}; if (s.getLastRow() > 1) s.getRange(2, 1, s.getLastRow() - 1, 2).getDisplayValues().forEach((x) => { o[x[0]] = x[1]; }); return o; }
-function pagesDrop(s, ids) {
+function pagesPlain_(v) { const t = v == null ? '' : String(v); return /^[=+'@-]/.test(t) ? "'" + t : t; }
+function pagesHave_(s) { const o = {}; if (s.getLastRow() > 1) s.getRange(2, 1, s.getLastRow() - 1, 2).getDisplayValues().forEach((x) => { o[x[0]] = x[1]; }); return o; }
+function pagesDrop_(s, ids) {
   if (s.getLastRow() < 2) return; const out = {}; ids.forEach((x) => { out[x] = 1; });
   const l = s.getRange(2, 1, s.getLastRow() - 1, 1).getDisplayValues();
   for (let i = l.length - 1; i >= 0; i--) { if (!out[l[i][0]]) continue; let n = 1; while (i > 0 && out[l[i - 1][0]]) { i--; n++; } if (s.getMaxRows() < n + 2) s.insertRowsAfter(s.getMaxRows(), 1); s.deleteRows(i + 2, n); }
 }
 // one at a time: the window and the nightly update never write together. It is a lock of its own, so Shift Desk never waits for it
-function pagesAlone(go) { const l = LockService.getUserLock(); l.waitLock(60000); try { return go(); } finally { SpreadsheetApp.flush(); l.releaseLock(); } }
+function pagesAlone_(go) { const l = LockService.getUserLock(); l.waitLock(60000); try { return go(); } finally { SpreadsheetApp.flush(); l.releaseLock(); } }
 
 /* ---- Asking Confluence. The token goes to the address it was made for and nowhere else. */
-function pagesKept() { const p = PropertiesService.getUserProperties().getProperties(); if (!p.pagesBase || !p.pagesToken) throw new Error('Page Search is not connected yet. Close this, then click Page Search, then Connect.'); return p; }
-function pagesAsk(paths, calm) {
-  const p = pagesKept(), pass = { Accept: 'application/json', Authorization: 'Basic ' + Utilities.base64Encode(p.pagesMail + ':' + p.pagesToken) }, out = []; let left = paths.map((path, i) => [path, i]);
+function pagesKept_() { const p = PropertiesService.getUserProperties().getProperties(); if (!p.pagesBase || !p.pagesToken) throw new Error('Page Search is not connected yet. Close this, then click Page Search, then Connect.'); return p; }
+function pagesAsk_(paths, calm) {
+  const p = pagesKept_(), pass = { Accept: 'application/json', Authorization: 'Basic ' + Utilities.base64Encode(p.pagesMail + ':' + p.pagesToken) }, out = []; let left = paths.map((path, i) => [path, i]);
   for (let go = 0; left.length; go++) {
     const again = []; let rest = 0;
     UrlFetchApp.fetchAll(left.map((x) => ({ url: p.pagesBase + x[0], headers: pass, muteHttpExceptions: true, followRedirects: false }))).forEach((r, n) => {
@@ -90,18 +95,19 @@ function pagesAsk(paths, calm) {
   }
   return out;
 }
-function pagesNext(r) { const n = String((r && r._links && r._links.next) || ''), i = n.indexOf('/api/v2/'); return i < 0 ? '' : n.slice(i); }
-function pagesAll(first) { // every sheet of each of these lists
+function pagesNext_(r) { const n = String((r && r._links && r._links.next) || ''), i = n.indexOf('/api/v2/'); return i < 0 ? '' : n.slice(i); }
+function pagesAll_(first) { // every sheet of each of these lists
   const out = first.map(() => []); let l = first.map((path, i) => [path, i]);
-  while (l.length) { const more = []; pagesAsk(l.map((x) => x[0])).forEach((r, n) => { out[l[n][1]].push(...(r.results || [])); const next = pagesNext(r); if (next && next !== l[n][0]) more.push([next, l[n][1]]); }); l = more; }
+  while (l.length) { const more = []; pagesAsk_(l.map((x) => x[0])).forEach((r, n) => { out[l[n][1]].push(...(r.results || [])); const next = pagesNext_(r); if (next && next !== l[n][0]) more.push([next, l[n][1]]); }); l = more; }
   return out;
 }
 
 /* ---- What the window asks for. */
-function openPages() { pagesOpen('find'); }
-function openPagesChoose() { pagesOpen('choose'); }
-function openPagesUpdate() { pagesOpen('update'); }
-function pagesOpen(view) {
+function openPages() { pagesOpen_('find'); }
+function openPagesChoose() { pagesOpen_('choose'); }
+function openPagesUpdate() { pagesOpen_('update'); }
+function pagesOpen_(view) {
+  pagesOwner_();
   const page = HtmlService.createHtmlOutput(`
     <body style="margin:0;background:#0e1630;color:#f4f1ea;font:15px Arial,sans-serif">
     <p id="wait" style="padding:24px">Opening Page Search...</p>
@@ -113,66 +119,74 @@ function pagesOpen(view) {
     </script></body>`).setWidth(920).setHeight(560);
   SpreadsheetApp.getUi().showModelessDialog(page, 'Page Search');
 }
-function pagesParts() { return { state: pagesState(), style: PAGES_STYLE, code: pagesFinder + '\n(' + pagesWindow + ')();' }; }
-function pagesState() {
-  const p = pagesKept(), s = SpreadsheetApp.getActive().getSheetByName(PAGES_TAB);
+function pagesParts() { pagesOwner_(); return { state: pagesState_(), style: PAGES_STYLE, code: pagesFinder + '\n(' + pagesWindow + ')();' }; }
+function pagesState() { pagesOwner_(); return pagesState_(); }
+function pagesState_() {
+  const p = pagesKept_(), s = SpreadsheetApp.getActive().getSheetByName(PAGES_TAB);
   return JSON.stringify({ chosen: JSON.parse(p.pagesSpaces || '[]'), done: p.pagesDone || '', trouble: p.pagesTrouble || '', rows: s ? Math.max(0, s.getLastRow() - 1) : 0 });
 }
 function pagesSpaces() {
+  pagesOwner_();
   const own = { personal: 1, system: 1, onboarding: 1, xflow_sample_space: 1 };
-  return JSON.stringify(pagesAll(['/api/v2/spaces?limit=250&status=current'])[0].filter((x) => !own[x.type]).map((x) => ({ id: String(x.id), name: x.name || x.key })).sort((a, b) => a.name.localeCompare(b.name)));
+  return JSON.stringify(pagesAll_(['/api/v2/spaces?limit=250&status=current'])[0].filter((x) => !own[x.type]).map((x) => ({ id: String(x.id), name: x.name || x.key })).sort((a, b) => a.name.localeCompare(b.name)));
 }
 function pagesChoose(text) {
+  pagesOwner_();
   const l = JSON.parse(text).map((x) => ({ id: String(x.id), name: String(x.name).slice(0, 80) })); if (l.length > 50 || l.some((x) => !/^\d+$/.test(x.id))) throw new Error('Please choose 50 spaces or fewer.');
-  PropertiesService.getUserProperties().setProperty('pagesSpaces', JSON.stringify(l)); return pagesState();
+  PropertiesService.getUserProperties().setProperty('pagesSpaces', JSON.stringify(l)); return pagesState_();
 }
 // what is new or changed in Confluence since the last time; what is no longer there leaves the tab
-function pagesPlan() {
-  return pagesAlone(() => {
-    const spaces = JSON.parse(pagesKept().pagesSpaces || '[]'), s = pagesTab(), have = pagesHave(s), todo = [], now = {}; let total = 0;
-    pagesAll(spaces.map((x) => '/api/v2/spaces/' + x.id + '/pages?limit=250&status=current')).forEach((l) => l.forEach((x) => { const id = String(x.id); if (now[id]) return; now[id] = 1; total++; if (have[id] !== pagesVersion(x)) todo.push(id); }));
+function pagesPlan() { pagesOwner_(); return pagesPlan_(); }
+function pagesPlan_() {
+  return pagesAlone_(() => {
+    const spaces = JSON.parse(pagesKept_().pagesSpaces || '[]'), s = pagesTab_(), have = pagesHave_(s), todo = [], now = {}; let total = 0;
+    pagesAll_(spaces.map((x) => '/api/v2/spaces/' + x.id + '/pages?limit=250&status=current')).forEach((l) => l.forEach((x) => { const id = String(x.id); if (now[id]) return; now[id] = 1; total++; if (have[id] !== pagesVersion_(x)) todo.push(id); }));
     if (spaces.length && !total) throw new Error('Confluence showed no pages in what you chose. Nothing was changed here.');
-    const gone = Object.keys(have).filter((id) => !now[id]); if (gone.length) pagesDrop(s, gone);
+    const gone = Object.keys(have).filter((id) => !now[id]); if (gone.length) pagesDrop_(s, gone);
     return JSON.stringify({ total: total, todo: todo });
   });
 }
 // (the b: how a page is read. When that changes, a new letter makes the next update read every page again)
-function pagesVersion(x) { const v = x.version || {}; return String(v.number || v.createdAt || '0') + 'b'; }
-function pagesTake(text) {
-  const ids = JSON.parse(text).map(String).filter((x) => /^\d+$/.test(x)).slice(0, 25), names = {}; JSON.parse(pagesKept().pagesSpaces || '[]').forEach((x) => { names[x.id] = x.name; }); if (!ids.length) return 0;
-  const first = pagesAsk(['/api/v2/pages?id=' + ids.join(',') + '&limit=' + ids.length + '&body-format=storage'], true)[0], got = {}, keep = (x, base) => { if (x && ids.includes(String(x.id)) && x.body && x.body.storage) got[x.id] = [x, base]; };
+function pagesVersion_(x) { const v = x.version || {}; return String(v.number || v.createdAt || '0') + 'b'; }
+function pagesTake(text) { pagesOwner_(); return pagesTake_(text); }
+function pagesTake_(text) {
+  const ids = JSON.parse(text).map(String).filter((x) => /^\d+$/.test(x)).slice(0, 25), names = {}; JSON.parse(pagesKept_().pagesSpaces || '[]').forEach((x) => { names[x.id] = x.name; }); if (!ids.length) return 0;
+  const first = pagesAsk_(['/api/v2/pages?id=' + ids.join(',') + '&limit=' + ids.length + '&body-format=storage'], true)[0], got = {}, keep = (x, base) => { if (x && ids.includes(String(x.id)) && x.body && x.body.storage) got[x.id] = [x, base]; };
   ((first && first.results) || []).forEach((x) => keep(x, first._links && first._links.base)); // and one by one what did not come in one go
-  const miss = ids.filter((id) => !got[id]); if (miss.length) pagesAsk(miss.map((id) => '/api/v2/pages/' + id + '?body-format=storage'), true).forEach((x) => keep(x, x && x._links && x._links.base));
-  const direct = /^https:\/\/[a-z0-9-]+\.atlassian\.net\/wiki$/i, own = pagesKept().pagesBase, rows = [];
+  const miss = ids.filter((id) => !got[id]); if (miss.length) pagesAsk_(miss.map((id) => '/api/v2/pages/' + id + '?body-format=storage'), true).forEach((x) => keep(x, x && x._links && x._links.base));
+  const direct = /^https:\/\/[a-z0-9-]+\.atlassian\.net\/wiki$/i, own = pagesKept_().pagesBase, rows = [];
   ids.filter((id) => got[id]).forEach((id) => {
     const x = got[id][0], base = /^https:\/\//.test(got[id][1] || '') ? got[id][1] : direct.test(own) ? own : '', link = base && x._links && x._links.webui ? base + x._links.webui : '';
-    pagesText(x.body.storage.value).forEach((t) => rows.push([id, pagesVersion(x), names[x.spaceId] || '', x.title || '', t[0], t[1], link, String((x.version && x.version.createdAt) || '').slice(0, 10)].map(pagesPlain)));
+    pagesText_(x.body.storage.value).forEach((t) => rows.push([id, pagesVersion_(x), names[x.spaceId] || '', x.title || '', t[0], t[1], link, String((x.version && x.version.createdAt) || '').slice(0, 10)].map(pagesPlain_)));
   });
-  return pagesAlone(() => {
-    const s = pagesTab(); pagesDrop(s, ids); if (!rows.length) return 0;
+  return pagesAlone_(() => {
+    const s = pagesTab_(); pagesDrop_(s, ids); if (!rows.length) return 0;
     const at = s.getLastRow() + 1, short = at + rows.length - 1 - s.getMaxRows(); if (short > 0) s.insertRowsAfter(s.getMaxRows(), short + 200);
     s.getRange(at, 1, rows.length, PAGES_HEADS.length).setNumberFormat('@').setValues(rows); return Object.keys(got).length;
   });
 }
-function pagesDone() {
-  const p = PropertiesService.getUserProperties(), any = JSON.parse(pagesKept().pagesSpaces || '[]').length; p.setProperty('pagesDone', new Date().toISOString()); p.deleteProperty('pagesTrouble');
+function pagesDone() { pagesOwner_(); return pagesDone_(); }
+function pagesDone_() {
+  const p = PropertiesService.getUserProperties(), any = JSON.parse(pagesKept_().pagesSpaces || '[]').length; p.setProperty('pagesDone', new Date().toISOString()); p.deleteProperty('pagesTrouble');
   try { const l = ScriptApp.getProjectTriggers().filter((t) => t.getHandlerFunction() === 'pagesNightly'); if (any && !l.length) ScriptApp.newTrigger('pagesNightly').timeBased().everyDays(1).atHour(3).inTimezone(SpreadsheetApp.getActive().getSpreadsheetTimeZone()).create(); if (!any) l.forEach((t) => ScriptApp.deleteTrigger(t)); }
   catch (e) { p.setProperty('pagesTrouble', 'It cannot update by itself at night in this account. Please click Update Now when you need the newest pages.'); }
-  return pagesState();
+  return pagesState_();
 }
 // by itself every night. What does not fit in the time Google gives goes on the next night, or with Update Now
-function pagesNightly() {
+function pagesNightly(e) {
+  if (!e || !ScriptApp.getProjectTriggers().some((t) => String(t.getUniqueId()) === String(e.triggerUid))) return; // only the clock of Google starts it
   const end = Date.now() + 240000, p = PropertiesService.getUserProperties(); if (!p.getProperty('pagesToken')) return;
-  try { const todo = JSON.parse(pagesPlan()).todo; while (todo.length && Date.now() < end) pagesTake(JSON.stringify(todo.splice(0, 25))); if (!todo.length) pagesDone(); }
+  try { const todo = JSON.parse(pagesPlan_()).todo; while (todo.length && Date.now() < end) pagesTake_(JSON.stringify(todo.splice(0, 25))); if (!todo.length) pagesDone_(); }
   catch (e) { p.setProperty('pagesTrouble', 'The last nightly update did not work. ' + e.message); }
 }
 function pagesRows(from) {
+  pagesOwner_();
   const s = SpreadsheetApp.getActive().getSheetByName(PAGES_TAB), last = s ? s.getLastRow() - 1 : 0, n = Math.min(500, last - from); if (n < 1) return JSON.stringify({ rows: [], last: last });
   return JSON.stringify({ rows: s.getRange(from + 2, 1, n, PAGES_HEADS.length).getDisplayValues().map((x) => [x[0], x[2], x[3], x[4], x[5], x[6], x[7]].map((t) => t.replace(/^'(?=[=+'@-])/, ''))), last: last });
 }
 
 /* A page as Confluence keeps it becomes [where in the page, words] for each part under a heading. */
-function pagesText(html) {
+function pagesText_(html) {
   const strip = (t) => t.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(), names = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", ndash: '–', mdash: '—', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', bull: '•', hellip: '…', rarr: '→', larr: '←', euro: '€', trade: '™', le: '≤', ge: '≥', ne: '≠', times: '×', zwj: '', zwnj: '' };
   'nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml'.split(' ').forEach((n, i) => { names[n] = String.fromCharCode(160 + i); }); names.nbsp = ' '; names.shy = '';
   const words = (t) => t.replace(/&(?:#(\d+)|#x([0-9a-f]+)|(\w+));/gi, (m, d, x, n) => { if (n) return names[n] === undefined ? m : names[n]; const c = d ? +d : parseInt(x, 16); return c > 31 && c < 1114112 ? String.fromCodePoint(c) : ' '; });

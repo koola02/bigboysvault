@@ -10,12 +10,18 @@ const LEADS = ['Full Name', 'Email', 'Shift', 'AM/PM', 'Schedule', 'Team', 'Slac
 const DAYS = ['Sun - Wed', 'Mon - Thu', 'Tue - Fri', 'Wed - Sat', 'Thu - Sun', 'Fri - Mon', 'Sat - Tue'];
 const CHOICES = { 'Role': ['Agent', 'Shift Lead'], 'Shift': DAYS, 'AM/PM': ['AM', 'PM'], 'Task': ['Multi Queue', 'Live Chat', 'FPOC'], 'Status': ['Active', 'Inactive'] };
 
+/* Who may do what. The shift leads open a link, and that page works with the rights of the owner of this Sheet: it could ask
+   for every function here whose name does not end with _ . So each of those begins with ownerOnly_, which lets only a window
+   of the Sheet itself through. The few that are for the link are at the end, and ask who it is. */
+function ownerOnly_() { let ui = null; try { ui = SpreadsheetApp.getUi(); } catch (e) { ui = null; } if (!ui) throw new Error('This works only in the Sheet itself.'); }
+
 function onOpen() {
-  SpreadsheetApp.getUi().createMenu('Shift Desk').addItem('Open Shift Desk', 'openShiftDesk').addSeparator().addItem('Bring In My Lists', 'openBringIn').addToUi();
+  SpreadsheetApp.getUi().createMenu('Shift Desk').addItem('Open Shift Desk', 'openShiftDesk').addItem('SL Access', 'openAccess').addSeparator().addItem('Bring In My Lists', 'openBringIn').addToUi();
   if (typeof pageSearchMenu === 'function') pageSearchMenu(); // Page Search is a file of its own beside this one
 }
 
 function openBringIn() {
+  ownerOnly_();
   const page = HtmlService.createHtmlOutput(`
     <style>
       body { margin: 0; font: 14px Arial, sans-serif; color: #202124; }
@@ -49,16 +55,16 @@ function openBringIn() {
 }
 
 /* What was copied in Shift Desk becomes the Sources tab. Lists that are there already are only replaced when that was asked for. */
-function bringIn(text, sure, off, same) { return locking(() => bringInNow(text, sure, off, same)); }
-function bringInNow(text, sure, off, same) {
+function bringIn(text, sure, off, same) { ownerOnly_(); return locking_(() => bringInNow_(text, sure, off, same)); }
+function bringInNow_(text, sure, off, same) {
   let all = null;
   try { all = JSON.parse(text); } catch (e) { all = null; }
-  if (all && all.kind === 'shift-desk-new' && all.people && all.people.length) return newSchedule(all.people, sure, off, same || {});
+  if (all && all.kind === 'shift-desk-new' && all.people && all.people.length) return newSchedule_(all.people, sure, off, same || {});
   if (!all || all.kind !== 'shift-desk' || !all.agents || !all.agents.length) throw new Error('This is not what was ready for your Sheet. On the website, in Shift Desk, click Copy For My Sheet, then paste here again.');
-  const book = SpreadsheetApp.getActive(), old = book.getSheetByName('Sources') ? inSources(book).people.length : rowsOf(book, 'Agents').length;
+  const book = SpreadsheetApp.getActive(), old = book.getSheetByName('Sources') ? inSources_(book).people.length : rowsOf_(book, 'Agents').length;
   if (!sure && old) return { ask: true, say: 'You already have ' + old + ' people here. This replaces all the lists in this Sheet.' };
   const named = (heads, l) => l.map((x) => { const o = {}; heads.forEach((h, i) => { o[h] = x[i]; }); return o; });
-  book.setActiveSheet(sources(book, named(AGENTS, all.agents), named(LEADS, all.leads), all.settings, all.original));
+  book.setActiveSheet(sources_(book, named(AGENTS, all.agents), named(LEADS, all.leads), all.settings, all.original));
   return { ask: false, say: 'Done: ' + all.agents.length + ' agents and ' + all.leads.length + ' Shift Leads, in the Sources tab. You can close this.' };
 }
 
@@ -66,10 +72,10 @@ function bringInNow(text, sure, off, same) {
    rest stay. Who is new gets a row under them; `off`: who isn't in it becomes Inactive. The tab as it was is kept beside it first.
    A name that is nobody's, but nearly somebody's, is asked about before anything else; `same`: the answers, each the name in the Sheet, or '' for
    somebody new. The name in the Sheet stays as it is. */
-function newSchedule(list, sure, off, same) { return locking(() => newScheduleNow(list, sure, off, same)); }
-function newScheduleNow(list, sure, off, same) {
+function newSchedule_(list, sure, off, same) { return locking_(() => newScheduleNow_(list, sure, off, same)); }
+function newScheduleNow_(list, sure, off, same) {
   const book = SpreadsheetApp.getActive(), sheet = book.getSheetByName('Sources'); if (!sheet) throw new Error('Your lists are not here yet. In the Shift Desk menu, click Open Shift Desk once, then try this again.');
-  const { top } = inSources(book), key = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase(), l = sheet.getDataRange().getDisplayValues().slice(0, top - 1), heads = l[0].map((h) => String(h).trim()), at = (h) => heads.indexOf(h);
+  const { top } = inSources_(book), key = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase(), l = sheet.getDataRange().getDisplayValues().slice(0, top - 1), heads = l[0].map((h) => String(h).trim()), at = (h) => heads.indexOf(h);
   if (at('Full Name') < 0) throw new Error('In the Sources tab, the heading Full Name is missing. Put it back, then try again.');
   // the same one by the e-mail address, or the name, or the SF name
   const here = l.slice(1).filter((r) => key(r[at('Full Name')])), by = (h, v) => (at(h) >= 0 && key(v) ? here.find((r) => key(r[at(h)]) === key(v)) : null), seen = [], news = []; let changed = 0;
@@ -103,13 +109,13 @@ function far(a, b) {
 }
 
 /* A tab, each row by its headings, so the columns may stand in any order. */
-function rowsOf(book, name) { const s = book.getSheetByName(name); return s && s.getLastRow() > 1 ? byHeads(s.getDataRange().getDisplayValues()) : []; }
+function rowsOf_(book, name) { const s = book.getSheetByName(name); return s && s.getLastRow() > 1 ? byHeads(s.getDataRange().getDisplayValues()) : []; }
 function byHeads(l) { return l.slice(1).map((x) => { const o = {}; l[0].forEach((h, i) => { if (String(h).trim()) o[String(h).trim()] = x[i]; }); return o; }); }
 
 /* One tab for everything: the people, under them the settings, under those the list they were first given. Under, not
    beside: a row that is filtered away or deleted is only ever that person's. */
 const ROOM = 20;      // empty rows for new people
-function sources(book, agents, leads, settings, original) {
+function sources_(book, agents, leads, settings, original) {
   const own = agents.concat(leads), known = PEOPLE.concat('Lead'), more = []; own.forEach((x) => Object.keys(x).forEach((h) => { if (!known.includes(h) && !more.includes(h)) more.push(h); }));
   const heads = PEOPLE.concat(more), row = (x, role) => heads.map((h) => (h === 'Role' ? role : h === 'Team' ? x.Team || x.Lead : x[h])), people = agents.map((x) => row(x, 'Agent')).concat(leads.map((x) => row(x, 'Shift Lead')));
   const top = people.length + ROOM + 2, end = top + settings.length + 2, l = [heads].concat(people, Array.from({ length: ROOM }, () => []), [['Settings', 'Value']], settings, original.length ? [[], ['Original List']].concat(original) : []);
@@ -133,14 +139,14 @@ function sources(book, agents, leads, settings, original) {
 }
 
 /* The Sources tab, in its parts. `from` and `to` are the rows of the settings. */
-function inSources(book) {
+function inSources_(book) {
   const l = book.getSheetByName('Sources').getDataRange().getDisplayValues(), at = (n) => l.findIndex((x, i) => i && String(x[0]).trim() === n), top = at('Settings'), end = at('Original List');
   if (top < 0) throw new Error('In the Sources tab, the line that says Settings is missing. Press Ctrl+Z there until it is back, then open Shift Desk again.');
   return { people: byHeads(l.slice(0, top)).filter((x) => x['Full Name']), settings: l.slice(top + 1, end < 0 ? l.length : end).map((x, i) => [x[0], x[1], top + 2 + i]).filter((x) => x[0]), top: top + 1 };
 }
 
 /* A tab with headings that stay in sight. */
-function table(book, name, heads) {
+function table_(book, name, heads) {
   const sheet = book.insertSheet(name, book.getNumSheets());
   sheet.getRange(1, 1, 1, heads.length).setNumberFormat('@').setValues([heads]).setFontSize(9).setFontWeight('bold').setBackground('#1f2a4d').setFontColor('#ffffff'); sheet.setFrozenRows(1);
   return sheet;
@@ -154,6 +160,7 @@ const SHIFTS = [['leaves', 'Leaves'], ['vr', 'VR POC'], ['rdot', 'RDOT'], ['late
 // A first small window looks at the screen, then the desk opens as big as it was last made there by its corner, or
 // else about as big as the browser. (Google puts a window in the middle and lets nobody say where.)
 function openShiftDesk() {
+  ownerOnly_();
   const page = HtmlService.createHtmlOutput(`
     <body style="margin:0;background:#0e1630;color:#f4f1ea;font:15px Arial,sans-serif">
     <p id="wait" style="padding:24px;margin:0">Opening Shift Desk...</p>
@@ -169,7 +176,8 @@ function openShiftDesk() {
 // The Sheet can be used while it is open (modeless), and Minimize makes it a small bar. `own`: the setting that has the
 // size for this screen, one for each, so that a size from a big screen never hides the X on a small one.
 function deskWindow(wide, high, own) {
-  const book = SpreadsheetApp.getActive(), size = book.getSheetByName('Sources') && /^(\d+) x (\d+)$/.exec((inSources(book).settings.find((x) => x[0] === own) || [])[1] || ''); if (size) { wide = +size[1]; high = +size[2]; }
+  ownerOnly_();
+  const book = SpreadsheetApp.getActive(), size = book.getSheetByName('Sources') && /^(\d+) x (\d+)$/.exec((inSources_(book).settings.find((x) => x[0] === own) || [])[1] || ''); if (size) { wide = +size[1]; high = +size[2]; }
   const page = HtmlService.createHtmlOutput(`
     <body style="margin:0;background:#0e1630;color:#f4f1ea;font:15px Arial,sans-serif">
     <p id="wait" style="padding:24px">Opening Shift Desk...</p>
@@ -187,66 +195,101 @@ function deskWindow(wide, high, own) {
   SpreadsheetApp.getUi().showModelessDialog(page, 'Shift Desk');
 }
 
-function deskParts() {
-  const data = readDesk(); if (!data.agents.length) throw new Error('Your lists are not here yet. Close this, then in the Shift Desk menu click Bring In My Lists.');
-  return { style: BASE_STYLE + DESK_STYLE, code: '(' + deskPage + ')();', start: 'window.shiftFar = ' + far + ';(' + sheetStart + ')();', data: JSON.stringify(data), body: '<section class="sd" id="shiftDesk"><div class="chips sd-tabs" role="tablist" aria-label="Shift Desk"><button type="button" class="chip on" role="tab" data-tab="task">Task Allocation and Reports</button><button type="button" class="chip" role="tab" data-tab="board">Dashboard</button><button type="button" class="chip" role="tab" data-tab="ob">OB Checker</button></div><div class="sd-top"><span class="sd-state" id="sdState" role="status"></span></div><div id="sdBody"></div></section>' };
+function deskParts() { ownerOnly_(); const d = readDesk_(''); if (!d.agents.length) throw new Error('Your lists are not here yet. Close this, then in the Shift Desk menu click Bring In My Lists.'); return parts_(d, false); }
+function parts_(d, link) {
+  const tabs = [['task', 'Task Allocation and Reports'], ['board', 'Dashboard']].concat(link ? [] : [['ob', 'OB Checker']], [['reps', 'Daily Endorsement Reports']], link ? [] : [['errs', 'SL Errors']]);
+  return { style: BASE_STYLE + DESK_STYLE, code: '(' + deskPage + ')();', start: 'window.shiftIdle = window.shiftIdle || ' + IDLE + ';window.shiftMinute = window.shiftMinute || 60000;window.shiftNear = window.shiftNear || 3000;window.shiftFar = ' + far + ';(' + sheetStart + ')();', data: JSON.stringify(d), body: '<section class="sd" id="shiftDesk"><div class="chips sd-tabs" role="tablist" aria-label="Shift Desk">' + tabs.map((x, i) => '<button type="button" class="chip' + (i ? '' : ' on') + '" role="tab" data-tab="' + x[0] + '">' + x[1] + '</button>').join('') + '</div><div class="sd-top"><span class="sd-state" id="sdState" role="status"></span></div><div id="sdBody"></div></section>' };
 }
 
-function deskData() { return JSON.stringify(readDesk()); }
+/* What the window in the Sheet asks for. `who`: the desk of a shift lead, or nothing for the owner's own. */
+function deskData(who) { ownerOnly_(); return JSON.stringify(readDesk_(who)); }
+function deskShift(id, who) { ownerOnly_(); return oneShift_(id, who); }
+function saveDesk(text, who) { ownerOnly_(); return locking_(() => saveNow_(text, who, who ? mine_() : '')); }
+function deskEndorse(id, text) { ownerOnly_(); return endorse_(mine_(), id, text); }
+function deskTogether(what, args) { ownerOnly_(); return together_(mine_(), String(what), JSON.parse(args || '[]')); }
+function deskReports(before) { ownerOnly_(); return reports_(before, mine_()); }
+function deskErrors() { ownerOnly_(); const s = SpreadsheetApp.getActive().getSheetByName(ERRORS), n = s ? Math.min(300, s.getLastRow() - 1) : 0; return JSON.stringify(n > 0 ? s.getRange(s.getLastRow() - n + 1, 1, n, ERRORS_HEADS.length).getDisplayValues().reverse() : []); }
 
 /* What is in the tabs. The tabs of before become the Sources tab the first time. */
-function readDesk() {
-  const book = SpreadsheetApp.getActive(), settings = {}, shifts = {};
+function readDesk_(who) {
+  const book = SpreadsheetApp.getActive(), settings = {}, shifts = {}, notes = {};
   if (!book.getSheetByName('Sources')) {
-    const agents = rowsOf(book, 'Agents').filter((x) => x['Full Name']), first = book.getSheetByName('Original List'); if (!agents.length) return { agents, leads: [], settings, shifts };
-    sources(book, agents, rowsOf(book, 'Shift Leads').filter((x) => x['Full Name']), rowsOf(book, 'Settings').filter((x) => x.Name).map((x) => [x.Name, x.Value]), first && first.getLastRow() ? first.getDataRange().getDisplayValues() : []);
+    const agents = rowsOf_(book, 'Agents').filter((x) => x['Full Name']), first = book.getSheetByName('Original List'); if (!agents.length) return { agents, leads: [], settings, shifts };
+    sources_(book, agents, rowsOf_(book, 'Shift Leads').filter((x) => x['Full Name']), rowsOf_(book, 'Settings').filter((x) => x.Name).map((x) => [x.Name, x.Value]), first && first.getLastRow() ? first.getDataRange().getDisplayValues() : []);
   }
-  const { people, settings: lines } = inSources(book), lead = (x) => /^shift lead$/i.test(String(x.Role || '').trim());
+  const { people, settings: lines } = inSources_(book), lead = (x) => /^shift lead$/i.test(String(x.Role || '').trim());
   lines.forEach(([k, v]) => { settings[k] = v; });
-  if (WORDING && !(settings['EOS Narrative Wording'] || '').trim()) { settings['EOS Narrative Wording'] = WORDING; saveDesk(JSON.stringify({ shifts: {}, settings: { 'EOS Narrative Wording': WORDING } })); }
-  const all = rowsOf(book, 'Shifts').filter((x) => x.Shift), recent = all.slice(-40), older = [...new Set(all.slice(0, -40).map((x) => x.Shift))].filter((id) => !recent.some((x) => x.Shift === id));
-  recent.forEach((x) => { shifts[x.Shift] = shiftOf(x); });
-  return { agents: people.filter((x) => !lead(x)), leads: people.filter(lead), settings, shifts, older };
+  if (WORDING && !(settings['EOS Narrative Wording'] || '').trim()) { settings['EOS Narrative Wording'] = WORDING; locking_(() => saveNow_(JSON.stringify({ shifts: {}, settings: { 'EOS Narrative Wording': WORDING } }))); }
+  // a shift lead begins with the owner's wordings, and has their own from the first change on
+  if (who) { Object.keys(settings).forEach((k) => { if (!OWN_SETTINGS.test(k) || k === 'Design') delete settings[k]; }); rowsOf_(book, SL_SETTINGS).forEach((x) => { if (same_(x['Shift Lead'], who) && OWN_SETTINGS.test(x.Name)) settings[x.Name] = x.Value; }); settings['My Name'] = who; }
+  const all = shiftRows_(book, who), recent = all.slice(-40), older = [...new Set(all.slice(0, -40).map((x) => x.Shift))].filter((id) => !recent.some((x) => x.Shift === id));
+  recent.forEach((x) => { shifts[x.Shift] = shiftOf(x); if (x['Edited By']) notes[x.Shift] = x['Edited By']; });
+  const name = who || mine_(), together = name ? shares_().filter((x) => same_(x.from, name) || x.with.some((n) => same_(n, name))) : []; together.forEach((x) => { if (same_(x.from, name) && x.by) notes[x.id] = x.by; });
+  return { agents: people.filter((x) => !lead(x)), leads: people.filter(lead), settings, shifts, older, notes, team: same_(name, TEST) || same_(name, mine_()) ? names_(book) : leads_(book), mates: mates_(name, book), mine: mine_(), stamp: name ? news_(name) : '', shares: together.map((x) => ({ from: x.from, id: x.id, with: x.with })) };
 }
 const shiftOf = (x) => { const o = {}; SHIFTS.forEach(([k, h]) => { o[k] = x[h] || ''; }); return o; };
 
 /* One shift from long ago, when it is opened: as it is in the Sheet (its last row, as readDesk reads them), or nothing. */
-function deskShift(id) { const l = rowsOf(SpreadsheetApp.getActive(), 'Shifts').filter((x) => x.Shift === id); return JSON.stringify(l.length ? shiftOf(l[l.length - 1]) : null); }
+function oneShift_(id, who) { const l = shiftRows_(SpreadsheetApp.getActive(), who).filter((x) => x.Shift === id); return JSON.stringify(l.length ? shiftOf(l[l.length - 1]) : null); }
+function shiftRows_(book, who) { return rowsOf_(book, who ? SL_SHIFTS : 'Shifts').filter((x) => x.Shift && (!who || same_(x['Shift Lead'], who))); }
 
-/* One change to the tabs at a time, even from two windows: the others wait for it (and one that already has it goes on). */
+/* One change to the tabs at a time, even from two windows or from the link (which has no lock of the document, only of the script): the others wait for it (and one that already has it goes on). */
 let locked = false;
-function locking(go) { if (locked) return go(); const lock = LockService.getDocumentLock(); lock.waitLock(30000); locked = true; try { return go(); } finally { locked = false; lock.releaseLock(); } }
+function locking_(go) { if (locked) return go(); const lock = LockService.getScriptLock(); lock.waitLock(30000); locked = true; try { return go(); } finally { SpreadsheetApp.flush(); locked = false; lock.releaseLock(); } }
 
 /* Only what was changed comes here: of a shift only the fields that were changed (the others in its row stay as they are), and lines of the settings. */
-function saveDesk(text) { return locking(() => saveNow(text)); }
-function saveNow(text) {
-  const { shifts, settings } = JSON.parse(text), book = SpreadsheetApp.getActive(), heads = ['Shift'].concat(SHIFTS.map((x) => x[1]));
+// (`who`: the shift lead whose desk it is, kept in tabs of their own beside the owner's; `by`: the owner, when they change it for them)
+function saveNow_(text, who, by) {
+  const { shifts, settings, was } = JSON.parse(text), owner = who || (by || Object.keys(shifts).length ? mine_() : ''); let merged = false; const book = SpreadsheetApp.getActive(), tab = who ? SL_SHIFTS : 'Shifts', heads = (who ? ['Shift Lead', 'Shift'] : ['Shift']).concat(SHIFTS.map((x) => x[1]), who ? ['Edited By'] : []);
   Object.keys(shifts).concat(Object.keys(settings)).forEach((k) => { const v = shifts[k] || { v: settings[k] }; Object.keys(v).forEach((f) => { if (String(v[f]).length > 49000) throw new Error('That is too long for one cell of a Google Sheet. Please make it shorter.'); }); });
   if (Object.keys(shifts).length) {
-    const sheet = book.getSheetByName('Shifts') || table(book, 'Shifts', heads), have = sheet.getDataRange().getDisplayValues(), order = have[0].map((h) => String(h).trim()), more = heads.filter((h) => !order.includes(h));
+    const sheet = book.getSheetByName(tab) || table_(book, tab, heads), have = sheet.getDataRange().getDisplayValues(), order = have[0].map((h) => String(h).trim()), more = heads.filter((h) => !order.includes(h));
     // a Sheet from before something was added: its column comes after the others
     if (more.length) { if (sheet.getMaxColumns() < order.length + more.length) sheet.insertColumnsAfter(sheet.getMaxColumns(), more.length); sheet.getRange(1, order.length + 1, 1, more.length).setNumberFormat('@').setValues([more]).setFontSize(9).setFontWeight('bold').setBackground('#1f2a4d').setFontColor('#ffffff'); order.push(...more); have[0].push(...more); }
-    const at = order.indexOf('Shift');
+    const at = order.indexOf('Shift'), of = order.indexOf('Shift Lead');
     Object.keys(shifts).sort().forEach((id) => {
-      let i = -1; for (let n = have.length - 1; n > 0 && i < 0; n--) if (have[n][at] === id) i = n;
+      let i = -1; for (let n = have.length - 1; n > 0 && i < 0; n--) if (have[n][at] === id && (!who || same_(have[n][of], who))) i = n;
       const put = (c, v) => sheet.getRange(i + 1, c + 1, 1, 1).setNumberFormat('@').setValues([[plain(v)]]);
-      if (i < 0) { i = have.length; have.push([]); put(at, id); }
-      order.forEach((h, c) => { const of = SHIFTS.find((x) => x[1] === h); if (of && Object.prototype.hasOwnProperty.call(shifts[id], of[0])) put(c, shifts[id][of[0]]); });
+      if (i < 0) { i = have.length; have.push([]); put(at, id); if (who) put(of, who); }
+      order.forEach((h, c) => { const f = SHIFTS.find((x) => x[1] === h); if (f && Object.prototype.hasOwnProperty.call(shifts[id], f[0])) {
+        let v = String(shifts[id][f[0]]); const w = was && was[id], now = String((have[i] || [])[c] || ''); if (w && typeof w[f[0]] === 'string' && now !== w[f[0]] && now !== v) { v = both_(f[0], w[f[0]], v, now); if (v.length > 49000) throw new Error('That is too long for one cell of a Google Sheet. Please make it shorter.'); merged = true; } put(c, v);
+      } });
+      const x = owner && share_(owner, id); if (x) { x.edits[key_(by || owner)] = Date.now(); if (by) x.by = 'Edited by ' + by + ', ' + stamp_(); props_().setProperty(shareKey_(owner, id), JSON.stringify(x)); }
+      if (who && by) put(order.indexOf('Edited By'), 'Edited by ' + by + ', ' + stamp_());
       sheet.getRange(i + 1, 1, 1, order.length).setFontSize(9).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP); sheet.setRowHeightsForced(i + 1, 1, 18);
     });
   }
+  if (who && by && !Object.keys(shifts).some((id) => { const x = share_(who, id); return x && x.with.some((n) => same_(n, by)); })) props_().setProperty('edit ' + key_(who), String(Date.now()));
+  if (who) {
+    const mine = Object.keys(settings).filter((k) => OWN_SETTINGS.test(k)); if (!mine.length) return merged ? 'merged' : true;
+    const s = book.getSheetByName(SL_SETTINGS) || table_(book, SL_SETTINGS, ['Shift Lead', 'Name', 'Value']), l = s.getDataRange().getDisplayValues();
+    mine.forEach((k) => { let i = l.findIndex((x, n) => n && same_(x[0], who) && x[1] === k); if (i < 0) { i = l.length; l.push([who, k]); } s.getRange(i + 1, 1, 1, 3).setNumberFormat('@').setValues([[plain(who), k, plain(settings[k])]]).setFontSize(9).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP); });
+    return merged ? 'merged' : true;
+  }
   Object.keys(settings).forEach((k) => {
-    const sheet = book.getSheetByName('Sources'), now = inSources(book), have = now.settings.find((x) => x[0] === k); let row = have && have[2];
+    const sheet = book.getSheetByName('Sources'), now = inSources_(book), have = now.settings.find((x) => x[0] === k); let row = have && have[2];
     if (!row) { const last = now.settings.length ? now.settings[now.settings.length - 1][2] : now.top; sheet.insertRowsAfter(last, 1); row = last + 1; }
     sheet.getRange(row, 1, 1, 2).setNumberFormat('@').setValues([[plain(k), plain(settings[k])]]).setFontSize(9); sheet.autoResizeRows(row, 1);
   });
-  return true;
+  return merged ? 'merged' : true;
 }
 
 /* This runs in the page, before the desk itself: the tabs take the place of the website it was made for. */
 function sheetStart() {
   const key = (s) => String(s || '').trim().toLowerCase(), STARTS = { huddle: 'Huddle Default', notable: 'Other Issues Default', backlog: 'Queues Backlog Default', narrative: 'EOS Narrative Wording' }, EMPTY = '(Empty)';
   const hours = [[false, false, 8, 20], [false, true, 20, 8], [true, false, 7, 19], [true, true, 19, 7]].map(([lead, pm, from, to]) => ({ lead, pm, from: from * 60, to: to * 60 }));
+  /* Whose desk this is. On the link (`link`): of the one who entered their password. In the Sheet: the owner's own, or that of a
+     shift lead they look into (`who`), which they change only after Edit. */
+  const link = window.shiftLink || null; let who = '', edit = false, stamp = '', fresh = null, cur = null, shares = [];      // (`cur`: a shift that another one shares with them, while that is open)
+  const NAMES = { data: 'deskData', shift: 'deskShift', save: 'saveDesk', endorse: 'deskEndorse', reports: 'deskReports', errors: 'deskErrors' };
+  const ask = (f, ...a) => new Promise((ok, no) => google.script.run.withSuccessHandler(ok).withFailureHandler((e) => no(new Error(String((e && e.message) || 'That didn’t work. Please try again.').replace(/^Error: /, ''))))[f](...a));
+  async function call(what, ...a) {
+    if (cur && ['data', 'save', 'endorse'].includes(what)) { a = what === 'endorse' ? [cur.from, ...a] : [cur.from, cur.id, ...a]; what = { data: 'shared', save: 'savein', endorse: 'endorsein' }[what]; }
+    if (!link) return !NAMES[what] ? ask('deskTogether', what, JSON.stringify(a)) : ask(NAMES[what], ...a, ...(['data', 'shift', 'save'].includes(what) ? [who] : []));
+    try { return await ask('deskLink', link.token, what, JSON.stringify(a)); } catch (e) {
+      if (!/desk is locked/.test(e.message)) throw e; if (what === 'news' || what === 'oops') return null; const was = link.name; if (!await window.shiftLock(was)) throw e; if (link.name === was) return call(what, ...a); setTimeout(() => window.shiftDesk.again(true), 0); throw new Error(`This is the desk of ${link.name} now.`);
+    }
+  }
   // the tabs, as the desk knows them
   function fromSheet(d) {
     const { days, hours: span, shift } = window.shiftDesk, S = d.settings;
@@ -257,7 +300,7 @@ function sheetStart() {
     const people = [...d.agents.map((x, i) => one(x, false, i + 1)), ...d.leads.map((x, i) => one(x, true, 10001 + i))], me = people.find((p) => p.lead && key(p.name) === key(S['My Name'])), messages = [];
     for (let i = 1; S[`Message ${i} Name`] || S[`Message ${i} Text`]; i++) messages.push({ id: i, name: S[`Message ${i} Name`] || `Message ${i}`, top: S[`Message ${i} Text`] || '', tasks: /^from/i.test(S[`Message ${i} Report Under It`] || '') });
     const alloc = {}; Object.entries(d.shifts).forEach(([id, x]) => { alloc[id] = allocOf(x); });
-    return { people, queues: [], counts: [], hours, notes: '', boxes: [], me: me ? me.id : 0, alloc, older: d.older || [], messages, starts: Object.fromEntries(Object.entries(STARTS).map(([k, n]) => [k, S[n] || ''])) };
+    return { people, queues: [], counts: [], hours, boxes: [], me: me ? me.id : 0, alloc, older: d.older || [], messages, starts: Object.fromEntries(Object.entries(STARTS).map(([k, n]) => [k, S[n] || ''])), notes: '', edited: d.notes || {}, fixed: !!link || !!who || !!cur, only: cur ? cur.id : '', shared: Object.fromEntries((cur || who ? [] : d.shares || []).filter((x) => key(x.from) === key(link ? link.name : d.mine)).map((x) => [x.id, x.with])), team: d.mates || [], name: cur ? cur.from : link ? link.name : who, view: !!who && !edit, link: !!link, owner: d.mine || '' };
   }
   function allocOf(x) {
     const read = (t) => { try { const e = JSON.parse(t); return e && typeof e.text === 'string' && typeof e.base === 'string' ? e : null; } catch (_) { return null; } }, a = { ...x };
@@ -268,23 +311,71 @@ function sheetStart() {
   const linesOf = (d) => { const me = d.people.find((p) => p.id === d.me), o = { 'My Name': me ? me.name : '' }; d.messages.forEach((m, i) => { o[`Message ${i + 1} Name`] = m.name; o[`Message ${i + 1} Text`] = m.top; o[`Message ${i + 1} Report Under It`] = m.tasks ? 'From Multi Queue' : 'Whole'; }); Object.entries(STARTS).forEach(([k, n]) => { o[n] = d.starts[k] || ''; }); return o; };
   let last = null;
   window.shiftStore = async (what) => {
-    if (!what) { const d = window.sheetData || await new Promise((ok, no) => google.script.run.withSuccessHandler(ok).withFailureHandler((e) => no(new Error((e && e.message) || 'Your lists didn’t open. Please try again.'))).deskData()); window.sheetData = ''; last = fromSheet(JSON.parse(d)); return { rev: 1, desk: last }; }
-    const run = (f, ...a) => new Promise((ok, no) => google.script.run.withSuccessHandler(ok).withFailureHandler((e) => no(new Error((e && e.message) || 'That didn’t open. Please try again.')))[f](...a));
+    if (what && what.at && fresh && fresh.id === what.at.id) { const k = what.at, old = last.alloc[k.id], now = allocOf(fresh.x); if (k.box && old) now[k.box] = old[k.box]; stamp = fresh.stamp; fresh = null; last = { ...last, alloc: { ...last.alloc, [k.id]: now } }; return { rev: 1, desk: last }; }
+    if (!what || what.at) { const d = window.sheetData || await call('data'), x = JSON.parse(d); window.sheetData = ''; const old = last; stamp = x.stamp || ''; last = fromSheet(x); shares = x.shares || []; people(x);
+      // (the box that is being typed in keeps what it had, so that a save still knows what was changed in it)
+      const k = what === undefined ? '' : what && what.at; if (k && old && old.alloc[k.id] && last.alloc[k.id]) last.alloc[k.id][k.box] = old.alloc[k.id][k.box]; return { rev: 1, desk: last }; }
     // a shift from long ago, opened: from the Sheet, as it is there
-    if (what.load) { const x = JSON.parse(await run('deskShift', what.load)); last = { ...last, alloc: x ? { ...last.alloc, [what.load]: allocOf(x) } : last.alloc, older: last.older.filter((id) => id !== what.load) }; return { rev: what.rev + 1, desk: last }; }
+    if (what.load) { const x = JSON.parse(await call('shift', what.load)); last = { ...last, alloc: x ? { ...last.alloc, [what.load]: allocOf(x) } : last.alloc, older: last.older.filter((id) => id !== what.load) }; return { rev: what.rev + 1, desk: last }; }
+    if (last.view) throw new Error('You are only looking. Press Edit first.');
     const desk = { ...what.desk, people: last.people }, news = (a, b) => Object.fromEntries(Object.entries(a).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(b[k]))), blank = rowOf({}), was = Object.fromEntries(Object.entries(last.alloc).map(([id, a]) => [id, rowOf(a)]));
     // of each shift only the fields that are different: what another window saved in the others stays
     const shifts = Object.fromEntries(Object.entries(desk.alloc).map(([id, a]) => [id, news(rowOf(a), was[id] || blank)]).filter(([, r]) => Object.keys(r).length));
-    const body = { shifts, settings: news(linesOf(desk), linesOf(last)) };
-    if (Object.keys(body.shifts).length || Object.keys(body.settings).length) await new Promise((ok, no) => google.script.run.withSuccessHandler(ok).withFailureHandler((e) => no(new Error((e && e.message) || 'That didn’t save. Please try again.'))).saveDesk(JSON.stringify(body)));
+    const body = { shifts, settings: news(linesOf(desk), linesOf(last)) }, two = cur || Object.keys(shifts).some((id) => desk.shared[id]);
+    if (two) body.was = Object.fromEntries(Object.entries(shifts).map(([id, f]) => [id, Object.fromEntries(Object.keys(f).map((k) => [k, (was[id] || blank)[k]]))]));
+    if (Object.keys(body.shifts).length || Object.keys(body.settings).length) { const how = await call('save', JSON.stringify(body)); if (how === 'merged') stamp = 'both'; }
     last = desk; return { rev: what.rev + 1, desk };
   };
+  // the saved reports (all of them, the newest first), and for the owner what went wrong at the shift leads'
+  window.shiftTeam = {
+    owner: !link, share: async (id, names) => { const l = JSON.parse(await call('share', id, names)); await window.shiftDesk.again(false); return l; }, endorse: async (id, text) => JSON.parse(await call('endorse', id, text)), errors: async () => JSON.parse(await call('errors')),
+    reports: async (got) => { const all = []; let from = 0; do { const x = JSON.parse(await call('reports', from)); x.rows.forEach((y) => all.push({ date: y[0], shift: y[1], name: y[2], at: y[3], n: +y[4], text: y[5] })); from = x.from; got(all, from > 2); } while (from > 2); }
+  };
+  /* The shift leads at the right, the open desk first. On the link another name asks for its password; in the Sheet the owner looks into it. */
+  const row = document.createElement('div'), note = document.createElement('div'), make = (text, cls, go) => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = text; b.onclick = go; return b; }; row.className = 'desk-sls'; row.setAttribute('role', 'group'); row.setAttribute('aria-label', 'Shift Leads'); note.className = 'desk-note'; note.hidden = true; document.querySelector('.sd-tabs').after(row); document.getElementById('sdBody').before(note);
+  let turning = false; const turn = async (go) => { if (turning) return; turning = true; try { if (await window.shiftDesk.flush()) await go(); } finally { turning = false; } }, look = (name, on) => turn(async () => { who = name; edit = on; await window.shiftDesk.again(true); });
+  const label = (id) => { const [d, h] = id.split(' '); return `${h === 'PM' ? 'GY' : 'AM'}, ${new Date(`${d}T00:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' })}`; }, join = (x) => turn(async () => { cur = x; who = ''; edit = false; await window.shiftDesk.again(true); });
+  // many names go in a line of their own under the tabs
+  function low() { row.classList.remove('low'); if (!row.hidden && row.scrollWidth > row.clientWidth + 1) row.classList.add('low'); } addEventListener('resize', low); document.fonts.ready.then(low);
+  let lists = null; function people(d) {
+    lists = d;
+    const own = link ? link.name : d.mine, open = link ? link.name : who || d.mine, all = [...new Set([own, ...d.team].filter(Boolean))].filter((n, i, l) => l.findIndex((x) => key(x) === key(n)) === i), short = (n) => { if (n === 'SL Test') return n; const f = n.split(/\s+/)[0]; return all.filter((x) => key(x.split(/\s+/)[0]) === key(f)).length > 1 ? n : f; };
+    const given = shares.filter((x) => key(x.from) !== key(own)).map((x) => { const on = !!cur && key(cur.from) === key(x.from) && cur.id === x.id, b = make(`${short(x.from)}’s ${label(x.id)}`, `chip together${on ? ' on' : ''}`, () => { if (!on) join({ from: x.from, id: x.id }); }); b.title = `${x.from} shares this shift with you`; b.setAttribute('aria-pressed', String(on)); return b; });
+    row.hidden = all.length < 2; row.replaceChildren(...all.map((n) => { const on = !cur && key(n) === key(open), b = make(short(n), `chip${on ? ' on' : link && key(n) !== key(own) ? ' shut' : ''}`, () => { if (on) return; if (cur && key(n) === key(own)) return join(null); if (!link) cur = null; if (link) turn(() => lock(n, true)); else look(key(n) === key(d.mine) ? '' : n, false); }); b.title = on || key(n) === key(own) ? n : link ? `${n}: opens with their password` : `Look into the desk of ${n}`; b.setAttribute('aria-pressed', String(on)); return b; })); if (given.length) row.firstChild.after(...given); low();
+    document.getElementById('shiftDesk').classList.toggle('sd-view', !!who && !edit); note.hidden = !who && !cur; if (cur) { note.textContent = `You and ${cur.from} work on this shift together.`; return; } const t = document.createElement('span'); t.textContent = edit ? `You are changing the desk of ${who}. They see your name on what you change.` : `This is the desk of ${who}. You are only looking.`; note.replaceChildren(t, make(edit ? 'Done' : 'Edit', 'btn sm', () => look(who, !edit)));
+  }
+  // another desk on the link: the one before is closed, and its password is needed again
+  async function lock(to, back) { const was = link.token; if (!await window.shiftLock(to, back)) return; if (was !== link.token) ask('deskLink', was, 'out', '[]').catch(() => {}); cur = null; await window.shiftDesk.again(true); }
+  let used = Date.now(), told = 0, away = false, pinged = Date.now(), box = ''; ['pointerdown', 'keydown', 'input'].forEach((k) => document.addEventListener(k, () => { used = Date.now(); }, true));
+  // where they are typing, for the others on the same shift
+  const boxAt = () => { const a = document.activeElement, p = a && a.tagName === 'TEXTAREA' && !a.readOnly && a.closest('.sd-pg'), m = p && /pg-(\w+)/.exec(p.className); return m && m[1] !== 'send' ? m[1] : ''; }, openId = () => (window.shiftDesk.openId ? window.shiftDesk.openId() : ''), mates = () => !!cur || shares.some((x) => x.id === openId());
+  function typingAt(l) { document.querySelectorAll('.sd-pg.held').forEach((p) => { p.classList.remove('held'); const a = p.querySelector('textarea'); a.readOnly = false; p.querySelector('.sd-held').remove(); }); l.forEach(([n, k]) => { const p = document.querySelector(`.sd-pg.pg-${k}`), a = p && p.querySelector('textarea'); if (!a || p.classList.contains('held') || document.activeElement === a) return; a.readOnly = true; p.classList.add('held'); const s = document.createElement('span'); s.className = 'sd-held'; s.textContent = `${n === 'SL Test' ? n : n.split(/\s+/)[0]} is typing here`; p.querySelector('.sd-h').append(s); }); }
+  async function hear() {
+    const lately = used > told; told = Date.now(); box = boxAt(); const x = JSON.parse(await call(link && lately ? 'stay' : 'news', cur ? cur.from : '', cur ? cur.id : openId(), box, stamp) || 'null'); if (!x) return; fresh = x.row ? { id: cur ? cur.id : openId(), x: x.row, stamp: x.stamp } : null;
+    if (JSON.stringify(x.shares) !== JSON.stringify(shares)) { const more = x.shares.find((y) => key(y.from) !== key(link ? link.name : lists.mine) && !shares.some((z) => z.from === y.from && z.id === y.id)); shares = x.shares; people({ ...lists, shares }); if (more) window.bbvToast(`${more.from} shares the ${label(more.id)} shift with you.`); }
+    const mine = stamp.split(' ')[0]; if (x.stamp !== stamp && await window.shiftDesk.again(false) && !cur && link && x.stamp.split(' ')[0] !== mine) window.bbvToast(`${lists.mine || 'The owner of the Sheet'} changed something in your desk.`); fresh = null; typingAt(x.typing);
+  }
+  // Each minute: is the desk still in use, and has somebody else changed something in it. With others on the same shift, every 3 seconds, and slower when nobody touches it.
+  setInterval(async () => {
+    if (away || turning || who || !lists || (link && !document.getElementById('deskIn').hidden)) return; const near = mates() ? (Date.now() - used < 180000 ? window.shiftNear : 5 * window.shiftNear) : window.shiftMinute; if (Date.now() - pinged < near && !(link && Date.now() - used > window.shiftIdle)) return; away = true; pinged = Date.now();
+    try {
+      if (link && Date.now() - used > window.shiftIdle) { await window.shiftDesk.flush(); const name = link.name; ask('deskLink', link.token, 'out', '[]').catch(() => {}); away = false; await lock(name); used = Date.now(); return; }
+      if (!document.hidden || used > told) await hear();
+    } catch (e) { if (cur && /not shared with you/.test(e.message)) { cur = null; window.bbvToast('That shift is not shared with you anymore.'); await window.shiftDesk.again(true); } /* else the next minute again */ } finally { away = false; }
+  }, Math.min(1000, window.shiftNear));
+  // the others see at once where somebody begins to type
+  document.addEventListener('focusin', () => { if (mates() && boxAt() && boxAt() !== box) pinged = 0; });
+  if (link) {
+    // what goes wrong in the page is told to the owner (never what is typed)
+    const oops = (m) => { if (m) call('oops', 'Using the page', String(m)).catch(() => {}); }; addEventListener('error', (e) => oops(e.message)); addEventListener('unhandledrejection', (e) => oops(e.reason && e.reason.message));
+  }
   window.bbvToast = (msg, bad) => { let t = document.querySelector('.cart-toast'); if (!t) { t = document.createElement('div'); t.className = 'cart-toast'; t.setAttribute('role', 'status'); document.body.append(t); } t.textContent = msg; t.classList.toggle('bad', !!bad); t.classList.add('on'); clearTimeout(window.bbvToast.t); window.bbvToast.t = setTimeout(() => t.classList.remove('on'), 3200); };
   // Minimize: the window becomes a small bar over the desk, which stays as it is underneath (as wide as it was, so
   // nothing in it moves), and the button on the bar brings it back
-  const host = google.script.host, down = document.createElement('button'), bar = document.createElement('div'), up = document.createElement('button'); let was = null;
+  const host = link ? null : google.script.host, down = document.createElement('button'), bar = document.createElement('div'), up = document.createElement('button'); let was = null;
   down.type = up.type = 'button'; down.className = 'btn ghost sm desk-down'; down.textContent = 'Minimize'; bar.className = 'desk-bar'; bar.hidden = true; up.className = 'btn sm'; up.textContent = 'Open Shift Desk'; bar.append(up); document.body.append(down, bar);
-  down.onclick = () => { was = { w: innerWidth, h: innerHeight, y: scrollY }; document.body.style.width = `${document.body.clientWidth}px`; document.documentElement.classList.add('desk-small'); bar.hidden = false; host.setHeight(52); host.setWidth(240); up.focus(); if (host.editor) host.editor.focus(); };
+  if (link) { down.textContent = 'Lock'; down.classList.add('desk-lock'); }
+  down.onclick = () => { if (link) return turn(() => { ask('deskLink', link.token, 'out', '[]').catch(() => {}); return lock(link.name); }); was = { w: innerWidth, h: innerHeight, y: scrollY }; document.body.style.width = `${document.body.clientWidth}px`; document.documentElement.classList.add('desk-small'); bar.hidden = false; host.setHeight(52); host.setWidth(240); up.focus(); if (host.editor) host.editor.focus(); };
   up.onclick = () => { host.setWidth(was.w); host.setHeight(was.h); const back = () => { if (innerWidth < was.w - 20 && tries++ < 40) return setTimeout(back, 25); document.documentElement.classList.remove('desk-small'); document.body.style.width = ''; bar.hidden = true; scrollTo(0, was.y); down.focus({ preventScroll: true }); }; let tries = 0; back(); };
   // the gear: which of the two designs. It is kept in the settings, and only how it looks changes.
   const gear = document.createElement('div'), cog = document.createElement('button'), looks = document.createElement('div'), title = document.createElement('b'), LOOKS = [['', 'First Design'], ['look-book', 'Notebook Design']];
@@ -292,12 +383,23 @@ function sheetStart() {
   gear.className = 'desk-gear'; cog.type = 'button'; cog.className = 'btn ghost sm'; cog.title = 'Settings'; cog.setAttribute('aria-label', 'Settings'); cog.setAttribute('aria-expanded', 'false'); looks.className = 'desk-looks'; looks.hidden = true; title.textContent = 'Design';
   cog.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M10 2h4l.6 2.700 1.900.8L18.900 4l2.900 2.900-1.500 2.400.8 1.900L23.500 12v0l-2.400.8-.8 1.900 1.500 2.400-2.900 2.900-2.400-1.500-1.900.8L14 22h-4l-.6-2.700-1.900-.8L5.100 20l-2.900-2.900 1.500-2.400-.8-1.900L.5 12l2.400-.8.8-1.900L2.200 6.900 5.100 4l2.400 1.500 1.900-.8zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></svg>';
   const wear = (cls) => { document.documentElement.classList.toggle('look-book', cls === 'look-book'); [...looks.querySelectorAll('button')].forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.look === cls))); }, close = () => { looks.hidden = true; cog.setAttribute('aria-expanded', 'false'); };
-  looks.append(title, ...LOOKS.map(([cls, name]) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost sm'; b.dataset.look = cls; b.textContent = name; b.onclick = () => { wear(cls); close(); cog.focus(); google.script.run.withFailureHandler(() => window.bbvToast('That design is on now, but it wasn’t kept for the next time.', true)).saveDesk(JSON.stringify({ shifts: {}, settings: { Design: name } })); }; return b; }));
+  looks.append(title, ...LOOKS.map(([cls, name]) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost sm'; b.dataset.look = cls; b.textContent = name; b.onclick = () => { wear(cls); close(); cog.focus(); const s = JSON.stringify({ shifts: {}, settings: { Design: name } }); (link ? call('save', s) : ask('saveDesk', s)).catch(() => window.bbvToast('That design is on now, but it wasn’t kept for the next time.', true)); }; return b; }));
+  // passwords: a shift lead changes their own; the owner gives a new code to one who forgot theirs
+  const pass = document.createElement('b'); pass.textContent = link ? 'Password' : 'Shift Leads'; looks.append(pass, make(link ? 'Change Password' : 'Reset SL Passwords', 'btn ghost sm', () => { close(); if (link) changing(); else ask('openAccess').catch((e) => window.bbvToast(e.message, true)); }));
+  function changing() {
+    const back = document.createElement('div'), form = document.createElement('form'), h = document.createElement('h2'), said = document.createElement('p'), acts = document.createElement('div'), end = () => { back.remove(); document.removeEventListener('keydown', esc); cog.focus(); }, esc = (e) => { if (e.key === 'Escape') end(); };
+    const [old, one, two] = [['Your Password Now', 'current-password'], ['New Password (8 Or More)', 'new-password'], ['New Password Again', 'new-password']].map(([t, auto]) => { const l = document.createElement('label'), i = document.createElement('input'); i.type = 'password'; i.maxLength = 200; i.autocomplete = auto; l.append(t, i); form.append(l); return i; }), go = make('Change Password', 'btn', null), stop = make('Close', 'btn ghost', end), forgot = document.createElement('p');
+    back.className = 'sd desk-pass'; back.setAttribute('role', 'dialog'); back.setAttribute('aria-modal', 'true'); back.setAttribute('aria-label', 'Change Password'); h.textContent = 'Change Password'; said.setAttribute('role', 'alert'); said.className = 'bad'; forgot.textContent = `Forgot it? Ask ${lists.mine || 'the owner'} for a new code. Your work stays.`; go.type = 'submit'; acts.append(go, stop); form.prepend(h); form.append(said, acts, forgot); back.append(form); document.body.append(back); document.addEventListener('keydown', esc); old.focus();
+    form.onsubmit = async (e) => {
+      e.preventDefault(); const no = (t, i) => { said.textContent = t; i.focus(); }; if (!old.value) return no('Enter the password you have now.', old); if (one.value.length < 8) return no('Your new password needs 8 letters or numbers, or more.', one); if (one.value !== two.value) return no('The two new passwords are not the same.', two); if (one.value === old.value) return no('Choose another one than you have now.', one);
+      go.disabled = true; said.textContent = ''; try { await call('password', old.value, one.value); end(); window.bbvToast('Your password is changed.'); } catch (x) { go.disabled = false; no(x.message, old); }
+    };
+  }
   gear.append(cog, looks); document.body.append(gear); wear(mine === 'First Design' ? '' : 'look-book');
   cog.onclick = () => { looks.hidden = !looks.hidden; cog.setAttribute('aria-expanded', String(!looks.hidden)); }; document.addEventListener('pointerdown', (e) => { if (!gear.contains(e.target)) close(); }); document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !looks.hidden) { close(); cog.focus(); } });
   // the corner: it follows the pointer, also where Google puts the window in the middle again at every size, and since
   // the pointer can't leave the screen the window can't either. The size is kept for the next time.
-  const grip = document.createElement('div'); grip.className = 'desk-grip'; grip.title = 'Drag To Resize'; document.body.append(grip); let held = null, next = 0;
+  const grip = document.createElement('div'); grip.className = 'desk-grip'; grip.title = 'Drag To Resize'; if (!link) document.body.append(grip); let held = null, next = 0;
   grip.onpointerdown = (e) => { e.preventDefault(); grip.setPointerCapture(e.pointerId); held = { x: innerWidth - e.clientX, y: innerHeight - e.clientY, w: 0, h: 0 }; };
   grip.onpointermove = (e) => { if (!held) return; held.w = Math.round(Math.max(700, Math.min(3800, e.clientX + held.x))); held.h = Math.round(Math.max(420, Math.min(2100, e.clientY + held.y))); if (!next) next = requestAnimationFrame(() => { next = 0; if (held && held.w) { host.setWidth(held.w); host.setHeight(held.h); } }); };
   grip.onpointerup = grip.onpointercancel = () => { const s = held; held = null; if (!s || !s.w) return; host.setWidth(s.w); host.setHeight(s.h); google.script.run.withFailureHandler(() => {}).saveDesk(JSON.stringify({ shifts: {}, settings: { [window.sizeName]: `${s.w} x ${s.h}` } })); };
@@ -322,8 +424,275 @@ input::placeholder, textarea::placeholder { color: #a2adc6; } input:focus, selec
 .sd { padding: 10px 12px 16px; } .sd-top { position: absolute; z-index: 2; top: 10px; right: 124px; pointer-events: none; } .desk-down { position: absolute; z-index: 2; top: 10px; right: 14px; } .chips { display: flex; gap: 6px; } .chip.on { background: var(--acc-fill); color: #fff; }
 .desk-bar { position: fixed; z-index: 9999; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--bg); } .desk-bar[hidden], .desk-looks[hidden] { display: none; }
 .desk-grip { position: fixed; z-index: 50; right: 0; bottom: 0; width: 28px; height: 28px; cursor: nwse-resize; touch-action: none; background: linear-gradient(135deg, transparent 50%, var(--acc-fill) 50%); } .desk-grip::after { content: ''; position: absolute; right: 5px; bottom: 5px; width: 8px; height: 8px; border: solid #fff; border-width: 0 2px 2px 0; } html.desk-small { overflow: hidden; } .me-empty { padding: 12px; }
+.desk-sls { position: absolute; z-index: 3; top: 10px; right: 272px; display: flex; gap: 2px; max-width: calc(100% - 980px); padding: 2px; border-radius: 10px; background: rgba(10, 20, 46, .72); box-shadow: 0 0 0 1px var(--line-2); overflow-x: auto; scrollbar-width: none; } .desk-sls.low { position: static; justify-self: start; flex-wrap: wrap; width: max-content; max-width: 100%; margin: 6px 0; } .desk-sls[hidden], .desk-note[hidden] { display: none; }
+.desk-sls .chip { flex: none; min-height: 28px; padding: 0 11px; border-radius: 8px; background: none; font-size: .8125rem; } .desk-sls .chip:hover { background: rgba(255, 255, 255, .1); } .desk-sls .chip.on { background: linear-gradient(180deg, #4f779e, #325883); } .desk-sls .shut::before { content: '🔒'; font-size: .6875rem; }
+.desk-sls .together::before { content: '👥'; font-size: .75rem; } .sd-held { position: relative; z-index: 3; flex: none; order: 9; padding: 3px 8px; border-radius: 6px; background: #ffe9a8; color: #5b3b00; font: 600 .75rem/1.2 var(--font); } .sd-pg.held textarea { opacity: .6; }
+.desk-pass { position: fixed; z-index: 60; inset: 0; display: grid; place-items: center; padding: 16px; background: rgba(8, 14, 34, .72); } .desk-pass form { display: grid; gap: 12px; width: min(400px, 100%); padding: 20px 22px; border-radius: 12px; background: #1b315b; box-shadow: 0 0 0 1px rgba(222, 188, 118, .7), 0 14px 40px rgba(0, 0, 0, .6); } .desk-pass h2, .desk-pass p { margin: 0; } .desk-pass p { font-size: .8125rem; color: var(--muted); } .desk-pass .bad { color: #ffc2b5; font-size: .875rem; font-weight: 600; } .desk-pass .bad:empty { display: none; } .desk-pass label { font-weight: 600; font-size: .875rem; } .desk-pass input { display: block; width: 100%; min-height: 42px; margin-top: 4px; padding: 8px 12px; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: #26345a; } .desk-pass div { display: flex; gap: 8px; }
+.desk-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 0 0 8px; padding: 6px 12px; border-radius: 8px; background: #fcefc2; color: #33260a; font-size: .875rem; font-weight: 600; } .sd-view .sd-change { display: none !important; }
+@media (max-width: 1360px) { .sd-tabs { flex-wrap: wrap; } .desk-sls { position: static; justify-self: start; max-width: 100%; margin: 6px 0 0; width: max-content; } }
+@media (max-width: 760px) { .sd-tabs { margin-top: 42px; } }
 `;
 
 /*:DESK:*/
 // Words as they are: never a formula.
 function plain(v) { const t = v == null ? '' : String(v); return /^[=+']/.test(t) ? "'" + t : t; }
+
+/* ---- The shift leads' own desks. What each types is kept in tabs of its own beside the owner's. Everybody reads the saved
+   endorsement reports, and nobody changes them. */
+const SL_SHIFTS = 'SL Shifts', SL_SETTINGS = 'SL Settings', REPORTS = 'Daily Endorsement Reports', ERRORS = 'SL Errors', REPORTS_HEADS = ['Date', 'Shift', 'Shift Lead', 'Saved', 'Version', 'Endorsement Report'], ERRORS_HEADS = ['When', 'Shift Lead', 'What They Were Doing', 'Message'];
+const OWN_SETTINGS = /^(Message \d+ (Name|Text|Report Under It)|Huddle Default|Other Issues Default|Queues Backlog Default|EOS Narrative Wording|Design)$/;
+const IDLE = 5 * 3600000, TRIES = 8, REST = 15 * 60000, CODE_DAYS = 7, LOCKED = 'Your desk is locked. Please enter your password.';
+function key_(name) { return String(name || '').trim().toLowerCase().replace(/\s+/g, ' '); }
+function same_(a, b) { return !!key_(a) && key_(a) === key_(b); }
+function props_() { return PropertiesService.getScriptProperties(); }
+function stamp_() { return Utilities.formatDate(new Date(), SpreadsheetApp.getActive().getSpreadsheetTimeZone(), 'MMM d, yyyy, h:mm a'); }
+function leads_(book) { return inSources_(book || SpreadsheetApp.getActive()).people.filter((x) => /^shift lead$/i.test(String(x.Role || '').trim()) && !/^inactive$/i.test(String(x.Status || '').trim())).map((x) => x['Full Name'].trim()); }
+/* SL Test: a desk to try everything with, as a shift lead has it. It is nobody in the lists, so no report counts it; the login shows it only
+   while it has a code or a password, and what it saves is seen by itself and the owner only. */
+const TEST = 'SL Test';
+function names_(book) { return leads_(book).concat(access_(TEST) ? [TEST] : []); }
+function mates_(name, book) { return names_(book).filter((n) => !same_(n, name) && (same_(n, TEST) ? same_(name, mine_()) : !same_(name, TEST) || same_(n, mine_()))); }
+// the shift lead whose Sheet this is: their desk is the one in the Shifts tab, also when they open the link
+function mine_() { const p = props_().getProperty('owner'); if (p) return p; const x = inSources_(SpreadsheetApp.getActive()).settings.find((s) => s[0] === 'My Name'); return x ? String(x[1]).trim() : ''; }
+
+/* A finished report goes under the others. Saved again it is a new version, and the one before stays. */
+function endorse_(name, id, text, by) {
+  const m = /^(\d{4}-\d\d-\d\d) (AM|PM)$/.exec(String(id)), t = String(text || ''); if (!name) throw new Error('Choose your name first, at Shift Lead.'); if (!m || !t.trim()) throw new Error('There is no report to save yet.'); if (t.length > 49000) throw new Error('That report is too long to save. Please make it shorter.');
+  return locking_(() => {
+    const x = share_(name, id), names = [name].concat(x ? x.with.filter((n) => !same_(n, TEST) && (x.edits[key_(n)] || same_(n, by))) : []).join(' + '), book = SpreadsheetApp.getActive(), s = book.getSheetByName(REPORTS) || table_(book, REPORTS, REPORTS_HEADS), half = m[2] === 'PM' ? 'GY' : 'AM', l = s.getDataRange().getDisplayValues(); let n = 0, last = '';
+    l.forEach((x, i) => { if (i && x[0] === m[1] && x[1] === half && same_(x[2].split(' + ')[0], name)) { n = Math.max(n, +x[4] || 0); last = x[5]; } });
+    if (n && last === t) return JSON.stringify({ version: n, same: true });
+    s.getRange(l.length + 1, 1, 1, 6).setNumberFormat('@').setValues([[m[1], half, plain(names), stamp_(), String(n + 1), plain(t)]]).setFontSize(9).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP); s.setRowHeightsForced(l.length + 1, 1, 18);
+    return JSON.stringify({ version: n + 1 });
+  });
+}
+// the newest first, 200 at a time: `before` is the row where the last ones ended
+function reports_(before, name) {
+  const s = SpreadsheetApp.getActive().getSheetByName(REPORTS), end = Math.min(s ? s.getLastRow() : 0, +before > 1 ? +before - 1 : Infinity), from = Math.max(2, end - 199); if (end < 2) return JSON.stringify({ rows: [], from: 2 });
+  return JSON.stringify({ rows: s.getRange(from, 1, end - from + 1, 6).getDisplayValues().reverse().filter((x) => !same_(x[2].split(' + ')[0], TEST) || same_(name, TEST) || same_(name, mine_())), from: from });
+}
+
+/* ---- Two or more on one shift. Who shares keeps the shift in their own desk; the others get only that one, with their own
+   password, until some hours after the shift. `edits`: when each of them last changed something. */
+function shareKey_(from, id) { return 'share ' + key_(from) + ' | ' + id; }
+function shares_() { const all = props_().getProperties(), now = Date.now(); return Object.keys(all).filter((k) => /^share /.test(k)).map((k) => JSON.parse(all[k])).filter((x) => x.until > now); }
+function share_(from, id) { const x = JSON.parse(props_().getProperty(shareKey_(from, id)) || 'null'); return x && x.until > Date.now() ? x : null; }
+function shareWith_(name, id, names) {
+  const m = /^(\d{4}-\d\d-\d\d) (AM|PM)$/.exec(String(id)); if (!m) throw new Error('Open a shift first.');
+  const who = mates_(name).filter((n) => (names || []).some((x) => same_(x, n))), p = props_(), now = Date.now();
+  locking_(() => {
+    const all = p.getProperties(); Object.keys(all).forEach((k) => { if (/^share /.test(k) && JSON.parse(all[k]).until < now) p.deleteProperty(k); });
+    if (!who.length) { p.deleteProperty(shareKey_(name, id)); return; }
+    const over = Utilities.parseDate(m[1] + ' 19:00', SpreadsheetApp.getActive().getSpreadsheetTimeZone(), 'yyyy-MM-dd HH:mm').getTime() + (m[2] === 'PM' ? 12 : 0) * 3600000 + 3 * 3600000, was = share_(name, id);
+    p.setProperty(shareKey_(name, id), JSON.stringify({ from: name, id: id, with: who, until: over > now ? over : now + 12 * 3600000, edits: (was && was.edits) || {} }));
+  });
+  return JSON.stringify(who);
+}
+function allowed_(name, from, id) { const x = share_(from, id); if (!x || !x.with.some((n) => same_(n, name))) throw new Error('This shift is not shared with you anymore.'); return x; }
+// has somebody else changed something in what this one has open
+function news_(name, from, id) {
+  const last = (x) => Math.max(0, ...Object.keys(x.edits).filter((k) => k !== key_(name)).map((k) => x.edits[k])); if (from) return String(last(allowed_(name, from, id)));
+  return [props_().getProperty('edit ' + key_(name)) || ''].concat(shares_().filter((x) => same_(x.from, name)).map(last)).join(' ');
+}
+function together_(name, what, a) {
+  const from = String(a[0] || ''), id = String(a[1] || ''), at = () => (same_(from, mine_()) ? '' : from);
+  if (what === 'share') return shareWith_(name, a[0], a[1]);
+  if (what === 'shared') {
+    allowed_(name, from, id); const d = forLink_(from), own = forLink_(name); // (the shift is theirs, the messages stay each one's own)
+    Object.keys(d.settings).forEach((k) => { if (/^(Message |Design$)/.test(k)) delete d.settings[k]; }); Object.keys(own.settings).forEach((k) => { if (/^(Message |Design$)/.test(k)) d.settings[k] = own.settings[k]; });
+    if (!d.shifts[id] && d.older.includes(id)) d.shifts[id] = JSON.parse(oneShift_(id, at())); const o = {}; if (d.shifts[id]) o[id] = d.shifts[id]; d.shifts = o; d.notes = d.notes[id] ? { [id]: d.notes[id] } : {}; d.older = []; d.shares = own.shares; d.mine = own.mine; d.stamp = news_(name, from, id); return JSON.stringify(d);
+  }
+  if (what === 'savein') { allowed_(name, from, id); const b = clean_(a[2]), only = {}; if (b.shifts[id]) only[id] = b.shifts[id]; return locking_(() => { allowed_(name, from, id); return saveNow_(JSON.stringify({ shifts: only, settings: {}, was: b.was }), at(), name); }); }
+  if (what === 'endorsein') { allowed_(name, from, id); return endorse_(from, id, a[2], name); }
+  if (what === 'news') {
+    // where each of them is typing: kept for half a minute, and told to the others
+    const all = shares_().filter((x) => same_(x.from, name) || x.with.some((n) => same_(n, name))), cur = all.filter((x) => (from ? same_(x.from, from) && x.id === id : same_(x.from, name) && x.id === id))[0], c = CacheService.getScriptCache(), now = Date.now(), typing = []; if (from && !cur) allowed_(name, from, id);
+    if (cur) { const k = shareKey_(cur.from, cur.id); [cur.from].concat(cur.with).forEach((n) => { const mine = same_(n, name), kk = k + ' ' + key_(n); if (mine) { if (a[2]) c.put(kk, String(a[2]).slice(0, 12) + ' ' + now, 60); else c.remove(kk); return; } const m = /^(\w+) (\d+)$/.exec(c.get(kk) || ''); if (m && now - m[2] < 30000) typing.push([n, m[1]]); }); }
+    // what is new comes with it, only this one shift (`a[3]`: what they have)
+    const stamp = news_(name, from, id), row = cur && stamp !== a[3] ? JSON.parse(oneShift_(id, same_(cur.from, mine_()) ? '' : cur.from)) : undefined; return JSON.stringify({ stamp: stamp, row: row, shares: all.map((x) => ({ from: x.from, id: x.id, with: x.with })), typing: typing });
+  }
+  throw new Error('That is not possible here.');
+}
+/* Two changed the same box at the same moment: both keep their lines. `was`: how it was before mine; `now`: what the other one saved. */
+function both_(k, was, mine, now) {
+  if (['edit', 'ends', 'narr', 'slides'].includes(k)) {
+    let m, n, w; try { m = JSON.parse(mine || 'null'); n = JSON.parse(now || 'null'); w = JSON.parse(was || 'null'); } catch (e) { return mine; } if (!m || !n) return mine;
+    return JSON.stringify(k === 'slides' ? Object.assign({}, n, m, { f: Object.assign({}, n.f, m.f), first: Object.assign({}, n.first, m.first) }) : { base: m.base, text: lines_(w ? w.text : m.base, m.text, n.text) });
+  }
+  return [mine, now].includes('(Empty)') ? mine : lines_(was, mine, now);
+}
+function lines_(was, mine, now) {
+  const W = String(was).split('\n'), M = String(mine).split('\n'), out = String(now).split('\n').filter((x) => !x.trim() || M.includes(x) || !W.includes(x)); let at = 0;
+  M.forEach((x) => { const i = out.indexOf(x); if (i >= 0) { at = i + 1; return; } if (x.trim() && !W.includes(x)) { out.splice(at, 0, x); at++; } }); return out.join('\n').replace(/^\n+/, '');
+}
+
+/* What went wrong at a shift lead's: who, when, at what, and the message. Never what they typed. */
+function error_(who, doing, message) {
+  try {
+    const c = CacheService.getScriptCache(), k = 'errors ' + key_(who), n = +(c.get(k) || 0); if (n >= 20) return; c.put(k, String(n + 1), 3600);
+    locking_(() => {
+      const book = SpreadsheetApp.getActive(), s = book.getSheetByName(ERRORS) || table_(book, ERRORS, ERRORS_HEADS), row = s.getLastRow() + 1;
+      s.getRange(row, 1, 1, 4).setNumberFormat('@').setValues([[stamp_(), plain(who), plain(String(doing).slice(0, 80)), plain(String(message).slice(0, 500))]]).setFontSize(9); if (row > 600) s.deleteRows(2, 100);
+    });
+  } catch (e) { console.log(e.message); }
+}
+
+/* ---- Passwords. Only a scrambled form is kept, so nobody can read one, not even the owner of the Sheet. */
+function hash_(salt, word) { let h = String(word); for (let i = 0; i < 150; i++) h = Utilities.base64Encode(Utilities.computeHmacSha256Signature(h + word, salt, Utilities.Charset.UTF_8)); return h; }
+function short_(token) { return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, token, Utilities.Charset.UTF_8)); }
+function access_(name) { return JSON.parse(props_().getProperty('sl ' + key_(name)) || 'null'); }
+function putAccess_(name, x) { if (x) props_().setProperty('sl ' + key_(name), JSON.stringify(x)); else props_().deleteProperty('sl ' + key_(name)); }
+// a code or password that is right; too many wrong ones, and this name has to wait
+function check_(name, word, isCode) {
+  const x = access_(name), now = Date.now(), min = (n) => n + (n === 1 ? ' minute' : ' minutes'); if (!x) throw new Error('This name has no access yet. Ask ' + (mine_() || 'the owner') + ' for a code.');
+  if (x.rest > now) throw new Error('Too many wrong tries. Please try again in ' + min(Math.ceil((x.rest - now) / 60000)) + '.');
+  const w = isCode ? String(word).toUpperCase().replace(/[^A-Z0-9]/g, '') : String(word), at = isCode ? x.code : x; if (!isCode && !x.hash) throw new Error('There is no password for this name yet. Use your code to make one.');
+  if (isCode && x.code && x.code.until < now) throw new Error('This code is too old. Ask ' + (mine_() || 'the owner') + ' for a new one.');
+  if (at && at.hash && w && w.length <= 200 && hash_(at.salt, w) === at.hash) { x.wrong = 0; return x; }
+  x.wrong = (x.wrong || 0) + 1; const full = x.wrong >= TRIES; if (full) { x.wrong = 0; x.rest = now + REST; } putAccess_(name, x); if (full) error_(name, 'Entering the password', 'Wrong ' + TRIES + ' times. This name waits ' + min(REST / 60000) + '.');
+  throw new Error(full ? 'Too many wrong tries. Please try again in ' + min(REST / 60000) + '.' : isCode ? 'That code is not right. A code works only once.' : 'That password is not right.');
+}
+// who has this desk open: every use of it begins the 5 hours again (`quiet`: one that is not by hand)
+function who_(token, quiet) {
+  const k = 's ' + short_(String(token || '')), s = JSON.parse(props_().getProperty(k) || 'null'), now = Date.now(), x = s && access_(s.who);
+  if (!s || !x || x.v !== s.v || now - s.at > IDLE) { if (s) props_().deleteProperty(k); throw new Error(LOCKED); }
+  if (!quiet && now - s.at > 60000) { s.at = now; props_().setProperty(k, JSON.stringify(s)); } return s.who;
+}
+
+/* ---- The link: the page for the shift leads, and the only functions that work from there. */
+function doGet() {
+  let open = false; try { SpreadsheetApp.getUi(); open = true; } catch (e) { open = false; }
+  // it opens only when the owner's functions are closed to it
+  if (open || typeof pagesKept === 'function') return HtmlService.createHtmlOutput('<p style="font:16px Arial,sans-serif;padding:24px">Shift Desk is not ready yet. The Page Search code in the Sheet has to be updated first.</p>').setTitle('Shift Desk');
+  const safe = (x) => JSON.stringify(x).replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, '');
+  return HtmlService.createHtmlOutput(LOGIN_PAGE.replace('/*:NAMES:*/', () => 'window.deskNames = ' + safe(names_()) + '; window.deskOwner = ' + safe(mine_()) + ';(' + loginStart + ')();')).setTitle('Shift Desk').addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+/* A name with its password, or with its code and the password they choose. `have`: the page is there already and needs only what is in it. */
+function deskIn(name, word, code, have) {
+  const who = names_().find((x) => same_(x, name)); if (!who) throw new Error('Choose your name first.');
+  const token = locking_(() => {
+    const p = props_(), now = Date.now(); let x;
+    if (code) { if (String(word).length < 8 || String(word).length > 200) throw new Error('Your password needs 8 letters or numbers, or more.'); x = check_(who, code, true); x.salt = Utilities.getUuid(); x.hash = hash_(x.salt, String(word)); x.code = null; x.v = (x.v || 0) + 1; }
+    else x = check_(who, word, false);
+    x.last = now; x.rest = 0; putAccess_(who, x); const all = p.getProperties(); Object.keys(all).forEach((k) => { if (/^s /.test(k) && now - JSON.parse(all[k]).at > IDLE) p.deleteProperty(k); });
+    const t = Utilities.getUuid() + Utilities.getUuid(); p.setProperty('s ' + short_(t), JSON.stringify({ who: who, v: x.v, at: now })); return t;
+  });
+  return JSON.stringify({ token: token, name: who, parts: linkParts_(who, have) });
+}
+// another password, by somebody who knows the one they have. Every other page that is open with the old one is locked
+function newPassword_(name, token, old, word) {
+  if (String(word).length < 8 || String(word).length > 200) throw new Error('Your password needs 8 letters or numbers, or more.');
+  return locking_(() => { const x = check_(name, old, false), k = 's ' + short_(String(token)); x.salt = Utilities.getUuid(); x.hash = hash_(x.salt, String(word)); x.v = (x.v || 0) + 1; x.code = null; putAccess_(name, x); props_().setProperty(k, JSON.stringify({ who: name, v: x.v, at: Date.now() })); return true; });
+}
+function deskBack(token) { const who = who_(token); return JSON.stringify({ token: token, name: who, parts: linkParts_(who) }); }
+function linkParts_(who, have) { const d = forLink_(who); return have ? { data: JSON.stringify(d) } : parts_(d, true); }
+// their desk, with nothing in it they don't need: no e-mail addresses, and none of the owner's own settings
+function forLink_(who) {
+  if (!names_().some((x) => same_(x, who))) throw new Error(LOCKED);
+  const d = readDesk_(same_(who, mine_()) ? '' : who), few = (x) => { const o = {}; ['Full Name', 'Role', 'SF Name', 'Shift', 'AM/PM', 'Schedule', 'Team', 'Task', 'Slack Name', 'Status'].forEach((h) => { o[h] = x[h] || ''; }); return o; };
+  Object.keys(d.settings).forEach((k) => { if (!OWN_SETTINGS.test(k)) delete d.settings[k]; }); d.settings['My Name'] = who; d.agents = d.agents.map(few); d.leads = d.leads.map(few); return d;
+}
+// what comes from the link: only shifts, only the boxes there are, and only the settings that are their own
+function clean_(text) {
+  const b = JSON.parse(text), shifts = {}, was = {}, settings = {}, boxes = (x) => { const o = {}; SHIFTS.forEach(([k]) => { if (x && typeof x[k] === 'string') o[k] = x[k]; }); return o; };
+  Object.keys(b.shifts || {}).slice(0, 10).forEach((id) => { if (/^\d{4}-\d\d-\d\d (AM|PM)$/.test(id)) { shifts[id] = boxes(b.shifts[id]); if (b.was && b.was[id]) was[id] = boxes(b.was[id]); } });
+  Object.keys(b.settings || {}).slice(0, 60).forEach((k) => { if (OWN_SETTINGS.test(k)) settings[k] = String(b.settings[k]); }); return { shifts: shifts, settings: settings, was: was };
+}
+function deskLink(token, what, args) {
+  const name = who_(token, what === 'news'), who = same_(name, mine_()) ? '' : name, a = JSON.parse(args || '[]');
+  const can = {
+    data: () => JSON.stringify(forLink_(name)), shift: () => oneShift_(String(a[0]), who), endorse: () => endorse_(name, a[0], a[1]), reports: () => reports_(a[0], name), share: () => together_(name, what, a), shared: () => together_(name, what, a), savein: () => together_(name, what, a), endorsein: () => together_(name, what, a), news: () => together_(name, 'news', a), stay: () => together_(name, 'news', a),
+    save: () => { const b = clean_(a[0]); return locking_(() => saveNow_(JSON.stringify(b), who)); },
+    password: () => newPassword_(name, token, a[0], a[1]), oops: () => { error_(name, a[0], a[1]); return true; }, out: () => { props_().deleteProperty('s ' + short_(String(token))); return true; }
+  }, doing = { data: 'Opening the desk', shift: 'Opening an older shift', save: 'Saving what was typed', share: 'Sharing a shift', shared: 'Opening a shared shift', savein: 'Saving in a shared shift', endorsein: 'Saving the endorsement report', endorse: 'Saving the endorsement report', reports: 'Opening Daily Endorsement Reports' };
+  if (!Object.prototype.hasOwnProperty.call(can, what)) throw new Error('That is not possible here.');
+  try { return can[what](); } catch (e) { if (doing[what] && e.message !== LOCKED && !/not shared with you/.test(e.message)) error_(name, doing[what], e.message); throw e; }
+}
+
+/* The page of the link: a name and a password, then the desk comes. It also comes back over the desk when that is locked. */
+const LOGIN_PAGE = `<!doctype html><html><head><meta charset="utf-8"><style>
+  #deskIn { position: fixed; z-index: 9000; inset: 0; display: grid; place-items: center; overflow: auto; padding: 16px; background: radial-gradient(circle at 50% 30%, #2a4675, #0e1630 70%); font: 600 15px/1.4 "Segoe UI", system-ui, Roboto, Arial, sans-serif; color: #2a2114; } #deskIn[hidden] { display: none; }
+  #deskIn, #deskIn * { box-sizing: border-box; } #deskIn form { width: min(480px, 100%); padding: 26px 30px; border: 6px solid #7a532f; border-radius: 14px; background: #f7efdf; box-shadow: 0 14px 50px rgba(0, 0, 0, .6); }
+  #deskIn h1 { margin: 0 0 4px; font: 700 25px/1.2 "Segoe UI", system-ui, Arial, sans-serif; color: #1f2a4d; } #deskIn p { margin: 0 0 14px; font-weight: 400; } #deskIn label { display: block; margin: 12px 0 0; }
+  #deskIn select, #deskIn input { display: block; width: 100%; min-height: 46px; margin-top: 5px; padding: 8px 12px; border: 1px solid #b48a52; border-radius: 8px; background: #fff; color: #1d2233; font: 500 16px "Segoe UI", system-ui, Arial, sans-serif; } #deskIn :focus-visible { outline: 3px solid #2f5583; outline-offset: 1px; }
+  #deskIn button { cursor: pointer; } #deskGo { width: 100%; min-height: 48px; margin-top: 20px; border: 1px solid #b98c3b; border-radius: 8px; background: linear-gradient(#f8dc92, #e0ad4c); color: #2b1d05; font: 700 17px "Segoe UI", system-ui, Arial, sans-serif; } #deskGo:disabled { opacity: .6; }
+  #deskIn .plain { min-height: 36px; padding: 0; border: 0; background: none; color: #24508a; font: 600 15px "Segoe UI", system-ui, Arial, sans-serif; text-decoration: underline; } #deskSay { min-height: 21px; margin: 12px 0 0 !important; color: #9a2b16; font-weight: 600 !important; } #deskIn .foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; margin-top: 6px; } #deskIn .small { margin: 10px 0 0; color: #6a5638; font-size: 13.5px; } #deskIn [hidden] { display: none; }
+</style></head><body style="margin:0;background:#0e1630">
+<div id="deskIn"><form autocomplete="on"><h1>Shift Desk</h1><p id="deskHow"></p>
+  <label>Shift Lead<select id="deskName"></select></label>
+  <label id="deskCodeRow" hidden>Your Code<input id="deskCode" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+  <label><span id="deskWordName">Password</span><input id="deskWord" type="password" maxlength="200" autocomplete="current-password"></label>
+  <label id="deskAgainRow" hidden>Type Your New Password Again<input id="deskAgain" type="password" maxlength="200" autocomplete="new-password"></label>
+  <p id="deskSay" role="alert"></p><button id="deskGo">Open My Desk</button>
+  <div class="foot"><button type="button" class="plain" id="deskFirst"></button><button type="button" class="plain" id="deskNo" hidden>Back To My Desk</button></div>
+  <p class="small">It locks after 5 hours with no activity.</p></form></div>
+<script>/*:NAMES:*/</script></body></html>`;
+function loginStart() {
+  const at = (id) => document.getElementById(id), box = at('deskIn'), name = at('deskName'), code = at('deskCode'), word = at('deskWord'), again = at('deskAgain'), go = at('deskGo'), say = (t) => { at('deskSay').textContent = t; };
+  let first = false, waiting = null; const call = (f, ...a) => new Promise((ok, no) => google.script.run.withSuccessHandler((t) => ok(JSON.parse(t))).withFailureHandler((e) => no(new Error(String((e && e.message) || 'That didn’t work. Please try again.').replace(/^Error: /, ''))))[f](...a));
+  // kept in this browser, so a page that is opened again needs no password until the 5 hours are over (a browser that keeps nothing asks each time)
+  const keep = (v) => { try { if (v) localStorage.setItem('shiftDesk', v); else localStorage.removeItem('shiftDesk'); } catch (_) { } }, kept = () => { try { return localStorage.getItem('shiftDesk'); } catch (_) { return ''; } };
+  name.append(...['Choose Your Name', ...window.deskNames].map((n, i) => { const o = document.createElement('option'); o.value = i ? n : ''; o.textContent = n; return o; }));
+  const mode = (on) => { first = on; at('deskCodeRow').hidden = at('deskAgainRow').hidden = !on; at('deskHow').textContent = on ? `Enter the code from ${window.deskOwner || 'the owner'}, then choose your own password.` : 'Choose your name and enter your password.'; at('deskWordName').textContent = on ? 'Your New Password (8 Or More)' : 'Password'; word.autocomplete = on ? 'new-password' : 'current-password'; at('deskFirst').textContent = on ? 'I Have A Password' : 'First Time, Or Forgot It'; say(''); };
+  at('deskFirst').onclick = () => { mode(!first); (first ? code : word).focus(); }; mode(false);
+  const start = (j) => {
+    keep(j.token); box.hidden = true; code.value = word.value = again.value = ''; const p = j.parts; window.sheetData = p.data;
+    if (window.shiftLink) { Object.assign(window.shiftLink, { token: j.token, name: j.name }); return; }
+    window.shiftLink = { token: j.token, name: j.name }; const s = document.createElement('style'), a = document.createElement('script'), b = document.createElement('script'), m = document.createElement('div');
+    s.textContent = p.style; document.head.append(s); document.body.style.cssText = ''; m.innerHTML = p.body; document.body.append(...m.childNodes); a.textContent = p.start; b.textContent = p.code; document.body.append(a, b);
+  };
+  box.querySelector('form').onsubmit = async (e) => {
+    e.preventDefault(); if (go.disabled) return; if (!name.value) { say('Choose your name first.'); return name.focus(); } if (first && !code.value.trim()) { say('Enter your code.'); return code.focus(); } if (!word.value) { say('Enter your password.'); return word.focus(); }
+    if (first && word.value.length < 8) { say('Your password needs 8 letters or numbers, or more.'); return word.focus(); } if (first && word.value !== again.value) { say('The two passwords are not the same.'); return again.focus(); }
+    go.disabled = true; go.textContent = 'Opening…'; say(''); try { start(await call('deskIn', name.value, word.value, first ? code.value : '', !!window.shiftLink)); mode(false); if (waiting) { const f = waiting; waiting = null; f(true); } } catch (x) { say(x.message); word.select(); } go.disabled = false; go.textContent = 'Open My Desk';
+  };
+  // the desk asks for a password again: after 5 hours, with Lock, or for another name (`back`: they may change their mind)
+  window.shiftLock = (to, back) => { if (waiting) waiting(false); mode(false); name.value = to || ''; word.value = ''; at('deskNo').hidden = !back; if (!back) keep(''); box.hidden = false; (name.value ? word : name).focus(); return new Promise((ok) => { waiting = ok; }); };
+  at('deskNo').onclick = () => { box.hidden = true; const f = waiting; waiting = null; if (f) f(false); };
+  if (kept()) { go.disabled = true; go.textContent = 'Opening…'; call('deskBack', kept()).then(start, (x) => { if (/locked/i.test(x.message)) keep(''); else say(x.message); }).finally(() => { go.disabled = false; go.textContent = 'Open My Desk'; }); }
+}
+
+/* ---- SL Access: the codes. A code is shown once, works once and for 7 days, and makes room for a password only its owner knows. */
+function openAccess() {
+  ownerOnly_(); const names = accessList(); if (!props_().getProperty('owner') && mine_()) props_().setProperty('owner', mine_());
+  SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(ACCESS_PAGE.replace('/*:NAMES:*/', () => 'window.now = ' + names.replace(/</g, '\\u003c') + ';')).setWidth(620).setHeight(520), 'SL Access');
+}
+function accessList() {
+  ownerOnly_(); const tz = SpreadsheetApp.getActive().getSpreadsheetTimeZone(), day = (n) => Utilities.formatDate(new Date(n), tz, 'MMM d, h:mm a'), now = Date.now();
+  return JSON.stringify({ mine: mine_(), list: leads_().concat([TEST]).map((n) => { const x = access_(n); return { name: n, on: !!x, is: !x ? 'No Access Yet' : x.code ? (x.code.until < now ? 'Code Too Old' : 'Code Not Used Yet, Works Until ' + day(x.code.until)) : 'Ready' + (x.last ? ', Last Opened ' + day(x.last) : '') }; }) });
+}
+function accessCode(name) {
+  ownerOnly_(); const who = leads_().concat([TEST]).find((x) => same_(x, name)); if (!who) throw new Error('That name is not an active Shift Lead in your Sources tab.'); if (!props_().getProperty('owner')) { if (!mine_()) throw new Error('Choose your own name first, at You Are.'); props_().setProperty('owner', mine_()); }
+  const abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let code = ''; while (code.length < 8) Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + Utilities.getUuid()).forEach((b) => { const n = b & 255; if (n < 248 && code.length < 8) code += abc[n % 31]; });
+  locking_(() => { const x = access_(who), salt = Utilities.getUuid(); putAccess_(who, { v: ((x && x.v) || 0) + 1, code: { salt: salt, hash: hash_(salt, code), until: Date.now() + CODE_DAYS * 86400000 } }); });
+  return JSON.stringify({ name: who, code: code.slice(0, 4) + '-' + code.slice(4), now: JSON.parse(accessList()) });
+}
+function accessRemove(name) { ownerOnly_(); locking_(() => putAccess_(name, null)); return accessList(); }
+function accessMine(name) {
+  ownerOnly_(); const who = leads_().find((x) => same_(x, name)); if (!who) throw new Error('That name is not an active Shift Lead in your Sources tab.');
+  if (!same_(who, mine_())) { if (access_(who)) throw new Error(who + ' has a code or a password already. Remove that first, or their password would open your desk.'); if (access_(mine_())) throw new Error('Remove the access of ' + mine_() + ' first.'); props_().setProperty('owner', who); } return accessList();
+}
+const ACCESS_PAGE = `<style>
+  body { margin: 0; font: 14px/1.45 Arial, sans-serif; color: #202124; } p { margin: 0 0 12px; } select { padding: 6px; font: inherit; } table { width: 100%; border-collapse: collapse; } td { padding: 8px 6px; border-top: 1px solid #dadce0; } td:last-child { text-align: right; white-space: nowrap; } small { display: block; color: #5f6368; font-size: 13px; }
+  button { padding: 7px 12px; border: 0; border-radius: 4px; background: #1a56c4; color: #fff; font: bold 13px Arial, sans-serif; cursor: pointer; } button.ghost { background: #e8eaed; color: #202124; } button:disabled { opacity: .5; }
+  #new { margin: 0 0 14px; padding: 12px; border-radius: 6px; background: #fdf3d6; } #new b { display: block; margin: 4px 0; font: bold 26px monospace; letter-spacing: 2px; } #new[hidden] { display: none; } #say { color: #b3261e; } #say:empty { display: none; }
+</style>
+<p>Give each shift lead their code. They open the link, choose their name, enter the code and make their own password. You never see it.</p>
+<p><label>You Are <select id="mine"></select></label></p><div id="new" hidden></div><p id="say" role="alert"></p><table id="list"></table>
+<script>/*:NAMES:*/
+  const at = (id) => document.getElementById(id), el = (tag, text, cls) => { const n = document.createElement(tag); if (text) n.textContent = text; if (cls) n.className = cls; return n; };
+  const run = (f, name, then) => { document.querySelectorAll('button, select').forEach((b) => { b.disabled = true; }); at('say').textContent = ''; google.script.run.withSuccessHandler((t) => { then(JSON.parse(t)); }).withFailureHandler((e) => { at('say').textContent = e.message; draw(); })[f](name); };
+  function show(r) {
+    now = r.now; draw(); const b = at('new'), c = el('button', 'Copy'); c.onclick = () => { const a = el('textarea'); a.value = 'Your Shift Desk code: ' + r.code + '. Open the link, choose your name, then click First Time, Or Forgot It. The code works once, for 7 days.'; document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); c.textContent = 'Copied'; };
+    b.replaceChildren(el('span', 'Code for ' + r.name + '. It is shown only now, so copy it before you close this.'), el('b', r.code), c); b.hidden = false; b.scrollIntoView();
+  }
+  function draw() {
+    at('mine').replaceChildren(...['', ...now.list.map((x) => x.name).filter((n) => n !== 'SL Test')].map((n) => { const o = el('option', n || 'Choose Your Name'); o.value = n; o.selected = n.toLowerCase() === now.mine.toLowerCase(); return o; })); at('mine').disabled = false; at('mine').onchange = (e) => run('accessMine', e.target.value, (r) => { now = r; draw(); });
+    at('list').replaceChildren(...now.list.map((x) => {
+      const r = el('tr'), n = el('td'), b = el('td'), mine = x.name.toLowerCase() === now.mine.toLowerCase(), code = el('button', x.on ? 'Reset' : 'Create Code', x.on ? 'ghost' : ''); n.append(x.name + (mine ? ' (You)' : x.name === 'SL Test' ? ' (To Try It Yourself)' : ''), el('small', x.is)); b.append(code); let sure = false;
+      code.onclick = () => { if (x.on && !sure) { sure = true; code.textContent = 'Yes, New Code'; code.className = ''; return; } run('accessCode', x.name, show); };
+      if (x.on) { const off = el('button', 'Remove', 'ghost'); let yes = false; off.onclick = () => { if (!yes) { yes = true; off.textContent = 'Yes, Remove'; off.className = ''; return; } run('accessRemove', x.name, (r) => { now = r; draw(); }); }; b.append(' ', off); } r.append(n, b); return r;
+    }));
+  }
+  draw();
+</script>`;
