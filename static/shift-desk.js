@@ -420,7 +420,7 @@
       const done = btn('Save Endorsement', 'sm sd-done', async () => { if (done.disabled || !await flush()) return; done.disabled = true; say('Saving…'); try { const x = report(desk, v, typed), k = await team.endorse(id, endorse(desk, v, now(), x).text); saved = null; say('Saved'); toast(k.same ? `Nothing is new since version ${k.version}, so that one stays.` : `Saved in Daily Endorsement Reports${k.version > 1 ? `, version ${k.version}` : ''}.`); } catch (e) { say('Not Saved', true); toast(e.message, true); } done.disabled = false; });
       done.title = 'Everybody can read it in Daily Endorsement Reports'; tabs.append(done);
       // others of the shift leads in this one shift: each with their own password, and only until some hours after it
-      if (!desk.only && desk.team.length) { const on = (desk.shared[id] || []), sh = btn(on.length ? `Shared With ${on.map((n) => (n === 'SL Test' ? n : n.split(/\s+/)[0])).join(', ')}` : 'Share This Shift', 'sm sd-share', async () => { if (await flush()) sharing(id, on); }); tabs.append(sh); }
+      if (!desk.only && desk.team.length) { const on = (desk.shared[id] || []), sh = btn(on.length ? `Shared With ${on.map((n) => (n === 'SL Test' ? n : n.split(/\s+/)[0])).join(', ')}` : 'Share This Shift', 'sm sd-share', async () => { if (await flush()) sharing(id, desk.shared[id] || []); }); tabs.append(sh); }
     }
     if (desk.edited && desk.edited[id]) body.append(el('p', 'sd-by', `${desk.edited[id]}.`));
     // what is made follows every letter that is typed

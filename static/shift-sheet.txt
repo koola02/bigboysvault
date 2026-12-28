@@ -328,7 +328,7 @@ function sheetStart() {
   };
   // the saved reports (all of them, the newest first), and for the owner what went wrong at the shift leads'
   window.shiftTeam = {
-    owner: !link, share: async (id, names) => { const l = JSON.parse(await call('share', id, names)); await window.shiftDesk.again(false); return l; }, endorse: async (id, text) => JSON.parse(await call('endorse', id, text)), errors: async () => JSON.parse(await call('errors')),
+    owner: !link, share: async (id, names) => { const l = JSON.parse(await call('share', id, names)), me = link ? link.name : lists.mine; shares = shares.filter((x) => key(x.from) !== key(me) || x.id !== id).concat(l.length ? [{ from: me, id, with: l }] : []); ownShares(); return l; }, endorse: async (id, text) => JSON.parse(await call('endorse', id, text)), errors: async () => JSON.parse(await call('errors')),
     reports: async (got) => { const all = []; let from = 0; do { const x = JSON.parse(await call('reports', from)); x.rows.forEach((y) => all.push({ date: y[0], shift: y[1], name: y[2], at: y[3], n: +y[4], text: y[5] })); from = x.from; got(all, from > 2); } while (from > 2); }
   };
   /* The shift leads at the right, the open desk first. On the link another name asks for its password; in the Sheet the owner looks into it. */
@@ -350,9 +350,11 @@ function sheetStart() {
   // where they are typing, for the others on the same shift
   const boxAt = () => { const a = document.activeElement, p = a && a.tagName === 'TEXTAREA' && !a.readOnly && a.closest('.sd-pg'), m = p && /pg-(\w+)/.exec(p.className); return m && m[1] !== 'send' ? m[1] : ''; }, openId = () => (window.shiftDesk.openId ? window.shiftDesk.openId() : ''), mates = () => !!cur || shares.some((x) => x.id === openId());
   function typingAt(l) { document.querySelectorAll('.sd-pg.held').forEach((p) => { p.classList.remove('held'); const a = p.querySelector('textarea'); a.readOnly = false; p.querySelector('.sd-held').remove(); }); l.forEach(([n, k]) => { const p = document.querySelector(`.sd-pg.pg-${k}`), a = p && p.querySelector('textarea'); if (!a || p.classList.contains('held') || document.activeElement === a) return; a.readOnly = true; p.classList.add('held'); const s = document.createElement('span'); s.className = 'sd-held'; s.textContent = `${n === 'SL Test' ? n : n.split(/\s+/)[0]} is typing here`; p.querySelector('.sd-h').append(s); }); }
+  // who works on each of their own shifts, in the desk that is open, at once (so the window to share knows who is ticked)
+  function ownShares() { if (!last || !last.shared || cur || who) return; const me = key(link ? link.name : lists.mine); Object.keys(last.shared).forEach((id) => { delete last.shared[id]; }); shares.forEach((x) => { if (key(x.from) === me) last.shared[x.id] = x.with; }); }
   async function hear() {
     const lately = used > told; told = Date.now(); box = boxAt(); const x = JSON.parse(await call(link && lately ? 'stay' : 'news', cur ? cur.from : '', cur ? cur.id : openId(), box, stamp) || 'null'); if (!x) return; fresh = x.row ? { id: cur ? cur.id : openId(), x: x.row, stamp: x.stamp } : null;
-    if (JSON.stringify(x.shares) !== JSON.stringify(shares)) { const more = x.shares.find((y) => key(y.from) !== key(link ? link.name : lists.mine) && !shares.some((z) => z.from === y.from && z.id === y.id)); shares = x.shares; people({ ...lists, shares }); if (more) window.bbvToast(`${more.from} shares the ${label(more.id)} shift with you.`); }
+    if (JSON.stringify(x.shares) !== JSON.stringify(shares)) { const more = x.shares.find((y) => key(y.from) !== key(link ? link.name : lists.mine) && !shares.some((z) => z.from === y.from && z.id === y.id)); shares = x.shares; ownShares(); people({ ...lists, shares }); if (more) window.bbvToast(`${more.from} shares the ${label(more.id)} shift with you.`); }
     const mine = stamp.split(' ')[0]; if (x.stamp !== stamp && await window.shiftDesk.again(false) && !cur && link && x.stamp.split(' ')[0] !== mine) window.bbvToast(`${lists.mine || 'The owner of the Sheet'} changed something in your desk.`); fresh = null; typingAt(x.typing);
   }
   // Each minute: is the desk still in use, and has somebody else changed something in it. With others on the same shift, every 3 seconds, and slower when nobody touches it.
