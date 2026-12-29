@@ -384,7 +384,7 @@ function sheetStart() {
   setInterval(async () => {
     if (away || turning || who || !lists || (link && !document.getElementById('deskIn').hidden)) return; const close = mates() || window.shiftDesk.chatting(), near = (close ? window.shiftNear : window.shiftMinute) * (Date.now() - used < 180000 ? 1 : close ? 5 : 3); if (Date.now() - pinged < near && !(link && Date.now() - used > window.shiftIdle)) return; away = true; pinged = Date.now();
     try {
-      if (link && Date.now() - used > window.shiftIdle) { await window.shiftDesk.flush(); const name = link.name; ask('deskLink', link.token, 'out', '[]').catch(() => {}); away = false; await lock(name); used = Date.now(); return; }
+      if (link && Date.now() - used > window.shiftIdle) { await window.shiftDesk.flush(); const name = link.name; ask('deskLink', link.token, 'out', '["idle"]').catch(() => {}); away = false; await lock(name); used = Date.now(); return; }
       if (!document.hidden || used > told) await hear();
     } catch (e) { if (cur && /not shared with you/.test(e.message)) { cur = null; window.bbvToast('That shift is not shared with you anymore.'); await window.shiftDesk.again(true); } /* else the next minute again */ } finally { away = false; }
   }, Math.min(500, window.shiftNear));
@@ -771,24 +771,46 @@ function doGet() {
   return HtmlService.createHtmlOutput(LOGIN_PAGE.replace('/*:NAMES:*/', () => 'window.deskNames = ' + safe(names_()) + '; window.deskOwner = ' + safe(mine_()) + ';(' + loginStart + ')();')).setTitle('Shift Desk').addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 /* A name with its password, or with its code and the password they choose. `have`: the page is there already and needs only what is in it. */
+// one more page that has a desk open. `back`: the key this login comes back with after a refresh
+function begin_(p, who, v, back) { const t = Utilities.getUuid() + Utilities.getUuid(); p.setProperty('s ' + short_(t), JSON.stringify({ who: who, v: v, at: Date.now(), b: back ? short_(back) : '' })); return t; }
+// the pages that are still open; what is older than the 5 hours is thrown away, with the keys nobody can come back with any more
+function open_(p) {
+  const all = p.getProperties(), now = Date.now(), list = []; Object.keys(all).forEach((k) => { if (!/^s /.test(k)) return; const s = JSON.parse(all[k]); if (now - s.at > IDLE) p.deleteProperty(k); else list.push(s); });
+  Object.keys(all).forEach((k) => { if (/^b /.test(k) && !list.some((s) => s.b === k.slice(2))) p.deleteProperty(k); }); return list;
+}
+// a mark of the Google account that has the page open (never who it is); nothing when Google doesn't tell
+function visitor_() { try { const k = Session.getTemporaryActiveUserKey(); return k ? short_('visitor ' + k) : ''; } catch (e) { return ''; } }
+// after a refresh: the key stands in the address of the page, so it is worth nothing in another Google account, and nothing after Logout or the 5 hours
+function back_(key) {
+  return locking_(() => {
+    const p = props_(), b = JSON.parse(p.getProperty('b ' + short_(key)) || 'null'), u = visitor_(); if (!b || !u || b.u !== u) throw new Error(LOCKED);
+    const s = open_(p).filter((x) => x.b === short_(key)).find((x) => { const a = access_(x.who); return a && a.v === x.v; }); if (!s) throw new Error(LOCKED);
+    return { token: begin_(p, s.who, s.v, key), name: s.who };
+  });
+}
+// Logout ends every page of this login; a page that was only left open ends alone
+function out_(token, alone) {
+  return locking_(() => { const p = props_(), k = 's ' + short_(String(token)), s = JSON.parse(p.getProperty(k) || 'null'); p.deleteProperty(k); if (!s || !s.b || alone) return true;
+    const all = p.getProperties(); Object.keys(all).forEach((x) => { if (/^s /.test(x) && JSON.parse(all[x]).b === s.b) p.deleteProperty(x); }); p.deleteProperty('b ' + s.b); return true; });
+}
 function deskIn(name, word, code, have) { return quick_(() => deskIn_(name, word, code, have)); }
 function deskIn_(name, word, code, have) {
   const who = names_().find((x) => same_(x, name)); if (!who) throw new Error('Choose your name first.');
-  const token = locking_(() => {
+  let back = ''; const token = locking_(() => {
     const p = props_(), now = Date.now(); let x;
     if (code) { if (String(word).length < 8 || String(word).length > 200) throw new Error('Your password needs 8 letters or numbers, or more.'); x = check_(who, code, true); x.salt = Utilities.getUuid(); x.hash = hash_(x.salt, String(word)); x.code = null; x.v = (x.v || 0) + 1; }
     else x = check_(who, word, false);
-    x.last = now; x.rest = 0; putAccess_(who, x); const all = p.getProperties(); Object.keys(all).forEach((k) => { if (/^s /.test(k) && now - JSON.parse(all[k]).at > IDLE) p.deleteProperty(k); });
-    const t = Utilities.getUuid() + Utilities.getUuid(); p.setProperty('s ' + short_(t), JSON.stringify({ who: who, v: x.v, at: now })); return t;
+    x.last = now; x.rest = 0; putAccess_(who, x); open_(p); const u = visitor_(); if (u) { back = 'b-' + Utilities.getUuid() + Utilities.getUuid(); p.setProperty('b ' + short_(back), JSON.stringify({ u: u })); }
+    return begin_(p, who, x.v, back);
   });
-  return JSON.stringify({ token: token, name: who, parts: linkParts_(who, have) });
+  return JSON.stringify({ token: token, name: who, back: back, parts: linkParts_(who, have) });
 }
 // another password, by somebody who knows the one they have. Every other page that is open with the old one is locked
 function newPassword_(name, token, old, word) {
   if (String(word).length < 8 || String(word).length > 200) throw new Error('Your password needs 8 letters or numbers, or more.');
-  return locking_(() => { const x = check_(name, old, false), k = 's ' + short_(String(token)); x.salt = Utilities.getUuid(); x.hash = hash_(x.salt, String(word)); x.v = (x.v || 0) + 1; x.code = null; putAccess_(name, x); props_().setProperty(k, JSON.stringify({ who: name, v: x.v, at: Date.now() })); return true; });
+  return locking_(() => { const x = check_(name, old, false), k = 's ' + short_(String(token)); x.salt = Utilities.getUuid(); x.hash = hash_(x.salt, String(word)); x.v = (x.v || 0) + 1; x.code = null; putAccess_(name, x); const s = JSON.parse(props_().getProperty(k) || 'null') || {}; props_().setProperty(k, JSON.stringify({ who: name, v: x.v, at: Date.now(), b: s.b || '' })); return true; });
 }
-function deskBack(token) { return quick_(() => { const who = who_(token); return JSON.stringify({ token: token, name: who, parts: linkParts_(who) }); }); }
+function deskBack(token) { return quick_(() => { const key = /^b-/.test(String(token)) ? String(token) : '', x = key ? back_(key) : { token: token, name: who_(token) }; return JSON.stringify({ token: x.token, name: x.name, back: key, parts: linkParts_(x.name) }); }); }
 function linkParts_(who, have) { const d = forLink_(who); return have ? { data: JSON.stringify(d) } : parts_(d, true); }
 // their desk, with nothing in it they don't need: no e-mail addresses, and none of the owner's own settings
 function forLink_(who) {
@@ -808,7 +830,7 @@ function deskLink_(token, what, args) {
   const can = {
     data: () => JSON.stringify(forLink_(name)), shift: () => oneShift_(String(a[0]), who), endorse: () => endorse_(name, a[0], a[1]), reports: () => reports_(a[0], name), share: () => together_(name, what, a), shared: () => together_(name, what, a), savein: () => together_(name, what, a), endorsein: () => together_(name, what, a), mail: () => together_(name, what, a), sendmail: () => together_(name, what, a), photo: () => together_(name, what, a), react: () => together_(name, what, a), unsend: () => together_(name, what, a), amend: () => together_(name, what, a), seen: () => together_(name, what, a), group: () => together_(name, what, a), notes: () => together_(name, what, a), savenotes: () => together_(name, what, a), pad: () => together_(name, what, a), savepad: () => together_(name, what, a), padphoto: () => together_(name, what, a), faces: () => together_(name, what, a), saveface: () => together_(name, what, a), links: () => together_(name, what, a), savelink: () => together_(name, what, a), faqs: () => together_(name, what, a), savefaq: () => together_(name, what, a), news: () => together_(name, 'news', a), stay: () => together_(name, 'news', a),
     save: () => { const b = clean_(a[0]); return locking_(() => saveNow_(JSON.stringify(b), who)); },
-    password: () => newPassword_(name, token, a[0], a[1]), oops: () => { error_(name, a[0], a[1]); return true; }, out: () => { props_().deleteProperty('s ' + short_(String(token))); return true; }
+    password: () => newPassword_(name, token, a[0], a[1]), oops: () => { error_(name, a[0], a[1]); return true; }, out: () => out_(token, a[0] === 'idle')
   }, doing = { data: 'Opening the desk', shift: 'Opening an older shift', save: 'Saving what was typed', share: 'Sharing a shift', shared: 'Opening a shared shift', savein: 'Saving in a shared shift', endorsein: 'Saving the endorsement report', endorse: 'Saving the endorsement report', reports: 'Opening Daily Endorsement Reports', notes: 'Opening their notes', savenotes: 'Saving their notes', pad: 'Opening their notes', savepad: 'Saving their notes', padphoto: 'Opening a photo', saveface: 'Saving their picture', links: 'Opening Links', savelink: 'Saving a link', faqs: 'Opening How Tos And FAQs', savefaq: 'Saving a question', mail: 'Opening Messages', sendmail: 'Sending a message', photo: 'Opening a photo', react: 'Adding an emoji', unsend: 'Deleting a message', amend: 'Editing a message', group: 'Saving a group' };
   if (!Object.prototype.hasOwnProperty.call(can, what)) throw new Error('That is not possible here.');
   try { return can[what](); } catch (e) { if (doing[what] && e.message !== LOCKED && !/not shared with you/.test(e.message)) error_(name, doing[what], e.message); throw e; }
@@ -821,9 +843,9 @@ const LOGIN_PAGE = `<!doctype html><html><head><meta charset="utf-8"><style>
   #deskIn h1 { margin: 0 0 4px; font: 700 25px/1.2 "Segoe UI", system-ui, Arial, sans-serif; color: #1f2a4d; } #deskIn p { margin: 0 0 14px; font-weight: 400; } #deskIn label { display: block; margin: 12px 0 0; }
   #deskIn select, #deskIn input { display: block; width: 100%; min-height: 46px; margin-top: 5px; padding: 8px 12px; border: 1px solid #b48a52; border-radius: 8px; background: #fff; color: #1d2233; font: 500 16px "Segoe UI", system-ui, Arial, sans-serif; } #deskIn :focus-visible { outline: 3px solid #2f5583; outline-offset: 1px; }
   #deskIn button { cursor: pointer; } #deskGo { width: 100%; min-height: 48px; margin-top: 20px; border: 1px solid #b98c3b; border-radius: 8px; background: linear-gradient(#f8dc92, #e0ad4c); color: #2b1d05; font: 700 17px "Segoe UI", system-ui, Arial, sans-serif; } #deskGo:disabled { opacity: .6; }
-  #deskIn .plain { min-height: 36px; padding: 0; border: 0; background: none; color: #24508a; font: 600 15px "Segoe UI", system-ui, Arial, sans-serif; text-decoration: underline; } #deskSay { min-height: 21px; margin: 12px 0 0 !important; color: #9a2b16; font-weight: 600 !important; } #deskIn .foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; margin-top: 6px; } #deskIn .small { margin: 10px 0 0; color: #6a5638; font-size: 13.5px; } #deskIn [hidden] { display: none; }
+  #deskIn .plain { min-height: 36px; padding: 0; border: 0; background: none; color: #24508a; font: 600 15px "Segoe UI", system-ui, Arial, sans-serif; text-decoration: underline; } #deskSay { min-height: 21px; margin: 12px 0 0 !important; color: #9a2b16; font-weight: 600 !important; } #deskIn .foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; margin-top: 6px; } #deskIn .small { margin: 10px 0 0; color: #6a5638; font-size: 13.5px; } #deskIn [hidden], #deskIn.wait form > :not(h1):not(#deskWait), #deskIn:not(.wait) #deskWait { display: none; }
 </style></head><body style="margin:0;background:#0e1630">
-<div id="deskIn"><form autocomplete="on"><h1>Shift Desk</h1><p id="deskHow"></p>
+<div id="deskIn" class="wait"><form autocomplete="on"><h1>Shift Desk</h1><p id="deskWait" role="status">Opening Your Desk…</p><p id="deskHow"></p>
   <label>Shift Lead<select id="deskName"></select></label>
   <label id="deskCodeRow" hidden>Your Code<input id="deskCode" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
   <label><span id="deskWordName">Password</span><input id="deskWord" type="password" maxlength="200" autocomplete="current-password"></label>
@@ -837,11 +859,13 @@ function loginStart() {
   let first = false, waiting = null, asked = null; const call = (f, ...a) => new Promise((ok, no) => google.script.run.withSuccessHandler((t) => ok(JSON.parse(t))).withFailureHandler((e) => no(new Error(String((e && e.message) || 'That didn’t work. Please try again.').replace(/^Error: /, ''))))[f](...a));
   // kept in this browser, so a page that is opened again needs no password until the 5 hours are over (a browser that keeps nothing asks each time)
   const keep = (v) => { try { if (v) localStorage.setItem('shiftDesk', v); else localStorage.removeItem('shiftDesk'); } catch (_) { } }, kept = () => { try { return localStorage.getItem('shiftDesk'); } catch (_) { return ''; } };
+  // and in the address of this tab too, for a browser that keeps nothing for a page of Google: a key that works in this Google account only
+  const mark = (v) => { try { google.script.history.replace({}, null, v); } catch (_) { } }, marked = () => new Promise((ok) => { try { setTimeout(() => ok(''), 2000); google.script.url.getLocation((l) => ok(/^b-/.test((l && l.hash) || '') ? l.hash : '')); } catch (_) { ok(''); } });
   name.append(...['Choose Your Name', ...window.deskNames].map((n, i) => { const o = document.createElement('option'); o.value = i ? n : ''; o.textContent = n; return o; }));
   const mode = (on) => { first = on; at('deskCodeRow').hidden = at('deskAgainRow').hidden = !on; at('deskHow').textContent = on ? `Enter the code from ${window.deskOwner || 'the owner'}, then choose your own password.` : 'Choose your name and enter your password.'; at('deskWordName').textContent = on ? 'Your New Password (8 Or More)' : 'Password'; word.autocomplete = on ? 'new-password' : 'current-password'; at('deskFirst').textContent = on ? 'I Have A Password' : 'First Time, Or Forgot It'; say(''); };
   at('deskFirst').onclick = () => { mode(!first); (first ? code : word).focus(); }; mode(false);
   const start = (j) => {
-    keep(j.token); box.hidden = true; code.value = word.value = again.value = ''; const p = j.parts; window.sheetData = p.data;
+    keep(j.token); if (j.back) mark(j.back); box.hidden = true; code.value = word.value = again.value = ''; const p = j.parts; window.sheetData = p.data;
     if (window.shiftLink) { Object.assign(window.shiftLink, { token: j.token, name: j.name }); return; }
     window.shiftLink = { token: j.token, name: j.name }; const s = document.createElement('style'), a = document.createElement('script'), b = document.createElement('script'), m = document.createElement('div');
     s.textContent = p.style; document.head.append(s); document.body.style.cssText = ''; m.innerHTML = p.body; document.body.append(...m.childNodes); a.textContent = p.start; b.textContent = p.code; document.body.append(a, b);
@@ -853,8 +877,13 @@ function loginStart() {
   };
   // the desk asks for a password again: after 5 hours, with Lock, or for another name 
   // (two that ask at the same moment wait for the same login)
-  window.shiftLock = (to) => { if (waiting) return asked; mode(false); name.value = to || ''; word.value = ''; keep(''); box.hidden = false; (name.value ? word : name).focus(); asked = new Promise((ok) => { waiting = ok; }); return asked; };
-  if (kept()) { go.disabled = true; go.textContent = 'Opening…'; call('deskBack', kept()).then(start, (x) => { if (/locked/i.test(x.message)) keep(''); else say(x.message); }).finally(() => { go.disabled = false; go.textContent = 'Open My Desk'; }); }
+  window.shiftLock = (to) => { if (waiting) return asked; mode(false); name.value = to || ''; word.value = ''; keep(''); mark(''); box.hidden = false; box.classList.remove('wait'); (name.value ? word : name).focus(); asked = new Promise((ok) => { waiting = ok; }); return asked; };
+  // a refresh: the desk opens again by itself, and the login is only shown when it has to be
+  (async () => {
+    const key = await marked(); let no = '';
+    for (const [t, drop] of [[key, () => mark('')], [kept(), () => keep('')]]) { if (!t) continue; try { start(await call('deskBack', t)); return; } catch (x) { if (/locked/i.test(x.message)) drop(); else no = x.message; } }
+    if (no) say(no);
+  })().finally(() => box.classList.remove('wait'));
 }
 
 /* ---- SL Access: the codes. A code is shown once, works once and for 7 days, and makes room for a password only its owner knows. */

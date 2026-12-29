@@ -829,7 +829,7 @@
       ['forgot', 'I forgot my password. What now?', `Ask ${B} for a new code. On the login page, press First Time, Or Forgot It, enter the code and choose a new password. Your work stays.`],
       ['updates', 'Where do I see what is new?', 'Press the gear, then Version Updates. It lists each version and what came with it, the newest first.'],
       ['logout', 'How do I log out?', 'Press the gear, then Logout. Do it on a computer that others use too. What you typed is saved first.'],
-      ['locked', 'Why does it ask for my password again?', 'It locks after 5 hours with no activity.'],
+      ['locked', 'Why does it ask for my password again?', 'It locks after 5 hours with no activity. A refresh keeps you logged in until then. In another browser you log in again.'],
       ['wrong', 'Something doesn’t work. What now?', `Refresh the page first; what says Saved is safe. If it happens again, message ${B}. Tell them what you did just before.`]]],
     ['More From The Team', []],
     [OWNERS, [
@@ -875,6 +875,8 @@
   /* Version Updates: what each update brought, the newest first. The first one is the update with photos in Messages (the owner, 29 Dec 2026). Every update that goes out gets its own here, in the words of who uses it;
      what only the owner of the Sheet has to do with isn't in it. */
   const VERSIONS = [
+    ['5', 'December 29, 2026', [
+      ['Refresh without logging in again', 'When you refresh the page, your desk opens again by itself. It asks for your password only after Logout or 5 hours with no activity.']]],
     ['4', 'December 29, 2026', [
       ['Edit or delete a message', 'In Messages, point at what you sent and press Edit or Delete. It says (edited), or This message was deleted.'],
       ['New look for the designs', 'First Design, Cherry Blossom, Ocean Day, Aurora Night and Clean White have new drawings and calmer colors. Notebook Design stays the same.']]],
