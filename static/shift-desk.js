@@ -876,7 +876,8 @@
      what only the owner of the Sheet has to do with isn't in it. */
   const VERSIONS = [
     ['4', 'December 29, 2026', [
-      ['Edit or delete a message', 'In Messages, point at what you sent and press Edit or Delete. It says (edited), or This message was deleted.']]],
+      ['Edit or delete a message', 'In Messages, point at what you sent and press Edit or Delete. It says (edited), or This message was deleted.'],
+      ['New look for the designs', 'First Design, Cherry Blossom, Ocean Day, Aurora Night and Clean White have new drawings and calmer colors. Notebook Design stays the same.']]],
     ['3', 'December 29, 2026', [
       ['Attendance with names', 'In the EOS Attendance Narrative, the names and teams are under the leaves (SL and EL, half days too), the lates and the overbreaks.']]],
     ['2', 'December 29, 2026', [
