@@ -341,7 +341,7 @@
     const list = (l) => l.join('\n'), pm = v.shift === 'PM', said = (n) => `${n} min${n === 1 ? '' : 's'}`, slide = (id, title, parts, fig) => { const l = parts.filter((p) => (p.text || '').trim()).map((p) => ({ num: '', ...p })), f = fig && fig.num ? fig : null; return { id, title, parts: l.length || !f ? l : [{ text: '', ...f }], fig: l.length ? f : null }; };
     const q = queuesIn(e.parts.backlog), first = kept.first || {}, names = [...new Set([...q.rows.map((r) => r[0]), ...Object.keys(first)])], i = e.parts.huddle.search(/^.*\btopics? discussed\b.*$/im), topics = i < 0 ? '' : e.parts.huddle.slice(i).replace(/^.*\n?/, '').trim(), lost = e.lost + e.late;
     return [
-      { id: 'queues', title: 'SF Queues Backlog', parts: [], more: q.more.reverse().map((l) => ({ name: l[0], num: l[1], text: l.slice(2).join('\n') })), queues: { at: [`9:00 ${pm ? 'PM' : 'AM'}`, q.at || `6:45 ${pm ? 'AM' : 'PM'}`], rows: names.map((n) => [n, first[n] || '', (q.rows.find((r) => r[0] === n) || [])[1] || '']) } },
+      { id: 'queues', title: 'SF Queues Backlog', parts: [], queues: { at: [`9:00 ${pm ? 'PM' : 'AM'}`, q.at || `6:45 ${pm ? 'AM' : 'PM'}`], rows: names.map((n) => [n, first[n] || '', (q.rows.find((r) => r[0] === n) || [])[1] || '']) } },
       slide('people', 'Headcount', [{ k: 'sls', name: 'SLs On Shift', text: x.leads.join(', ') }, { k: 'fpoc', name: 'FPOC', list: true, text: list(x.fpoc) }, { k: 'poc', name: 'POC', list: true, text: list(x.poc) }, { k: 'leaves', name: `Leaves (${x.leaves.length})`, list: true, text: list(x.leaves.map((y) => y.line)) }], { k: 'total', name: 'Total HC', num: String(x.total) }),
       slide('tasks', 'Live Chat And Other Tasks', [{ k: 'chat', name: `Live Chat (${x.n.chat})`, list: true, text: list(x.chat) }, { k: 'vr', name: `VR POC (${x.n.vr})`, list: true, text: list(x.vr) }], { k: 'multi', name: 'Multi Queue', num: x.n.multi ? String(x.n.multi) : '' }),
       slide('narr', 'EOS Attendance Narrative', [{ k: 'narr', name: '', text: e.narr.text }]),
@@ -548,7 +548,7 @@
       if (!total) return; const r = [...page.querySelectorAll('.sl-queue')], is = r.filter((x) => x.dataset.is), n = is.reduce((y, x) => y + +x.dataset.is, 0), d = n - r.reduce((y, x) => y + +x.dataset.was, 0), since = (page.querySelector('.sl-q thead input') || { value: '' }).value.replace(/^as of\s*/i, '');
       total.hidden = !is.length; total.querySelector('.sl-num').textContent = String(n); total.querySelector('.sl-sub').textContent = r.length && is.length === r.length && r.every((x) => x.dataset.was) ? `${d > 0 ? `▲ ${d} more` : d < 0 ? `▼ ${-d} less` : 'The same'} since ${since}` : '';
     };
-    /* The queues at the two checks beside each other, and under them the two others by their end count. A whole check can be pasted into the first one. */
+    /* The queues at the two checks beside each other, and under them the wait of the VR queue. A whole check can be pasted into any box of the first one. */
     function table(sl) {
       const { at: times, rows } = sl.queues, t = el('table', 'sl-q'), hd = el('thead'), hr = el('tr'), tb = el('tbody'), first = (n, x) => { const f = { ...(has().first || {}) }; if (x) f[n] = x; else delete f[n]; put({ first: f }); };
       const took = (text) => { const q = queuesIn(text); if (!q.rows.length) return false; put({ first: { ...(has().first || {}), ...Object.fromEntries(q.rows.filter((r) => r[1])) }, ...(q.at ? { f: { ...(has().f || {}), 'queues.at0': { base: `As Of ${times[0]}`, text: `As Of ${q.at}` } } } : {}) }); show(at); return true; };
@@ -560,10 +560,9 @@
         const h = el('th'); h.append(el('span', 'sl-qn', name)); h.scope = 'row'; d.append(dd); r.style.setProperty('--n', i); r.append(h, ...cells.map((x) => x[0]), d); diff(); tb.append(r);
       });
       t.append(hd, tb);
-      const chips = (k, text, name) => { const w = el('div', 'sl-note'), l = read(k, text).split(/\s*\|\s*|\n/).map((x) => x.trim()).filter(Boolean), all = l.map((x, i) => { const n = box1('', x, `${name}, ${x.replace(/:.*/, '')}`, () => write(k, text, all.map((y) => y.value.trim()).filter(Boolean).join(' | '))); n.size = Math.max(4, x.length); return n; }); w.append(...all); return w; };
-      const sups = el('div', 'sl-sups'); sl.more.forEach((x, i) => { const r = el('div', 'sl-sup'), c = el('div', 'sl-circ'), k = `queues.more.${x.name}`, n = box1('sl-big', read(`${k}.n`, x.num, true), x.name, (y) => write(`${k}.n`, x.num, y)); n.inputMode = 'numeric'; c.append(n); r.style.setProperty('--n', rows.length + i); r.append(el('span', 'sl-name', x.name)); if (x.text) r.append(chips(k, x.text, x.name)); r.append(c); sups.append(r); });
-      const box = el('div', 'sl-queues'); if (rows.length) box.append(t);
-      if (rows.length && !rows.some((r) => r[1])) { const p = area('sl-first', '', 'First Check', (x) => { if (x.trim()) took(x); }); p.placeholder = `Paste the ${times[0]} check here, or type its numbers in the table.`; box.append(p); } if (sl.more.length) box.append(sups); return box;
+      // the wait of the VR queue: typed by hand, for this shift
+      const w = el('label', 'sl-awt'), k = 'queues.awt:', awt = box1('', read(k, '', true), 'SF VR AWT', (y) => write(k, '', y.trim())); awt.placeholder = '–'; awt.maxLength = 40; w.style.setProperty('--n', rows.length); w.append(el('span', 'sl-qn', 'SF VR AWT:'), awt);
+      const box = el('div', 'sl-queues'); if (rows.length) box.append(t); box.append(w); return box;
     }
     /* One slide as it is seen. All are made alike: at the top its name in a navy tab, the day, and at the right the one number to remember in a circle; under it what there is to say, each thing in a card of its own.
        `items`: what is on this page, and of a long text which piece (`j`). */
@@ -878,6 +877,7 @@
       ['slack', 'Where are the messages for Slack?', 'In Templates, beside Task Allocation. Copy takes the whole text, and Edit Wording changes how it begins.'],
       ['board', 'Where do I see who is scheduled?', 'In Dashboard, beside Templates. The day of the Date at the top is marked in Scheduled Each Day. Click a number to see the names it counts.'],
       ['present', 'How do I show the endorsement in a meeting?', 'Press Present. The arrow keys go from slide to slide, and Escape closes it.'],
+      ['awt', 'Where do I type SF VR AWT and the first check of the queues?', 'Press Present. On SF Queues Backlog, type SF VR AWT in the box under the table. The first check goes in the first column: type its numbers, or paste the whole check into any box of that column.'],
       ['attend', 'Which names are in the EOS Attendance Narrative?', 'Under the leaves: those on SL or EL, half days too. Under the lates and the overbreaks: everybody who is in those boxes. The team comes from the team list, or type it beside the name, like (Team Red).'],
       ['endorse', 'How do I hand in my endorsement?', 'Press Save Endorsement. It goes to Daily Endorsement Reports. If you change something later, press it again: that is a new version, and the one before stays.']]],
     ['Working Together', [
@@ -960,6 +960,10 @@
   /* Version Updates: what each update brought, the newest first. The first one is the update with photos in Messages (the owner, 29 Dec 2026). Every update that goes out gets its own here, in the words of who uses it;
      what only the owner of the Sheet has to do with isn't in it. */
   const VERSIONS = [
+    ['9', 'December 30, 2026', [
+      ['A simpler queue slide', 'SF Queues Backlog in Present shows only the queues of the table, and nothing under it but SF VR AWT.'],
+      ['SF VR AWT', 'Type it on the slide itself. It stays with the shift.'],
+      ['Buttons inside their box', 'The buttons of Queues Backlog Summary and EOS Attendance Narrative go to a second row when the window is narrow.']]],
     ['8', 'December 30, 2026', [
       ['Sticky notes with style', 'Click a note for its small buttons at the top: bigger or smaller letters, bold, italic, letter colors, bullets, numbers and emoji, with the pin first.'],
       ['Cleaner sticky notes', 'The colors show only when you click the note and press the color button.'],
