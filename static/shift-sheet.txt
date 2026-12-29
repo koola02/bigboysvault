@@ -199,7 +199,7 @@ function deskWindow(wide, high, own) {
 
 function deskParts() { ownerOnly_(); const d = quick_(() => readDesk_('')); if (!d.agents.length) throw new Error('Your lists are not here yet. Close this, then in the Shift Desk menu click Bring In My Lists.'); return parts_(d, false); }
 function parts_(d, link) {
-  const tabs = [['task', 'Task Allocation and Reports']].concat(link ? [] : [['ob', 'OB Checker']], [['reps', 'Daily Endorsement Reports'], ['links', 'Links']], link ? [] : [['errs', 'SL Errors']]), own = [['notes', 'Personal Notes'], ['mail', 'Messages']], put = (l) => l.map((x) => '<button type="button" class="chip' + (x[0] === 'task' ? ' on' : '') + '" role="tab" data-tab="' + x[0] + '">' + x[1] + '</button>').join('');
+  const tabs = [['task', 'Task Allocation and Reports']].concat(link ? [] : [['ob', 'OB Checker']], [['duty', 'SL Tasks'], ['poct', 'POC Tracker'], ['reps', 'Daily Endorsement Reports'], ['links', 'Links']], link ? [] : [['errs', 'SL Errors']]), own = [['notes', 'Personal Notes'], ['mail', 'Messages']], put = (l) => l.map((x) => '<button type="button" class="chip' + (x[0] === 'task' ? ' on' : '') + '" role="tab" data-tab="' + x[0] + '">' + x[1] + '</button>').join('');
   return { style: BASE_STYLE + DESK_STYLE, code: '(' + deskPage + ')();', start: 'window.shiftIdle = window.shiftIdle || ' + IDLE + ';window.shiftMinute = window.shiftMinute || 10000;window.shiftNear = window.shiftNear || 2000;window.shiftFar = ' + far + ';(' + sheetStart + ')();', data: JSON.stringify(d), body: '<section class="sd" id="shiftDesk"><div class="chips sd-tabs" role="tablist" aria-label="Shift Desk">' + put(tabs) + '</div><div class="sd-top"><span class="sd-state" id="sdState" role="status"></span><div class="chips sd-tabs sd-two" role="tablist" aria-label="Your Own">' + put(own) + '</div></div><div id="sdBody"></div></section>' };
 }
 
@@ -227,7 +227,7 @@ function readDesk_(who) {
   const all = shiftRows_(book, who), recent = all.slice(-40), older = [...new Set(all.slice(0, -40).map((x) => x.Shift))].filter((id) => !recent.some((x) => x.Shift === id));
   recent.forEach((x) => { shifts[x.Shift] = shiftOf(x); if (x['Edited By']) notes[x.Shift] = x['Edited By']; });
   const name = who || mine_(), together = name ? shares_().filter((x) => same_(x.from, name) || x.with.some((n) => same_(n, name))) : []; together.forEach((x) => { if (same_(x.from, name) && x.by) notes[x.id] = x.by; });
-  return { agents: people.filter((x) => !lead(x)), leads: people.filter(lead), settings, shifts, older, notes, team: same_(name, TEST) || same_(name, mine_()) ? names_(book) : leads_(book), mates: mates_(name, book), mine: mine_(), stamp: name ? news_(name) : '', shares: together.map((x) => ({ from: x.from, id: x.id, with: x.with })) };
+  return { agents: people.filter((x) => !lead(x)), leads: people.filter(lead), settings, shifts, older, notes, team: same_(name, TEST) || same_(name, mine_()) ? names_(book) : leads_(book), mates: desks_(name, book), mine: mine_(), stamp: name ? news_(name) : '', shares: together.map((x) => ({ from: x.from, id: x.id, with: x.with })) };
 }
 const shiftOf = (x) => { const o = {}; SHIFTS.forEach(([k, h]) => { o[k] = x[h] || ''; }); return o; };
 
@@ -298,7 +298,7 @@ function sheetStart() {
     if (cur && ['data', 'save', 'endorse'].includes(what)) { a = what === 'endorse' ? [cur.from, ...a] : [cur.from, cur.id, ...a]; what = { data: 'shared', save: 'savein', endorse: 'endorsein' }[what]; }
     if (!link) return !NAMES[what] ? ask('deskTogether', what, JSON.stringify(a)) : ask(NAMES[what], ...a, ...(['data', 'shift', 'save'].includes(what) ? [who] : []));
     const pass = link.token, was = link.name; try { return await ask('deskLink', pass, what, JSON.stringify(a)); } catch (e) {
-      if (!/desk is locked/.test(e.message)) throw e; if (['news', 'oops', 'mail', 'seen', 'faces', 'links'].includes(what)) return null; if (link.token === pass && !await window.shiftLock(was)) throw e; if (link.name === was) return call(what, ...a); setTimeout(() => window.shiftDesk.again(true), 0); throw new Error(`This is the desk of ${link.name} now.`);
+      if (!/desk is locked/.test(e.message)) throw e; if (['news', 'oops', 'mail', 'seen', 'faces', 'links', 'tasks', 'poct'].includes(what)) return null; if (link.token === pass && !await window.shiftLock(was)) throw e; if (link.name === was) return call(what, ...a); setTimeout(() => window.shiftDesk.again(true), 0); throw new Error(`This is the desk of ${link.name} now.`);
     }
   }
   // the tabs, as the desk knows them
@@ -311,7 +311,7 @@ function sheetStart() {
     const people = [...d.agents.map((x, i) => one(x, false, i + 1)), ...d.leads.map((x, i) => one(x, true, 10001 + i))], me = people.find((p) => p.lead && key(p.name) === key(S['My Name'])), messages = [];
     for (let i = 1; S[`Message ${i} Name`] || S[`Message ${i} Text`]; i++) messages.push({ id: i, name: S[`Message ${i} Name`] || `Message ${i}`, top: S[`Message ${i} Text`] || '', tasks: /^from/i.test(S[`Message ${i} Report Under It`] || '') });
     const alloc = {}; Object.entries(d.shifts).forEach(([id, x]) => { alloc[id] = allocOf(x); });
-    return { people, queues: [], counts: [], hours, boxes: [], me: me ? me.id : 0, alloc, older: d.older || [], messages, starts: Object.fromEntries(Object.entries(STARTS).map(([k, n]) => [k, S[n] || ''])), notes: '', edited: d.notes || {}, fixed: !!link || !!who || !!cur, only: cur ? cur.id : '', shared: Object.fromEntries((cur || who ? [] : d.shares || []).filter((x) => key(x.from) === key(link ? link.name : d.mine)).map((x) => [x.id, x.with])), team: d.mates || [], name: cur ? cur.from : link ? link.name : who, view: !!who && !edit, link: !!link, owner: d.mine || '' };
+    return { people, queues: [], counts: [], hours, boxes: [], me: me ? me.id : 0, alloc, older: d.older || [], messages, starts: Object.fromEntries(Object.entries(STARTS).map(([k, n]) => [k, S[n] || ''])), notes: '', edited: d.notes || {}, fixed: !!link || !!who || !!cur, only: cur ? cur.id : '', shared: Object.fromEntries((cur || who ? [] : d.shares || []).filter((x) => key(x.from) === key(link ? link.name : d.mine)).map((x) => [x.id, x.with])), team: d.mates || [], name: cur ? cur.from : link ? link.name : who, view: !!who && !edit, link: !!link, owner: d.mine || '', lead: !!d.lead, poc: !!d.poc };
   }
   function allocOf(x) {
     const read = (t) => { try { const e = JSON.parse(t); return e && typeof e.text === 'string' && typeof e.base === 'string' ? e : null; } catch (_) { return null; } }, a = { ...x };
@@ -344,7 +344,7 @@ function sheetStart() {
   window.shiftFace = (n, cls) => { const s = document.createElement('span'), w = String(n).trim().split(/\s+/), many = n === 'Everyone' || /^group/.test(cls || ''); s.className = `sd-av${cls ? ` ${cls}` : ''}${many ? ' many' : ''}`; s.setAttribute('aria-hidden', 'true'); s.dataset.n = n === 'Everyone' ? '' : n; s.dataset.i = many ? '👥' : (w[0][0] + (w.length > 1 ? w[w.length - 1][0] : '')).toUpperCase(); s.style.setProperty('--hue', String([...key(n)].reduce((a, c) => (a * 33 + c.charCodeAt(0)) % 9973, 7) * 137 % 360)); drawFace(s); return s; };
   window.shiftTeam = {
     face: (g) => faces[key(g || (link ? link.name : lists.mine))] || '', keepFace: async (p, g) => { const me = key(g || (link ? link.name : lists.mine)), was = faces; drawFaces({ faces: { ...faces, [me]: p }, at: facesAt }); try { drawFaces(JSON.parse(await call('saveface', p, g || ''))); } catch (e) { drawFaces({ faces: was, at: facesAt }); throw e; } },
-    owner: !link, share: async (id, names) => { const l = JSON.parse(await call('share', id, names)), me = link ? link.name : lists.mine; shares = shares.filter((x) => key(x.from) !== key(me) || x.id !== id).concat(l.length ? [{ from: me, id, with: l }] : []); ownShares(); return l; }, endorse: async (id, text) => JSON.parse(await call('endorse', id, text)), errors: async () => JSON.parse(await call('errors')), mail: async () => { const m = JSON.parse(await call('mail') || 'null'); if (m) mailAt = m.at; return m; }, photo: async (id) => JSON.parse(await call('photo', id)), react: async (at, e, on) => { const m = JSON.parse(await call('react', at, e, on)); mailAt = m.at; return m; }, amend: async (at, text, styles) => { const m = JSON.parse(await call('amend', at, text, styles)); mailAt = m.at; return m; }, unsend: async (at, only) => { const m = JSON.parse(await call('unsend', at, only)); mailAt = m.at; return m; }, send: async (to, text, ...pic) => { const m = JSON.parse(await call('sendmail', to, text, ...pic)); mailAt = m.at; return m; }, group: async (id, title, add, drop) => { const m = JSON.parse(await call('group', id, title, add, drop)); mailAt = m.at; return m; }, seen: (who, at) => call('seen', who, at).catch(() => {}), pad: async () => JSON.parse(await call('pad')), keepPad: async (l) => JSON.parse(await call('savepad', l)), padPhoto: async (id) => JSON.parse(await call('padphoto', id)), links: async () => { const l = JSON.parse(await call('links') || 'null'); if (l) linksAt = l.at; return l; }, keepLink: async (x, was) => { const l = JSON.parse(await call('savelink', x, was)); linksAt = l.at; return l; }, faqs: async () => JSON.parse(await call('faqs')), keepFaq: async (x, was) => JSON.parse(await call('savefaq', x, was)),
+    owner: !link, share: async (id, names) => { const l = JSON.parse(await call('share', id, names)), me = link ? link.name : lists.mine; shares = shares.filter((x) => key(x.from) !== key(me) || x.id !== id).concat(l.length ? [{ from: me, id, with: l }] : []); ownShares(); return l; }, endorse: async (id, text) => JSON.parse(await call('endorse', id, text)), errors: async () => JSON.parse(await call('errors')), mail: async () => { const m = JSON.parse(await call('mail') || 'null'); if (m) mailAt = m.at; return m; }, photo: async (id) => JSON.parse(await call('photo', id)), react: async (at, e, on) => { const m = JSON.parse(await call('react', at, e, on)); mailAt = m.at; return m; }, amend: async (at, text, styles) => { const m = JSON.parse(await call('amend', at, text, styles)); mailAt = m.at; return m; }, unsend: async (at, only) => { const m = JSON.parse(await call('unsend', at, only)); mailAt = m.at; return m; }, send: async (to, text, ...pic) => { const m = JSON.parse(await call('sendmail', to, text, ...pic)); mailAt = m.at; return m; }, group: async (id, title, add, drop) => { const m = JSON.parse(await call('group', id, title, add, drop)); mailAt = m.at; return m; }, seen: (who, at) => call('seen', who, at).catch(() => {}), pad: async () => JSON.parse(await call('pad')), keepPad: async (l) => JSON.parse(await call('savepad', l)), padPhoto: async (id) => JSON.parse(await call('padphoto', id)), links: async () => { const l = JSON.parse(await call('links') || 'null'); if (l) linksAt = l.at; return l; }, keepLink: async (x, was) => { const l = JSON.parse(await call('savelink', x, was)); linksAt = l.at; return l; }, tasks: async (month) => { const l = JSON.parse(await call('tasks', month) || 'null'); if (l) tasksAt = l.at; return l; }, setTasks: async (...a) => { const x = JSON.parse(await call('settasks', ...a)), same = x.was === tasksAt; if (same) tasksAt = x.at; return { ...x, same }; }, keepTasks: async (...a) => JSON.parse(await call('savelist', ...a)), bringTasks: async (d) => JSON.parse(await call('bringtasks', d)), pocs: async () => { const l = JSON.parse(await call('poct') || 'null'); if (l) poctAt = l.at; return l; }, keepPoc: async (x, was) => { const l = JSON.parse(await call('savepoct', x, was)); poctAt = l.at; return l; }, bringPocs: async (l1) => { const l = JSON.parse(await call('bringpoct', l1)); poctAt = l.at; return l; }, faqs: async () => JSON.parse(await call('faqs')), keepFaq: async (x, was) => JSON.parse(await call('savefaq', x, was)),
     reports: async (got) => { const all = []; let from = 0; do { const x = JSON.parse(await call('reports', from)); x.rows.forEach((y) => all.push({ date: y[0], shift: y[1], name: y[2], at: y[3], n: +y[4], text: y[5], by: y[6] || y[2].split(' + ')[0] })); from = x.from; got(all, from > 2); } while (from > 2); }
   };
   /* The shift leads at the right, the open desk first. On the link another name asks for its password; in the Sheet the owner looks into it. */
@@ -360,7 +360,7 @@ function sheetStart() {
   const wide = new ResizeObserver(low); wide.observe(tabs1); wide.observe(two1); addEventListener('resize', low); document.fonts.ready.then(low); new MutationObserver(low).observe(document.body, { attributes: true, attributeFilter: ['data-open'] });
   const self = make('', 'desk-me', () => { if (lists) window.shiftDesk.picture(lists.mine); }); self.title = 'Your Picture'; self.setAttribute('aria-label', 'Your Picture'); document.body.append(self); if (link) document.body.classList.add('desk-link');
   let lists = null; function people(d) {
-    lists = d; if (facesAt === null) { facesAt = ''; askFaces(); } self.replaceChildren(window.shiftFace(link ? link.name : d.mine || '?', 'big'));
+    lists = d; document.body.classList.toggle('desk-lead', !!d.lead); document.body.classList.toggle('desk-poc', !!d.poc); if (facesAt === null) { facesAt = ''; askFaces(); } self.replaceChildren(window.shiftFace(link ? link.name : d.mine || '?', 'big'));
     const own = link ? link.name : d.mine, open = link ? link.name : who || d.mine, all = [...new Set([own, ...d.team].filter(Boolean))].filter((n, i, l) => l.findIndex((x) => key(x) === key(n)) === i), short = (n) => { if (n === 'SL Test') return n; const f = n.split(/\s+/)[0]; return all.filter((x) => key(x.split(/\s+/)[0]) === key(f)).length > 1 ? n : f; };
     const given = shares.filter((x) => key(x.from) !== key(own)).map((x) => { const on = !!cur && key(cur.from) === key(x.from) && cur.id === x.id, all1 = [x.from, ...x.with], b = make(`Shared ${label(x.id)}`, `chip together${on ? ' on' : ''}`, () => { if (!on) join({ from: x.from, id: x.id }); }), pics = document.createElement('span'); pics.className = 'sd-pics'; pics.append(...all1.slice(0, 4).map((n) => window.shiftFace(n))); if (all1.length > 4) pics.append(`+${all1.length - 4}`); b.prepend(pics); b.title = `${x.from} shares this shift with ${x.with.join(', ')}`; b.setAttribute('aria-label', `Shared ${label(x.id)}, with ${x.from}`); b.setAttribute('aria-pressed', String(on)); return b; });
     row.hidden = link ? !given.length : all.length < 2; row.replaceChildren(...(link ? [own] : all).map((n) => { const on = !cur && key(n) === key(open), b = make(short(n), `chip${on ? ' on' : ''}`, () => { if (on) return; if (cur && key(n) === key(own)) return join(null); cur = null; look(key(n) === key(d.mine) ? '' : n, false); }); b.title = on || key(n) === key(own) ? n : `Look into the desk of ${n}`; b.prepend(window.shiftFace(n)); b.setAttribute('aria-pressed', String(on)); return b; })); if (given.length) row.firstChild.after(...given); low();
@@ -368,17 +368,17 @@ function sheetStart() {
   }
   // the desk of another shift lead is closed to them; what they can do is write to that one
   // locked, or another one logs in on this page: a password is needed again
-  async function lock(to) { const was = link.token; if (!await window.shiftLock(to)) return; if (was !== link.token) ask('deskLink', was, 'out', '[]').catch(() => {}); cur = null; mailAt = ''; linksAt = null; heard = false; window.shiftDesk.mailed(null); await window.shiftDesk.again(true); }
-  let used = Date.now(), told = 0, away = false, pinged = Date.now(), box = '', mailAt = '', linksAt = null, heard = false; ['pointerdown', 'keydown', 'input'].forEach((k) => document.addEventListener(k, () => { used = Date.now(); }, true));
+  async function lock(to) { const was = link.token; if (!await window.shiftLock(to)) return; if (was !== link.token) ask('deskLink', was, 'out', '[]').catch(() => {}); cur = null; mailAt = ''; linksAt = tasksAt = poctAt = null; heard = false; window.shiftDesk.mailed(null); await window.shiftDesk.again(true); }
+  let used = Date.now(), told = 0, away = false, pinged = Date.now(), box = '', mailAt = '', linksAt = null, tasksAt = null, poctAt = null, heard = false; ['pointerdown', 'keydown', 'input'].forEach((k) => document.addEventListener(k, () => { used = Date.now(); }, true));
   // where they are typing, for the others on the same shift
   const boxAt = () => { const a = document.activeElement, p = a && a.tagName === 'TEXTAREA' && !a.readOnly && a.closest('.sd-pg'), m = p && /pg-(\w+)/.exec(p.className); return m && m[1] !== 'send' ? m[1] : ''; }, openId = () => (window.shiftDesk.openId ? window.shiftDesk.openId() : ''), mates = () => !!cur || shares.some((x) => x.id === openId());
-  function typingAt(l) { document.querySelectorAll('.sd-pg.held').forEach((p) => { p.classList.remove('held'); const a = p.querySelector('textarea'); a.readOnly = false; p.querySelector('.sd-held').remove(); }); l.forEach(([n, k]) => { const p = document.querySelector(`.sd-pg.pg-${k}`), a = p && p.querySelector('textarea'); if (!a || p.classList.contains('held') || document.activeElement === a) return; a.readOnly = true; p.classList.add('held'); const s = document.createElement('span'); s.className = 'sd-held'; s.textContent = `${n === 'SL Test' ? n : n.split(/\s+/)[0]} is typing here`; s.prepend(window.shiftFace(n)); p.querySelector('.sd-h').append(s); }); }
+  function typingAt(l) { document.querySelectorAll('.sd-pg.held').forEach((p) => { p.classList.remove('held'); const a = p.querySelector('textarea'); a.readOnly = false; p.querySelectorAll('.sd-nums').forEach((x) => { x.inert = false; }); p.querySelector('.sd-held').remove(); }); l.forEach(([n, k]) => { const p = document.querySelector(`.sd-pg.pg-${k}`), a = p && p.querySelector('textarea'); if (!a || p.classList.contains('held') || document.activeElement === a) return; a.readOnly = true; p.querySelectorAll('.sd-nums').forEach((x) => { x.inert = true; }); p.classList.add('held'); const s = document.createElement('span'); s.className = 'sd-held'; s.textContent = `${n === 'SL Test' ? n : n.split(/\s+/)[0]} is typing here`; s.prepend(window.shiftFace(n)); p.querySelector('.sd-h').append(s); }); }
   // who works on each of their own shifts, in the desk that is open, at once (so the window to share knows who is ticked)
   function ownShares() { if (!last || !last.shared || cur || who) return; const me = key(link ? link.name : lists.mine); Object.keys(last.shared).forEach((id) => { delete last.shared[id]; }); shares.forEach((x) => { if (key(x.from) === me) last.shared[x.id] = x.with; }); }
   async function hear() {
     const lately = used > told; told = Date.now(); box = boxAt(); const x = JSON.parse(await call(link && lately ? 'stay' : 'news', cur ? cur.from : '', cur ? cur.id : openId(), box, stamp) || 'null'); if (!x) return; fresh = x.row ? { id: cur ? cur.id : openId(), x: x.row, stamp: x.stamp } : null;
     if (JSON.stringify(x.shares) !== JSON.stringify(shares)) { const more = x.shares.find((y) => key(y.from) !== key(link ? link.name : lists.mine) && !shares.some((z) => z.from === y.from && z.id === y.id)); shares = x.shares; ownShares(); people({ ...lists, shares }); if (more) window.bbvToast(`${more.from} shares the ${label(more.id)} shift with you. It is in Task Allocation and Reports.`); }
-    const mine = stamp.split(' ')[0]; if (x.stamp !== stamp && await window.shiftDesk.again(false) && !cur && link && x.stamp.split(' ')[0] !== mine) window.bbvToast(`${lists.mine || 'The owner of the Sheet'} changed something in your desk.`); fresh = null; typingAt(x.typing); if (x.faces !== facesAt) await askFaces(); if (linksAt !== null && x.links !== linksAt) window.shiftDesk.linksNow(await window.shiftTeam.links()); if (x.mail !== mailAt) { const m = await window.shiftTeam.mail(); if (m) window.shiftDesk.mailed(m, !heard); } heard = true;
+    const mine = stamp.split(' ')[0]; if (x.stamp !== stamp && await window.shiftDesk.again(false) && !mates() && link && x.stamp.split(' ')[0] !== mine) window.bbvToast(`${lists.mine || 'The owner of the Sheet'} changed something in your desk.`); fresh = null; typingAt(x.typing); if (x.faces !== facesAt) await askFaces(); if (linksAt !== null && x.links !== linksAt) window.shiftDesk.linksNow(await window.shiftTeam.links()); if (tasksAt !== null && x.tasks !== tasksAt) await window.shiftDesk.dutyNow(); if (poctAt !== null && x.poct !== poctAt) window.shiftDesk.pocsNow(await window.shiftTeam.pocs()); if (x.mail !== mailAt) { const m = await window.shiftTeam.mail(); if (m) window.shiftDesk.mailed(m, !heard); } heard = true;
   }
   // Every 10 seconds: is the desk still in use, and has somebody else changed something in it, or shared a shift. With others on the same shift, every 2 seconds; both slower when nobody touches it.
   setInterval(async () => {
@@ -405,15 +405,15 @@ function sheetStart() {
   up.onclick = () => { host.setWidth(was.w); host.setHeight(was.h); const back = () => { if (innerWidth < was.w - 20 && tries++ < 40) return setTimeout(back, 25); document.documentElement.classList.remove('desk-small'); document.body.style.width = ''; bar.hidden = true; scrollTo(0, was.y); down.focus({ preventScroll: true }); }; let tries = 0; back(); };
   // the gear: which of the designs. It is kept in the settings, and only how it looks changes.
   const gear = document.createElement('div'), cog = document.createElement('button'), looks = document.createElement('div'), title = document.createElement('b'), LOOKS = [['', 'First Design'], ['look-book', 'Notebook Design'], ['look-blossom', 'Cherry Blossom'], ['look-ocean', 'Ocean Day'], ['look-aurora', 'Aurora Night'], ['look-white', 'Clean White']];
-  let mine = ''; try { mine = JSON.parse(window.sheetData).settings.Design || ''; } catch (_) { }
+  let mine = ''; try { const d0 = JSON.parse(window.sheetData); mine = (d0.lead ? localStorage.getItem('shiftDeskDesign') : d0.settings.Design) || ''; } catch (_) { }
   gear.className = 'desk-gear'; cog.type = 'button'; cog.className = 'btn ghost sm'; cog.title = 'Settings'; cog.setAttribute('aria-label', 'Settings'); cog.setAttribute('aria-expanded', 'false'); looks.className = 'desk-looks'; looks.hidden = true; title.textContent = 'Design';
   // the designs: only the one that is on, and all of them after a click on it
   const list1 = document.createElement('div'), pick1 = make('', 'btn ghost sm desk-pick', () => unfold(list1.hidden)), unfold = (yes) => { list1.hidden = !yes; pick1.setAttribute('aria-expanded', String(yes)); }; list1.className = 'desk-list'; unfold(false);
   cog.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M10 2h4l.6 2.700 1.900.8L18.900 4l2.900 2.900-1.500 2.400.8 1.900L23.500 12v0l-2.400.8-.8 1.900 1.500 2.400-2.900 2.900-2.400-1.500-1.900.8L14 22h-4l-.6-2.700-1.900-.8L5.100 20l-2.900-2.900 1.500-2.400-.8-1.900L.5 12l2.400-.8.8-1.900L2.200 6.900 5.100 4l2.400 1.500 1.900-.8zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></svg>';
   const wear = (cls) => { const h = document.documentElement.classList; LOOKS.forEach(([c]) => { if (c) h.toggle(c, c === cls); }); h.toggle('look-t', !!cls && cls !== 'look-book'); [...list1.children].forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.look === cls))); pick1.textContent = LOOKS.find(([c]) => c === cls)[1]; pick1.setAttribute('aria-label', `Design: ${pick1.textContent}`); }, close = () => { looks.hidden = true; unfold(false); cog.setAttribute('aria-expanded', 'false'); };
-  looks.append(title, pick1, list1); list1.append(...LOOKS.map(([cls, name]) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost sm'; b.dataset.look = cls; b.textContent = name; b.onclick = () => { wear(cls); close(); cog.focus(); const s = JSON.stringify({ shifts: {}, settings: { Design: name } }); (link ? call('save', s) : ask('saveDesk', s)).catch(() => window.bbvToast('That design is on now, but it wasn’t kept for the next time.', true)); }; return b; }));
+  looks.append(title, pick1, list1); list1.append(...LOOKS.map(([cls, name]) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost sm'; b.dataset.look = cls; b.textContent = name; b.onclick = () => { wear(cls); close(); cog.focus(); if (lists && lists.lead) { try { localStorage.setItem('shiftDeskDesign', name); } catch (_) { } return; } const s = JSON.stringify({ shifts: {}, settings: { Design: name } }); (link ? call('save', s) : ask('saveDesk', s)).catch(() => window.bbvToast('That design is on now, but it wasn’t kept for the next time.', true)); }; return b; }));
   // passwords: a shift lead changes their own; the owner gives a new code to one who forgot theirs
-  const help = document.createElement('b'); help.textContent = 'Help'; const pass = document.createElement('b'); pass.textContent = link ? 'Password' : 'Shift Leads'; looks.append(pass, make(link ? 'Change Password' : 'Reset SL Passwords', 'btn ghost sm', () => { close(); if (link) changing(); else ask('openAccess').catch((e) => window.bbvToast(e.message, true)); }), help, make('How Tos And FAQs', 'btn ghost sm', () => { close(); window.shiftDesk.guide(lists ? lists.mine : ''); }), make('Version Updates', 'btn ghost sm', () => { close(); window.shiftDesk.updates(); })); if (link) looks.append(make('Logout', 'btn ghost sm desk-out', () => { close(); logout(); }));
+  const help = document.createElement('b'); help.textContent = 'Help'; const pass = document.createElement('b'); pass.textContent = link ? 'Password' : 'Shift Leads'; looks.append(pass, make(link ? 'Change Password' : 'Reset SL Passwords', 'btn ghost sm', () => { close(); if (link) changing(); else ask('openAccess').catch((e) => window.bbvToast(e.message, true)); }), help, make('How Tos And FAQs', 'btn ghost sm', () => { close(); window.shiftDesk.guide(lists ? lists.mine : ''); }), make('Version Updates', 'btn ghost sm', () => { close(); window.shiftDesk.updates(); })); looks.lastChild.classList.add('desk-vu'); [...looks.children].slice(3).forEach((x) => x.classList.add('desk-sl')); if (link) looks.append(make('Logout', 'btn ghost sm desk-out', () => { close(); logout(); }));
   function changing() {
     const back = document.createElement('div'), form = document.createElement('form'), h = document.createElement('h2'), said = document.createElement('p'), acts = document.createElement('div'), end = () => { back.remove(); document.removeEventListener('keydown', esc); cog.focus(); }, esc = (e) => { if (e.key === 'Escape') end(); };
     const [old, one, two] = [['Your Password Now', 'current-password'], ['New Password (8 Or More)', 'new-password'], ['New Password Again', 'new-password']].map(([t, auto]) => { const l = document.createElement('label'), i = document.createElement('input'); i.type = 'password'; i.maxLength = 200; i.autocomplete = auto; l.append(t, i); form.append(l); return i; }), go = make('Change Password', 'btn', null), stop = make('Close', 'btn ghost', end), forgot = document.createElement('p');
@@ -481,7 +481,14 @@ function leads_(book) { return inSources_(book || SpreadsheetApp.getActive()).pe
    while it has a code or a password, and what it saves is seen by itself and the owner only. */
 const TEST = 'SL Test';
 function names_(book) { return leads_(book).concat(access_(TEST) ? [TEST] : []); }
-function mates_(name, book) { return names_(book).filter((n) => !same_(n, name) && (same_(n, TEST) ? same_(name, mine_()) : !same_(name, TEST) || same_(n, mine_()))); }
+/* The FPOCs: the active agents whose Task in Sources is FPOC. One with a code or a password of their own has three tabs on the link, SL Tasks, Personal Notes and Messages, and nothing else of the Sheet (`poc` in what is kept of their access). */
+function fpocs_(book) { const l = leads_(book); return inSources_(book || SpreadsheetApp.getActive()).people.filter((x) => /^fpoc$/i.test(String(x.Task || '').trim()) && !/^shift lead$/i.test(String(x.Role || '').trim()) && !/^inactive$/i.test(String(x.Status || '').trim())).map((x) => String(x['Full Name'] || '').trim()).filter((n, i, all) => n && all.findIndex((m) => same_(m, n)) === i && !l.concat([TEST, TL]).some((m) => same_(m, n))); }
+function isPoc_(name) { return !!(access_(name) || {}).poc; }
+function pocs_(book) { return fpocs_(book).filter(isPoc_); }
+// who somebody can write to: the shift leads, and the FPOCs with access
+function mates_(name, book) { return desks_(name, book).concat(same_(name, TEST) ? [] : pocs_(book).filter((n) => !same_(n, name))); }
+// who a shift can be shared with
+function desks_(name, book) { return names_(book).filter((n) => !same_(n, name) && (same_(n, TEST) ? same_(name, mine_()) : !same_(name, TEST) || same_(n, mine_()))); }
 // the shift lead whose Sheet this is: their desk is the one in the Shifts tab, also when they open the link
 function mine_() { const p = prop_('owner'); if (p) return p; const x = inSources_(SpreadsheetApp.getActive()).settings.find((s) => s[0] === 'My Name'); return x ? String(x[1]).trim() : ''; }
 
@@ -510,7 +517,7 @@ function shares_() { const all = allProps_(), now = Date.now(); return Object.ke
 function share_(from, id) { const x = JSON.parse(prop_(shareKey_(from, id)) || 'null'); return x && x.until > Date.now() ? x : null; }
 function shareWith_(name, id, names) {
   const m = /^(\d{4}-\d\d-\d\d) (AM|PM)$/.exec(String(id)); if (!m) throw new Error('Open a shift first.');
-  const who = mates_(name).filter((n) => (names || []).some((x) => same_(x, n))), p = props_(), now = Date.now();
+  const who = desks_(name).filter((n) => (names || []).some((x) => same_(x, n))), p = props_(), now = Date.now();
   locking_(() => {
     const all = p.getProperties(); Object.keys(all).forEach((k) => { if (/^share /.test(k) && JSON.parse(all[k]).until < now) p.deleteProperty(k); });
     if (!who.length) { p.deleteProperty(shareKey_(name, id)); return; }
@@ -529,7 +536,7 @@ function together_(name, what, a) {
   const from = String(a[0] || ''), id = String(a[1] || ''), at = () => (same_(from, mine_()) ? '' : from);
   if (what === 'share') return shareWith_(name, a[0], a[1]);
   if (what === 'mail') return JSON.stringify(mail_(name)); if (what === 'sendmail') return sendMail_(name, a[0], a[1], a[2], a[3], a[4]); if (what === 'react') return react_(name, a[0], a[1], a[2]); if (what === 'unsend') return unsend_(name, a[0], a[1]); if (what === 'amend') return amend_(name, a[0], a[1], a[2]); if (what === 'photo') return photo_(name, a[0]); if (what === 'seen') return seenMail_(name, a[0], a[1]); if (what === 'group') return saveGroup_(name, a[0], a[1], a[2], a[3]);
-  if (what === 'notes') return JSON.stringify(myNotes_(name)); if (what === 'savenotes') return saveNotes_(name, a[0], a[1]); if (what === 'pad') return JSON.stringify(pad_(name)); if (what === 'savepad') return savePad_(name, a[0]); if (what === 'padphoto') return padPhoto_(name, a[0]); if (what === 'faces') return JSON.stringify(faces_(name)); if (what === 'saveface') return saveFace_(name, a[0], a[1]); if (what === 'links') return JSON.stringify(links_()); if (what === 'savelink') return saveLink_(name, a[0], a[1]); if (what === 'faqs') return JSON.stringify(faqs_(name)); if (what === 'savefaq') return saveFaq_(name, a[0], a[1]);
+  if (what === 'notes') return JSON.stringify(myNotes_(name)); if (what === 'savenotes') return saveNotes_(name, a[0], a[1]); if (what === 'pad') return JSON.stringify(pad_(name)); if (what === 'savepad') return savePad_(name, a[0]); if (what === 'padphoto') return padPhoto_(name, a[0]); if (what === 'faces') return JSON.stringify(faces_(name)); if (what === 'saveface') return saveFace_(name, a[0], a[1]); if (what === 'links') return JSON.stringify(links_()); if (what === 'savelink') return saveLink_(name, a[0], a[1]); if (what === 'tasks') return JSON.stringify(tasks_(name, a[0])); if (what === 'settasks') return setTasks_(name, a[0], a[1], a[2]); if (what === 'savelist') return saveList_(name, a[0], a[1], a[2]); if (what === 'bringtasks') return bringTasks_(name, a[0]); if (what === 'poct') return JSON.stringify(pocList_(name)); if (what === 'savepoct') return savePoc_(name, a[0], a[1]); if (what === 'bringpoct') return bringPocs_(name, a[0]); if (what === 'faqs') return JSON.stringify(faqs_(name)); if (what === 'savefaq') return saveFaq_(name, a[0], a[1]);
   if (what === 'shared') {
     allowed_(name, from, id); const d = forLink_(from), own = forLink_(name); // (the shift is theirs, the messages stay each one's own)
     Object.keys(d.settings).forEach((k) => { if (/^(Message |Design$)/.test(k)) delete d.settings[k]; }); Object.keys(own.settings).forEach((k) => { if (/^(Message |Design$)/.test(k)) d.settings[k] = own.settings[k]; });
@@ -542,7 +549,7 @@ function together_(name, what, a) {
     const all = shares_().filter((x) => same_(x.from, name) || x.with.some((n) => same_(n, name))), cur = all.filter((x) => (from ? same_(x.from, from) && x.id === id : same_(x.from, name) && x.id === id))[0], c = CacheService.getScriptCache(), now = Date.now(), typing = []; if (from && !cur) allowed_(name, from, id);
     if (cur) { const k = shareKey_(cur.from, cur.id); [cur.from].concat(cur.with).forEach((n) => { const mine = same_(n, name), kk = k + ' ' + key_(n); if (mine) { if (a[2]) c.put(kk, String(a[2]).slice(0, 12) + ' ' + now, 60); else c.remove(kk); return; } const m = /^(\w+) (\d+)$/.exec(c.get(kk) || ''); if (m && now - m[2] < 30000) typing.push([n, m[1]]); }); }
     // what is new comes with it, only this one shift (`a[3]`: what they have)
-    const stamp = news_(name, from, id), row = cur && stamp !== a[3] ? JSON.parse(oneShift_(id, same_(cur.from, mine_()) ? '' : cur.from)) : undefined; return JSON.stringify({ stamp: stamp, row: row, shares: all.map((x) => ({ from: x.from, id: x.id, with: x.with })), typing: typing, mail: mailAt_(name), faces: prop_('faces at') || '', links: prop_('links at') || '' });
+    const stamp = news_(name, from, id), row = cur && stamp !== a[3] ? JSON.parse(oneShift_(id, same_(cur.from, mine_()) ? '' : cur.from)) : undefined; return JSON.stringify({ stamp: stamp, row: row, shares: all.map((x) => ({ from: x.from, id: x.id, with: x.with })), typing: typing, mail: mailAt_(name), faces: prop_('faces at') || '', links: prop_('links at') || '', tasks: prop_('tasks at') || '', poct: prop_('pocs at') || '' });
   }
   throw new Error('That is not possible here.');
 }
@@ -552,7 +559,16 @@ function both_(k, was, mine, now) {
     let m, n, w; try { m = JSON.parse(mine || 'null'); n = JSON.parse(now || 'null'); w = JSON.parse(was || 'null'); } catch (e) { return mine; } if (!m || !n) return mine;
     return JSON.stringify(k === 'slides' ? Object.assign({}, n, m, { f: Object.assign({}, n.f, m.f), first: Object.assign({}, n.first, m.first) }) : { base: m.base, text: lines_(w ? w.text : m.base, m.text, n.text) });
   }
-  return [mine, now].includes('(Empty)') ? mine : lines_(was, mine, now);
+  if ([mine, now].includes('(Empty)')) return mine; const x = k === 'backlog' ? numbers_(was, mine, now) : null; return x == null ? lines_(was, mine, now) : x;
+}
+/* The queues, with a small box for each number: two fill different ones at the same time, also in the same line. Nothing when the text itself was changed: then line by line, as every other box. */
+function numbers_(was, mine, now) {
+  const [W, M, N] = [was, mine, now].map((x) => String(x || '').split('\n')), had = !!was; if (M.length !== N.length || (had && W.length !== M.length)) return null;
+  const one = (w, m, n) => (m === n || m === w ? n : n === w ? m : null), cut = (x) => String(x).split(/(\||-)/);
+  return M.map((m, i) => {
+    const r = one(had ? W[i] : undefined, m, N[i]); if (r !== null) return r; const w = had ? cut(W[i]) : null, a = cut(m), b = cut(N[i]); if (a.length !== b.length || (w && w.length !== a.length)) return m;
+    return a.map((x, j) => { const y = one(w ? w[j] : undefined, x, b[j]); return y !== null ? y : /\d/.test(x) ? x : b[j]; }).join('');
+  }).join('\n');
 }
 function lines_(was, mine, now) {
   const W = String(was).split('\n'), M = String(mine).split('\n'), out = String(now).split('\n').filter((x) => !x.trim() || M.includes(x) || !W.includes(x)); let at = 0;
@@ -636,6 +652,127 @@ function saveLink_(name, x, was) {
   return JSON.stringify(links_());
 }
 
+/* ---- SL Tasks: who did which of the day's tasks. The list of the tasks is in one hidden tab, changed by the owner of the Sheet only; what was done is in another one, a row for each
+   shift. Only the names that are added or taken out come here, so two who click at the same moment both keep theirs. `tasks at`: when something was last changed, so the open pages know. */
+const TASK_LIST = 'SL Task List', TASK_HEADS = ['Key', 'Shift', 'Part', 'Task', 'Link', 'Removed'], DONE = 'SL Tasks', DONE_HEADS = ['Date', 'Shift', 'Done', 'Last Changed'], TASK_KEY = /^t\d{1,5}$/, DAY1 = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+function tick_() { const p = props_(), at = String(Math.max(Date.now(), (+p.getProperty('tasks at') || 0) + 1)); p.setProperty('tasks at', at); return at; }
+function doneOf_(t) { try { return JSON.parse(t || '{}') || {}; } catch (e) { return {}; } }
+function words_(v, most) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, most); }
+// one month of it. (What SL Test clicks is kept beside it, and only SL Test gets it)
+function tasks_(name, month) {
+  const m = String(month || ''); if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(m)) throw new Error('Choose a month.'); const book = SpreadsheetApp.getActive(), s = book.getSheetByName(DONE), end = s ? s.getLastRow() : 0, days = {}, test = same_(name, TEST);
+  if (end > 1) {
+    const l = s.getRange(2, 1, end - 1, 2).getDisplayValues(), here = l.map((x, i) => (x[0].slice(0, 7) === m && /^(AM|GY)( Test)?$/.test(x[1]) && / Test$/.test(x[1]) === test ? i : -1)).filter((i) => i >= 0);
+    if (here.length) { const from = here[0], v = s.getRange(from + 2, 3, here[here.length - 1] - from + 1, 1).getDisplayValues(); here.forEach((i) => { days[l[i][0] + ' ' + l[i][1].slice(0, 2)] = doneOf_(v[i - from][0]); }); }
+  }
+  return { at: prop_('tasks at') || '', month: m, days: days, list: rowsOf_(book, TASK_LIST).filter((x) => x.Key).map((x) => ({ k: x.Key, half: x.Shift, part: x.Part, name: x.Task, url: x.Link, gone: x.Removed === 'Yes' })), short: JSON.parse(prop_('task names') || '{}'), boss: same_(name, mine_()) };
+}
+function doneTab_(book) { let s = book.getSheetByName(DONE); if (!s) { s = table_(book, DONE, DONE_HEADS); s.hideSheet(); } return s; }
+function putDone_(s, i, rows) { room_(s, i + rows.length - 1); s.getRange(i, 1, rows.length, 4).setNumberFormat('@').setValues(rows).setFontSize(9).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP); s.setRowHeightsForced(i, rows.length, 18); }
+/* `ops`: for each task the names to add and to take out, and the note when it was changed. */
+function setTasks_(name, date, half, ops) {
+  if (!name) throw new Error('Choose your name first, at Shift Lead.'); const d = String(date), h = String(half), l = (Array.isArray(ops) ? ops : []).slice(0, 100), few = (x) => (Array.isArray(x) ? x : []).slice(0, 40).map((n) => words_(n, 80)).filter(Boolean); if (!DAY1.test(d) || !/^(AM|GY)$/.test(h) || !l.length || l.some((o) => !o || !TASK_KEY.test(String(o.k)))) throw new Error('That is not possible here.');
+  return locking_(() => {
+    const s = doneTab_(SpreadsheetApp.getActive()), tab = h + (same_(name, TEST) ? ' Test' : ''), end = s.getLastRow(), have = s.getRange(1, 1, end, 2).getDisplayValues(), at = have.findIndex((x, i) => i && x[0] === d && x[1] === tab), row = at < 0 ? end + 1 : at + 1, all = at < 0 ? {} : doneOf_(s.getRange(row, 3, 1, 1).getDisplayValues()[0][0]), was = prop_('tasks at') || '', now = stamp_();
+    l.forEach((o) => {
+      const x = all[o.k] || { n: [] }, drop = few(o.drop), names = x.n.filter((n) => !drop.some((y) => same_(y, n))); few(o.add).forEach((n) => { if (!names.some((y) => same_(y, n)) && names.length < 40) names.push(n); });
+      const note = typeof o.note === 'string' ? words_(o.note, 300) : x.t || ''; if (!names.length && !note) { delete all[o.k]; return; } all[o.k] = { n: names, by: name, at: now }; if (note) all[o.k].t = note;
+    });
+    const t = JSON.stringify(all); if (t.length > 49000) throw new Error('That is too much for one shift. Please make the notes shorter.'); putDone_(s, row, [[d, tab, t, plain(now + ', ' + name)]]); return JSON.stringify({ was: was, at: tick_(), day: all });
+  });
+}
+/* The list as the owner has it now, in its order. What isn't in it anymore stays in the tab as removed, for the days it was used; so does a task that only an older month has (`gone`). Back come their keys, one for each. `short`: how each shift lead is called in it. */
+function saveList_(name, list, short, was) {
+  if (!name || !same_(name, mine_())) throw new Error('That is not possible here.'); const l = (Array.isArray(list) ? list : []).slice(0, 900).map((x) => ({ gone: x.gone === true, k: String(x.k || ''), half: x.half === 'GY' ? 'GY' : 'AM', part: words_(x.part, 80), name: words_(x.name, 150), url: words_(x.url, 2000) })).filter((x) => x.name), names = {};
+  if (!l.some((x) => !x.gone)) throw new Error('Type the tasks first, one on each line.'); if (l.some((x) => (x.k && !TASK_KEY.test(x.k)) || (x.url && !WEB.test(x.url)))) throw new Error('One of the links is not a link. It begins with https.');
+  Object.keys(short || {}).slice(0, 100).forEach((n) => { const v = words_(short[n], 40); if (v) names[words_(n, 80)] = v; });
+  locking_(() => {
+    const book = SpreadsheetApp.getActive(), old = rowsOf_(book, TASK_LIST).filter((x) => x.Key), hash = listHash_(old); if (hash !== String(was || '')) throw new Error('The list was changed in another window. Close this and open it again.'); let s = book.getSheetByName(TASK_LIST); if (!s) { s = table_(book, TASK_LIST, TASK_HEADS); s.hideSheet(); }
+    let last = Math.max(0, ...old.map((x) => +x.Key.slice(1) || 0)); const seen = []; l.forEach((x) => { if (!x.k || seen.includes(x.k) || !old.some((y) => y.Key === x.k)) { last++; x.k = 't' + last; } seen.push(x.k); });
+    const rows = l.map((x) => [x.k, x.half, plain(x.part), plain(x.name), x.url, x.gone ? 'Yes' : '']).concat(old.filter((x) => !seen.includes(x.Key)).map((x) => [x.Key, x.Shift, plain(x.Part), plain(x.Task), x.Link, 'Yes'])); room_(s, rows.length + 1);
+    s.getRange(2, 1, rows.length, 6).setNumberFormat('@').setValues(rows).setFontSize(9).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP); s.setRowHeightsForced(2, rows.length, 18); props_().setProperty('task names', JSON.stringify(names)); tick_();
+  });
+  return JSON.stringify(l.map((x) => x.k));
+}
+function listHash_(rows) { return rows.filter((x) => x.Removed !== 'Yes').map((x) => [x.Key, x.Shift, x.Part, x.Task, x.Link].join('|')).join('\n'); }
+// what was filled in before in another file: only into what is still empty here, and the tab is in the order of the days again, so a month is read in one piece. `days`: { '2026-12-01 AM': { t1: [names] } }
+function bringTasks_(name, days) {
+  if (!name || !same_(name, mine_())) throw new Error('That is not possible here.'); const ids = Object.keys(days || {}).filter((id) => /^\S+ (AM|GY)$/.test(id) && DAY1.test(id.slice(0, 10))).sort().slice(0, 130); let n = 0;
+  locking_(() => {
+    const s = doneTab_(SpreadsheetApp.getActive()), l = s.getDataRange().getDisplayValues(), now = stamp_(), rows = l.slice(1).map((x) => [x[0], x[1], x[2], plain(x[3])]);
+    ids.forEach((id) => {
+      const d = id.slice(0, 10), h = id.slice(11), i = rows.findIndex((x) => x[0] === d && x[1] === h), all = i < 0 ? {} : doneOf_(rows[i][2]); let k0 = 0;
+      Object.keys(days[id]).slice(0, 300).forEach((k) => { const names = (Array.isArray(days[id][k]) ? days[id][k] : []).slice(0, 40).map((x) => words_(x, 80)).filter(Boolean); if (!TASK_KEY.test(k) || !names.length || (all[k] && all[k].n.length)) return; all[k] = Object.assign({}, all[k], { n: names, by: name, at: now }); k0++; });
+      if (!k0) return; n += k0; const row = [d, h, JSON.stringify(all), plain(now + ', ' + name)]; if (i < 0) rows.push(row); else rows[i] = row;
+    });
+    if (n) { putDone_(s, 2, rows.sort((x, y) => (x[0] + ' ' + x[1] < y[0] + ' ' + y[1] ? -1 : 1))); tick_(); }
+  });
+  return JSON.stringify(n);
+}
+
+/* ---- POC Tracker: who was the POC on which shift, one row for each, in a hidden tab. Each shift lead can add, change and delete; a deleted one stays in the tab and can be brought back.
+   `pocs at`: when something was last changed, so the open pages know. A row goes to the page as a list, in the order of the headings. */
+const POCS = 'POC Tracker', POC_HEADS = ['Key', 'Date', 'Shift', 'POC Name', 'TL', 'Changed By', 'Changed', 'Deleted', 'Order'];
+function pocTab_(book) { let s = book.getSheetByName(POCS); if (!s) { s = table_(book, POCS, POC_HEADS); s.hideSheet(); } return s; }
+function pocList_(name) { const s = SpreadsheetApp.getActive().getSheetByName(POCS); return { at: prop_('pocs at') || '', boss: same_(name, mine_()), rows: s && s.getLastRow() > 1 ? s.getRange(2, 1, s.getLastRow() - 1, 9).getDisplayValues().filter((x) => x[0]) : [] }; }
+function pocRow_(date, half, who, tl) {
+  const d = words_(date, 20), h = words_(half, 20).toUpperCase(), n = words_(who, 80); if (!DAY1.test(d) || !h) throw new Error('Choose the date and the shift.'); if (!n) throw new Error('Type the name.'); return [d, h, plain(n), plain(words_(tl, 60))];
+}
+function putPocs_(s, i, rows, at) { room_(s, i + rows.length - 1); s.getRange(i, 1, rows.length, 9).setNumberFormat('@').setValues(rows).setFontSize(9).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP); s.setRowHeightsForced(i, rows.length, 18); props_().setProperty('pocs at', String(at)); }
+const pocKey_ = (d, h, n) => d + ' ' + h + ' ' + key_(n);
+function savePoc_(name, x, was) {
+  if (!name) throw new Error('Choose your name first, at Shift Lead.'); x = x || {}; const k0 = String(x.k || ''); if (!/^(|p\d{1,6})$/.test(k0)) throw new Error('That is not possible here.'); const r = pocRow_(x.date, x.half, x.name, x.tl);
+  locking_(() => {
+    const s = pocTab_(SpreadsheetApp.getActive()), l = s.getDataRange().getDisplayValues(); let i = k0 ? l.findIndex((y, n) => n && y[0] === k0) : -1; const old = i < 0 ? null : l[i]; if (k0 && !old) throw new Error('That is not possible here.');
+    if ((old ? old[8] : '') !== String(was || '')) throw new Error((old && old[5] || 'Somebody') + (old && old[7] ? ' deleted' : ' changed') + ' this one in the meantime. Look at it, then save yours.');
+    const id = pocKey_(r[0], r[1], words_(x.name, 80)); if (!x.gone && l.some((y, n) => n && n !== i && !y[7] && pocKey_(y[1], y[2], y[3]) === id)) throw new Error(words_(x.name, 80) + ' is already in the tracker on that shift.'); if (i < 0) i = l.length; if (i > 20000) throw new Error('The tracker is full.');
+    const at = Math.max(Date.now(), ...l.map((y) => (+y[8] || 0) + 1)), k = k0 || 'p' + (1 + Math.max(0, ...l.map((y) => +(/^p(\d+)$/.exec(y[0]) || [])[1] || 0))); putPocs_(s, i + 1, [[k].concat(r, [plain(name), stamp_(), x.gone ? 'Yes' : '', String(at)])], at);
+  });
+  return JSON.stringify(pocList_(name));
+}
+// what is in another file: [date, shift, name, TL] each. What is here already, also as deleted, is not added again
+function bringPocs_(name, rows) {
+  if (!name || !same_(name, mine_())) throw new Error('That is not possible here.'); const l1 = (Array.isArray(rows) ? rows : []).slice(0, 10000).filter(Array.isArray).map((x) => pocRow_(x[0], x[1], x[2], x[3])); let added = 0;
+  locking_(() => {
+    const s = pocTab_(SpreadsheetApp.getActive()), l = s.getDataRange().getDisplayValues(), have = {}, at = Math.max(Date.now(), ...l.map((y) => (+y[8] || 0) + 1)), now = stamp_(); let k = Math.max(0, ...l.map((y) => +(/^p(\d+)$/.exec(y[0]) || [])[1] || 0)); l.slice(1).forEach((y) => { have[pocKey_(y[1], y[2], y[3])] = true; });
+    const more = l1.filter((r) => { const id = pocKey_(r[0], r[1], r[2].replace(/^'/, '')); if (have[id]) return false; have[id] = true; return true; }).map((r) => { k++; return ['p' + k].concat(r, [plain(name), now, '', String(at)]); }); added = more.length; if (added) putPocs_(s, l.length + 1, more, at);
+  });
+  return JSON.stringify(Object.assign(pocList_(name), { added: added, same: l1.length - added }));
+}
+
+/* The Team Leads: one name in the login, with no password, on or off in SL Access. They get the SL Tasks, the POC Tracker and the saved reports, to look at, and nothing else of the Sheet. */
+const TL = 'Team Leads';
+// who does the SL Tasks: the shift leads and the FPOCs, with their days and their shift
+function doers_() {
+  const f = fpocs_(), few = (l, more) => l.map((x) => { const o = {}; ['Full Name', 'Role', 'Shift', 'AM/PM', 'Schedule', 'Status'].concat(more).forEach((h) => { o[h] = x[h] || ''; }); return o; }), all = inSources_(SpreadsheetApp.getActive()).people;
+  return { agents: few(all.filter((x) => f.some((n) => same_(n, x['Full Name']))), ['Task']), leads: few(all.filter((x) => /^shift lead$/i.test(String(x.Role || '').trim())), []) };
+}
+function leadData_() {
+  const l = doers_(); return { lead: true, agents: l.agents, leads: l.leads, settings: { 'My Name': TL }, shifts: {}, older: [], notes: {}, team: [], mates: [], mine: mine_(), stamp: '', shares: [] };
+}
+function leadIn_(have) {
+  if (!access_(TL)) throw new Error('Choose your name first.'); let back = '';
+  const token = locking_(() => {
+    const p = props_(), all = p.getProperties(), x = access_(TL), u = visitor_(); x.last = Date.now(); putAccess_(TL, x); open_(p);
+    // (nobody types a password here, so what is kept of it stays few: the newest 40)
+    Object.keys(all).filter((k) => /^s /.test(k) && same_(JSON.parse(all[k]).who, TL)).sort((a, b) => JSON.parse(all[b]).at - JSON.parse(all[a]).at).slice(39).forEach((k) => p.deleteProperty(k)); open_(p);
+    if (u) { back = 'b-' + Utilities.getUuid() + Utilities.getUuid(); p.setProperty('b ' + short_(back), JSON.stringify({ u: u })); } return begin_(p, TL, x.v, back);
+  });
+  return JSON.stringify({ token: token, name: TL, back: back, parts: linkParts_(TL, have) });
+}
+function leadLink_(token, what, a) {
+  const news = () => JSON.stringify({ stamp: '', shares: [], typing: [], mail: '', faces: prop_('faces at') || '', links: '', tasks: prop_('tasks at') || '', poct: prop_('pocs at') || '' });
+  const can = { data: () => JSON.stringify(leadData_()), tasks: () => JSON.stringify(tasks_(TL, a[0])), poct: () => JSON.stringify(pocList_(TL)), reports: () => reports_(a[0], TL), faces: () => JSON.stringify(faces_(TL)), news: news, stay: news, oops: () => { error_(TL, a[0], a[1]); return true; }, out: () => out_(token, a[0] === 'idle') };
+  if (!Object.prototype.hasOwnProperty.call(can, what)) throw new Error('That is not possible here.'); return can[what]();
+}
+
+// what an FPOC gets: their name and their design, and who does the SL Tasks
+function pocData_(who) {
+  if (!pocs_().some((x) => same_(x, who))) throw new Error(LOCKED); const look = rowsOf_(SpreadsheetApp.getActive(), SL_SETTINGS).find((x) => same_(x['Shift Lead'], who) && x.Name === 'Design');
+  const l = doers_(); return { poc: true, agents: l.agents, leads: l.leads, settings: { 'My Name': who, Design: look ? look.Value : '' }, shifts: {}, older: [], notes: {}, team: [], mates: [], mine: mine_(), stamp: '', shares: [] };
+}
+const POC_CAN = ['data', 'tasks', 'settasks', 'mail', 'sendmail', 'photo', 'react', 'unsend', 'amend', 'seen', 'group', 'notes', 'savenotes', 'pad', 'savepad', 'padphoto', 'faces', 'saveface', 'news', 'stay', 'save', 'password', 'oops', 'out'];
+
 const MAIL = 'SL Messages', ALL = 'Everyone';
 /* A group: a name and who is in it, since when (they see what was written from then on). Everybody in it can change it. In the tab its messages are to 'Group 1', 'Group 2'. */
 function groups_(name) {
@@ -652,7 +789,7 @@ function saveGroup_(name, id, title, add, drop) {
   });
   const m = mail_(name); m.group = id; return JSON.stringify(m);
 }
-function mailAt_(name) { return String(Math.max(+prop_('mail ' + key_(name)) || 0, same_(name, TEST) ? 0 : +prop_('mail *') || 0) || ''); }
+function mailAt_(name) { return String(Math.max(+prop_('mail ' + key_(name)) || 0, same_(name, TEST) || isPoc_(name) ? 0 : +prop_('mail *') || 0) || ''); }
 // what else belongs to a message: `r`: the one it answers, `t`: the one whose thread it is in (both by their Order), `e`: the emojis on it and whose, `f`: whose it was before it was forwarded, `s`: where it is bold, italic, underlined or a link
 const MAIL_HEADS = ['When', 'From', 'To', 'Message', 'Order', 'Photo', 'Reply To', 'Thread', 'Emoji', 'Forwarded From', 'Style'], EMOJI = /^(?:\p{Extended_Pictographic}|\u200d|\ufe0f|[\u{1f3fb}-\u{1f3ff}])+$/u;
 function emoji_(t) { try { const o = JSON.parse(t || '{}'), out = {}; Object.keys(o).forEach((e) => { if (EMOJI.test(e) && Array.isArray(o[e])) out[e] = o[e].map(String); }); return out; } catch (e) { return {}; } }
@@ -695,8 +832,8 @@ function unsend_(name, at, only) {
 }
 function tell_(p, at, who) { const o = { 'mail last': String(at) }; who.forEach((n) => { o['mail ' + key_(n)] = String(at); }); p.setProperties(o); }
 function mail_(name) {
-  const book = SpreadsheetApp.getActive(), s = book.getSheetByName(MAIL), end = s ? s.getLastRow() : 0, from = Math.max(2, end - 1999), rows = end < 2 ? [] : s.getRange(from, 1, end - from + 1, 11).getDisplayValues(), groups = groups_(name), mine = {}; groups.forEach((g) => { mine[g.id] = g.since; });
-  return { me: name, groups: groups.map((g) => ({ id: g.id, name: g.name, who: g.who })), all: !same_(name, TEST), mates: mates_(name, book), at: mailAt_(name), seen: JSON.parse(prop_('seen ' + key_(name)) || '{}'), rows: rows.filter((x) => same_(x[1], name) || same_(x[2], name) || x[2] in mine || (x[2] === ALL && !same_(name, TEST))).filter((x) => !/^Group \d+$/.test(x[2]) || (x[2] in mine && +x[4] >= mine[x[2]])).map((x) => { const o = more_(x), r = [+x[4], x[1], x[2], x[3]]; if (x[5] || o) r.push(x[5]); if (o) r.push(o); return r; }) };
+  const book = SpreadsheetApp.getActive(), s = book.getSheetByName(MAIL), end = s ? s.getLastRow() : 0, from = Math.max(2, end - 1999), rows = end < 2 ? [] : s.getRange(from, 1, end - from + 1, 11).getDisplayValues(), groups = groups_(name), mine = {}, all = !same_(name, TEST) && !isPoc_(name), mates = mates_(name, book); groups.forEach((g) => { mine[g.id] = g.since; });
+  return { me: name, groups: groups.map((g) => ({ id: g.id, name: g.name, who: g.who })), all: all, mates: mates, pocs: mates.filter(isPoc_), at: mailAt_(name), seen: JSON.parse(prop_('seen ' + key_(name)) || '{}'), rows: rows.filter((x) => same_(x[1], name) || same_(x[2], name) || x[2] in mine || (x[2] === ALL && all)).filter((x) => !/^Group \d+$/.test(x[2]) || (x[2] in mine && +x[4] >= mine[x[2]])).map((x) => { const o = more_(x), r = [+x[4], x[1], x[2], x[3]]; if (x[5] || o) r.push(x[5]); if (o) r.push(o); return r; }) };
 }
 /* Photos in messages: in a hidden tab of their own, each in one row, cut into cells (a cell holds 50,000 letters). A message has only the name of its photo, so the messages stay quick; a page asks for a photo when it shows it, and gets it only with a message that it may read. The newest 300 are kept. */
 const PHOTOS = 'SL Photos', PHOTO_ID = /^p\d{1,4}x\d{1,4}-[a-z0-9]{8,24}$/;
@@ -713,7 +850,7 @@ function keepPhoto_(book, name, id, data, tab) {
   s.getRange(i, 1, 1, 11).setNumberFormat('@').setValues([[id, plain(name), stamp_()].concat(parts)]).setFontSize(9).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP); s.setRowHeightsForced(i, 1, 18);
 }
 function sendMail_(name, to, text, id, data, more) {
-  if (!name) throw new Error('Choose your name first, at Shift Lead.'); const group = groups_(name).find((g) => g.id === to), who = to === ALL && !same_(name, TEST) ? ALL : group ? group.id : mates_(name).find((n) => same_(n, to)); if (!who) throw new Error('Choose who gets this message.');
+  if (!name) throw new Error('Choose your name first, at Shift Lead.'); const group = groups_(name).find((g) => g.id === to), who = to === ALL && !same_(name, TEST) && !isPoc_(name) ? ALL : group ? group.id : mates_(name).find((n) => same_(n, to)); if (!who) throw new Error('Choose who gets this message.');
   // an answer belongs to a message of the same chat; what is forwarded is taken as it is in the Sheet, from one that they may read
   const m = more || {}, seen = m.r || m.t || m.f ? mail_(name).rows : [], old = (at) => seen.find((x) => x[0] === +at), here = (at) => { const x = old(at); return !!x && (who === ALL || group ? x[2] === who : x[2] !== ALL && !/^Group \d+$/.test(x[2]) && (same_(x[1], who) || same_(x[2], who))); }, src = m.f ? old(m.f) : null, off = (at) => !!at && !!((old(at) || [])[5] || {}).g; if (off(m.r) || off(m.f) || (m.r && !here(m.r)) || (m.t && !here(m.t)) || (m.f && !src)) throw new Error('That message is not there anymore.');
   const t = src ? src[3] : String(text == null ? '' : text).trim(), photo = src ? src[4] || '' : String(id || ''), pic = String(data || ''); if (!src && photo && (!PHOTO_ID.test(photo) || pic.length > 360000 || !PICTURE.test(pic))) throw new Error('That photo can’t be sent. Please choose another one.');
@@ -768,7 +905,7 @@ function doGet() {
   // it opens only when the owner's functions are closed to it
   if (open || typeof pagesKept === 'function') return HtmlService.createHtmlOutput('<p style="font:16px Arial,sans-serif;padding:24px">Shift Desk is not ready yet. The Page Search code in the Sheet has to be updated first.</p>').setTitle('Shift Desk');
   const safe = (x) => JSON.stringify(x).replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, '');
-  return HtmlService.createHtmlOutput(LOGIN_PAGE.replace('/*:NAMES:*/', () => 'window.deskNames = ' + safe(names_()) + '; window.deskOwner = ' + safe(mine_()) + ';(' + loginStart + ')();')).setTitle('Shift Desk').addMetaTag('viewport', 'width=device-width, initial-scale=1');
+  return HtmlService.createHtmlOutput(LOGIN_PAGE.replace('/*:NAMES:*/', () => 'window.deskNames = ' + safe(names_().concat(pocs_(), access_(TL) ? [TL] : [])) + '; window.deskOpen = ' + safe(TL) + '; window.deskOwner = ' + safe(mine_()) + ';(' + loginStart + ')();')).setTitle('Shift Desk').addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 /* A name with its password, or with its code and the password they choose. `have`: the page is there already and needs only what is in it. */
 // one more page that has a desk open. `back`: the key this login comes back with after a refresh
@@ -795,7 +932,8 @@ function out_(token, alone) {
 }
 function deskIn(name, word, code, have) { return quick_(() => deskIn_(name, word, code, have)); }
 function deskIn_(name, word, code, have) {
-  const who = names_().find((x) => same_(x, name)); if (!who) throw new Error('Choose your name first.');
+  if (same_(name, TL)) return leadIn_(have);
+  const who = names_().find((x) => same_(x, name) && !isPoc_(x)) || pocs_().find((x) => same_(x, name)); if (!who) throw new Error('Choose your name first.');
   let back = ''; const token = locking_(() => {
     const p = props_(), now = Date.now(); let x;
     if (code) { if (String(word).length < 8 || String(word).length > 200) throw new Error('Your password needs 8 letters or numbers, or more.'); x = check_(who, code, true); x.salt = Utilities.getUuid(); x.hash = hash_(x.salt, String(word)); x.code = null; x.v = (x.v || 0) + 1; }
@@ -811,7 +949,7 @@ function newPassword_(name, token, old, word) {
   return locking_(() => { const x = check_(name, old, false), k = 's ' + short_(String(token)); x.salt = Utilities.getUuid(); x.hash = hash_(x.salt, String(word)); x.v = (x.v || 0) + 1; x.code = null; putAccess_(name, x); const s = JSON.parse(props_().getProperty(k) || 'null') || {}; props_().setProperty(k, JSON.stringify({ who: name, v: x.v, at: Date.now(), b: s.b || '' })); return true; });
 }
 function deskBack(token) { return quick_(() => { const key = /^b-/.test(String(token)) ? String(token) : '', x = key ? back_(key) : { token: token, name: who_(token) }; return JSON.stringify({ token: x.token, name: x.name, back: key, parts: linkParts_(x.name) }); }); }
-function linkParts_(who, have) { const d = forLink_(who); return have ? { data: JSON.stringify(d) } : parts_(d, true); }
+function linkParts_(who, have) { const d = same_(who, TL) ? leadData_() : isPoc_(who) ? pocData_(who) : forLink_(who); return have ? { data: JSON.stringify(d) } : parts_(d, true); }
 // their desk, with nothing in it they don't need: no e-mail addresses, and none of the owner's own settings
 function forLink_(who) {
   if (!names_().some((x) => same_(x, who))) throw new Error(LOCKED);
@@ -826,12 +964,16 @@ function clean_(text) {
 }
 function deskLink(token, what, args) { return quick_(() => deskLink_(token, what, args)); }
 function deskLink_(token, what, args) {
-  const name = who_(token, ['news', 'mail', 'seen', 'faces', 'photo', 'links'].includes(what)), who = same_(name, mine_()) ? '' : name, a = JSON.parse(args || '[]');
+  const name = who_(token, ['news', 'mail', 'seen', 'faces', 'photo', 'links', 'tasks', 'poct'].includes(what)); if (same_(name, TL)) return leadLink_(token, what, JSON.parse(args || '[]')); const who = same_(name, mine_()) ? '' : name, a = JSON.parse(args || '[]');
   const can = {
-    data: () => JSON.stringify(forLink_(name)), shift: () => oneShift_(String(a[0]), who), endorse: () => endorse_(name, a[0], a[1]), reports: () => reports_(a[0], name), share: () => together_(name, what, a), shared: () => together_(name, what, a), savein: () => together_(name, what, a), endorsein: () => together_(name, what, a), mail: () => together_(name, what, a), sendmail: () => together_(name, what, a), photo: () => together_(name, what, a), react: () => together_(name, what, a), unsend: () => together_(name, what, a), amend: () => together_(name, what, a), seen: () => together_(name, what, a), group: () => together_(name, what, a), notes: () => together_(name, what, a), savenotes: () => together_(name, what, a), pad: () => together_(name, what, a), savepad: () => together_(name, what, a), padphoto: () => together_(name, what, a), faces: () => together_(name, what, a), saveface: () => together_(name, what, a), links: () => together_(name, what, a), savelink: () => together_(name, what, a), faqs: () => together_(name, what, a), savefaq: () => together_(name, what, a), news: () => together_(name, 'news', a), stay: () => together_(name, 'news', a),
+    data: () => JSON.stringify(forLink_(name)), shift: () => oneShift_(String(a[0]), who), endorse: () => endorse_(name, a[0], a[1]), reports: () => reports_(a[0], name), share: () => together_(name, what, a), shared: () => together_(name, what, a), savein: () => together_(name, what, a), endorsein: () => together_(name, what, a), mail: () => together_(name, what, a), sendmail: () => together_(name, what, a), photo: () => together_(name, what, a), react: () => together_(name, what, a), unsend: () => together_(name, what, a), amend: () => together_(name, what, a), seen: () => together_(name, what, a), group: () => together_(name, what, a), notes: () => together_(name, what, a), savenotes: () => together_(name, what, a), pad: () => together_(name, what, a), savepad: () => together_(name, what, a), padphoto: () => together_(name, what, a), faces: () => together_(name, what, a), saveface: () => together_(name, what, a), links: () => together_(name, what, a), savelink: () => together_(name, what, a), tasks: () => together_(name, what, a), settasks: () => together_(name, what, a), savelist: () => together_(name, what, a), bringtasks: () => together_(name, what, a), poct: () => together_(name, what, a), savepoct: () => together_(name, what, a), bringpoct: () => together_(name, what, a), faqs: () => together_(name, what, a), savefaq: () => together_(name, what, a), news: () => together_(name, 'news', a), stay: () => together_(name, 'news', a),
     save: () => { const b = clean_(a[0]); return locking_(() => saveNow_(JSON.stringify(b), who)); },
     password: () => newPassword_(name, token, a[0], a[1]), oops: () => { error_(name, a[0], a[1]); return true; }, out: () => out_(token, a[0] === 'idle')
-  }, doing = { data: 'Opening the desk', shift: 'Opening an older shift', save: 'Saving what was typed', share: 'Sharing a shift', shared: 'Opening a shared shift', savein: 'Saving in a shared shift', endorsein: 'Saving the endorsement report', endorse: 'Saving the endorsement report', reports: 'Opening Daily Endorsement Reports', notes: 'Opening their notes', savenotes: 'Saving their notes', pad: 'Opening their notes', savepad: 'Saving their notes', padphoto: 'Opening a photo', saveface: 'Saving their picture', links: 'Opening Links', savelink: 'Saving a link', faqs: 'Opening How Tos And FAQs', savefaq: 'Saving a question', mail: 'Opening Messages', sendmail: 'Sending a message', photo: 'Opening a photo', react: 'Adding an emoji', unsend: 'Deleting a message', amend: 'Editing a message', group: 'Saving a group' };
+  }, doing = { data: 'Opening the desk', shift: 'Opening an older shift', save: 'Saving what was typed', share: 'Sharing a shift', shared: 'Opening a shared shift', savein: 'Saving in a shared shift', endorsein: 'Saving the endorsement report', endorse: 'Saving the endorsement report', reports: 'Opening Daily Endorsement Reports', notes: 'Opening their notes', savenotes: 'Saving their notes', pad: 'Opening their notes', savepad: 'Saving their notes', padphoto: 'Opening a photo', saveface: 'Saving their picture', links: 'Opening Links', savelink: 'Saving a link', tasks: 'Opening SL Tasks', settasks: 'Saving SL Tasks', savelist: 'Saving the list of SL Tasks', bringtasks: 'Bringing in SL Tasks', poct: 'Opening POC Tracker', savepoct: 'Saving POC Tracker', bringpoct: 'Bringing in POC Tracker', faqs: 'Opening How Tos And FAQs', savefaq: 'Saving a question', mail: 'Opening Messages', sendmail: 'Sending a message', photo: 'Opening a photo', react: 'Adding an emoji', unsend: 'Deleting a message', amend: 'Editing a message', group: 'Saving a group' };
+  if (isPoc_(name)) {
+    Object.keys(can).forEach((k) => { if (!POC_CAN.includes(k)) delete can[k]; }); can.data = () => JSON.stringify(pocData_(name)); can.news = can.stay = () => JSON.stringify({ stamp: '', shares: [], typing: [], mail: mailAt_(name), faces: prop_('faces at') || '', links: '', tasks: prop_('tasks at') || '', poct: '' });
+    can.save = () => { const look = clean_(a[0]).settings.Design; return look == null ? true : locking_(() => saveNow_(JSON.stringify({ shifts: {}, settings: { Design: look } }), name)); };
+  }
   if (!Object.prototype.hasOwnProperty.call(can, what)) throw new Error('That is not possible here.');
   try { return can[what](); } catch (e) { if (doing[what] && e.message !== LOCKED && !/not shared with you/.test(e.message)) error_(name, doing[what], e.message); throw e; }
 }
@@ -846,9 +988,9 @@ const LOGIN_PAGE = `<!doctype html><html><head><meta charset="utf-8"><style>
   #deskIn .plain { min-height: 36px; padding: 0; border: 0; background: none; color: #24508a; font: 600 15px "Segoe UI", system-ui, Arial, sans-serif; text-decoration: underline; } #deskSay { min-height: 21px; margin: 12px 0 0 !important; color: #9a2b16; font-weight: 600 !important; } #deskIn .foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; margin-top: 6px; } #deskIn .small { margin: 10px 0 0; color: #6a5638; font-size: 13.5px; } #deskIn [hidden], #deskIn.wait form > :not(h1):not(#deskWait), #deskIn:not(.wait) #deskWait { display: none; }
 </style></head><body style="margin:0;background:#0e1630">
 <div id="deskIn" class="wait"><form autocomplete="on"><h1>Shift Desk</h1><p id="deskWait" role="status">Opening Your Desk…</p><p id="deskHow"></p>
-  <label>Shift Lead<select id="deskName"></select></label>
+  <label>Your Name<select id="deskName"></select></label>
   <label id="deskCodeRow" hidden>Your Code<input id="deskCode" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
-  <label><span id="deskWordName">Password</span><input id="deskWord" type="password" maxlength="200" autocomplete="current-password"></label>
+  <label id="deskWordRow"><span id="deskWordName">Password</span><input id="deskWord" type="password" maxlength="200" autocomplete="current-password"></label>
   <label id="deskAgainRow" hidden>Type Your New Password Again<input id="deskAgain" type="password" maxlength="200" autocomplete="new-password"></label>
   <p id="deskSay" role="alert"></p><button id="deskGo">Open My Desk</button>
   <div class="foot"><button type="button" class="plain" id="deskFirst"></button></div>
@@ -862,8 +1004,10 @@ function loginStart() {
   // and in the address of this tab too, for a browser that keeps nothing for a page of Google: a key that works in this Google account only
   const mark = (v) => { try { google.script.history.replace({}, null, v); } catch (_) { } }, marked = () => new Promise((ok) => { try { setTimeout(() => ok(''), 2000); google.script.url.getLocation((l) => ok(/^b-/.test((l && l.hash) || '') ? l.hash : '')); } catch (_) { ok(''); } });
   name.append(...['Choose Your Name', ...window.deskNames].map((n, i) => { const o = document.createElement('option'); o.value = i ? n : ''; o.textContent = n; return o; }));
-  const mode = (on) => { first = on; at('deskCodeRow').hidden = at('deskAgainRow').hidden = !on; at('deskHow').textContent = on ? `Enter the code from ${window.deskOwner || 'the owner'}, then choose your own password.` : 'Choose your name and enter your password.'; at('deskWordName').textContent = on ? 'Your New Password (8 Or More)' : 'Password'; word.autocomplete = on ? 'new-password' : 'current-password'; at('deskFirst').textContent = on ? 'I Have A Password' : 'First Time, Or Forgot It'; say(''); };
-  at('deskFirst').onclick = () => { mode(!first); (first ? code : word).focus(); }; mode(false);
+  const mode = (on) => { first = on; at('deskCodeRow').hidden = at('deskAgainRow').hidden = !on; at('deskHow').textContent = on ? `Enter the code from ${window.deskOwner || 'the owner'}, then choose your own password.` : 'Choose your name and enter your password.'; at('deskWordName').textContent = on ? 'Your New Password (8 Or More)' : 'Password'; word.autocomplete = on ? 'new-password' : 'current-password'; at('deskFirst').textContent = on ? 'I Have A Password' : 'First Time, Or Forgot It'; say(''); free(); };
+  // the Team Leads need no password
+  const open = () => name.value === window.deskOpen, free = () => { const y = open(); at('deskWordRow').hidden = at('deskFirst').hidden = y; if (y) { at('deskCodeRow').hidden = at('deskAgainRow').hidden = true; at('deskHow').textContent = 'No password needed. Press Open.'; } go.textContent = y ? 'Open' : 'Open My Desk'; };
+  name.onchange = () => mode(first && !open()); at('deskFirst').onclick = () => { mode(!first); (first ? code : word).focus(); }; mode(false);
   const start = (j) => {
     keep(j.token); if (j.back) mark(j.back); box.hidden = true; code.value = word.value = again.value = ''; const p = j.parts; window.sheetData = p.data;
     if (window.shiftLink) { Object.assign(window.shiftLink, { token: j.token, name: j.name }); return; }
@@ -871,13 +1015,13 @@ function loginStart() {
     s.textContent = p.style; document.head.append(s); document.body.style.cssText = ''; m.innerHTML = p.body; document.body.append(...m.childNodes); a.textContent = p.start; b.textContent = p.code; document.body.append(a, b);
   };
   box.querySelector('form').onsubmit = async (e) => {
-    e.preventDefault(); if (go.disabled) return; if (!name.value) { say('Choose your name first.'); return name.focus(); } if (first && !code.value.trim()) { say('Enter your code.'); return code.focus(); } if (!word.value) { say('Enter your password.'); return word.focus(); }
-    if (first && word.value.length < 8) { say('Your password needs 8 letters or numbers, or more.'); return word.focus(); } if (first && word.value !== again.value) { say('The two passwords are not the same.'); return again.focus(); }
-    go.disabled = true; go.textContent = 'Opening…'; say(''); try { start(await call('deskIn', name.value, word.value, first ? code.value : '', !!window.shiftLink)); mode(false); if (waiting) { const f = waiting; waiting = null; f(true); } } catch (x) { say(x.message); word.select(); } go.disabled = false; go.textContent = 'Open My Desk';
+    e.preventDefault(); if (go.disabled) return; if (!name.value) { say('Choose your name first.'); return name.focus(); } const y = open(); if (!y && first && !code.value.trim()) { say('Enter your code.'); return code.focus(); } if (!y && !word.value) { say('Enter your password.'); return word.focus(); }
+    if (!y && first && word.value.length < 8) { say('Your password needs 8 letters or numbers, or more.'); return word.focus(); } if (!y && first && word.value !== again.value) { say('The two passwords are not the same.'); return again.focus(); }
+    go.disabled = true; go.textContent = 'Opening…'; say(''); try { start(await call('deskIn', name.value, word.value, first ? code.value : '', !!window.shiftLink)); mode(false); if (waiting) { const f = waiting; waiting = null; f(true); } } catch (x) { say(x.message); word.select(); } go.disabled = false; free();
   };
   // the desk asks for a password again: after 5 hours, with Lock, or for another name 
   // (two that ask at the same moment wait for the same login)
-  window.shiftLock = (to) => { if (waiting) return asked; mode(false); name.value = to || ''; word.value = ''; keep(''); mark(''); box.hidden = false; box.classList.remove('wait'); (name.value ? word : name).focus(); asked = new Promise((ok) => { waiting = ok; }); return asked; };
+  window.shiftLock = (to) => { if (waiting) return asked; mode(false); name.value = to || ''; free(); word.value = ''; keep(''); mark(''); box.hidden = false; box.classList.remove('wait'); (open() ? go : name.value ? word : name).focus(); asked = new Promise((ok) => { waiting = ok; }); return asked; };
   // a refresh: the desk opens again by itself, and the login is only shown when it has to be
   (async () => {
     const key = await marked(); let no = '';
@@ -893,12 +1037,13 @@ function openAccess() {
 }
 function accessList() {
   ownerOnly_(); const tz = SpreadsheetApp.getActive().getSpreadsheetTimeZone(), day = (n) => Utilities.formatDate(new Date(n), tz, 'MMM d, h:mm a'), now = Date.now();
-  return JSON.stringify({ mine: mine_(), list: leads_().concat([TEST]).map((n) => { const x = access_(n); return { name: n, on: !!x, is: !x ? 'No Access Yet' : x.code ? (x.code.until < now ? 'Code Too Old' : 'Code Not Used Yet, Works Until ' + day(x.code.until)) : 'Ready' + (x.last ? ', Last Opened ' + day(x.last) : '') }; }) });
+  return JSON.stringify({ mine: mine_(), list: leads_().concat([TEST]).map((n) => [n, false]).concat(fpocs_().map((n) => [n, true])).map(([n, poc]) => { const a = access_(n), x = a && !!a.poc === poc ? a : null; return { name: n, poc: poc, on: !!x, is: !x ? 'No Access Yet' : x.code ? (x.code.until < now ? 'Code Too Old' : 'Code Not Used Yet, Works Until ' + day(x.code.until)) : 'Ready' + (x.last ? ', Last Opened ' + day(x.last) : '') }; }).concat([{ name: TL, on: !!access_(TL), team: true, is: access_(TL) ? 'On, With No Password' + (access_(TL).last ? ', Last Opened ' + day(access_(TL).last) : '') : 'Off. When It Is On, They Open The Link With No Password' }]) });
 }
+function accessTeam(on) { ownerOnly_(); locking_(() => putAccess_(TL, on ? { v: Date.now() } : null)); return accessList(); }
 function accessCode(name) {
-  ownerOnly_(); const who = leads_().concat([TEST]).find((x) => same_(x, name)); if (!who) throw new Error('That name is not an active Shift Lead in your Sources tab.'); if (!props_().getProperty('owner')) { if (!mine_()) throw new Error('Choose your own name first, at You Are.'); props_().setProperty('owner', mine_()); }
+  ownerOnly_(); const lead = leads_().concat([TEST]).find((x) => same_(x, name)), who = lead || fpocs_().find((x) => same_(x, name)); if (!who) throw new Error('That name is not an active Shift Lead or FPOC in your Sources tab.'); if (!props_().getProperty('owner')) { if (!mine_()) throw new Error('Choose your own name first, at You Are.'); props_().setProperty('owner', mine_()); }
   const abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let code = ''; while (code.length < 8) Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + Utilities.getUuid()).forEach((b) => { const n = b & 255; if (n < 248 && code.length < 8) code += abc[n % 31]; });
-  locking_(() => { const x = access_(who), salt = Utilities.getUuid(); putAccess_(who, { v: ((x && x.v) || 0) + 1, code: { salt: salt, hash: hash_(salt, code), until: Date.now() + CODE_DAYS * 86400000 } }); });
+  locking_(() => { const x = access_(who), salt = Utilities.getUuid(); const y = { v: ((x && x.v) || 0) + 1, code: { salt: salt, hash: hash_(salt, code), until: Date.now() + CODE_DAYS * 86400000 } }; if (!lead) y.poc = true; putAccess_(who, y); });
   return JSON.stringify({ name: who, code: code.slice(0, 4) + '-' + code.slice(4), now: JSON.parse(accessList()) });
 }
 function accessRemove(name) { ownerOnly_(); locking_(() => putAccess_(name, null)); return accessList(); }
@@ -911,8 +1056,9 @@ const ACCESS_PAGE = `<style>
   button { padding: 7px 12px; border: 0; border-radius: 4px; background: #1a56c4; color: #fff; font: bold 13px Arial, sans-serif; cursor: pointer; } button.ghost { background: #e8eaed; color: #202124; } button:disabled { opacity: .5; }
   #new { margin: 0 0 14px; padding: 12px; border-radius: 6px; background: #fdf3d6; } #new b { display: block; margin: 4px 0; font: bold 26px monospace; letter-spacing: 2px; } #new[hidden] { display: none; } #say { color: #b3261e; } #say:empty { display: none; }
 </style>
-<p>Give each shift lead their code. They open the link, choose their name, enter the code and make their own password. You never see it.</p>
+<p>Give each shift lead and FPOC their code. They open the link, choose their name, enter the code and make their own password. You never see it.</p>
 <p><label>You Are <select id="mine"></select></label></p><div id="new" hidden></div><p id="say" role="alert"></p><table id="list"></table>
+<p style="margin-top:12px"><small>An FPOC is in this list when their Task in the Sources tab is FPOC. They get SL Tasks, Personal Notes and Messages.</small></p>
 <script>/*:NAMES:*/
   const at = (id) => document.getElementById(id), el = (tag, text, cls) => { const n = document.createElement(tag); if (text) n.textContent = text; if (cls) n.className = cls; return n; };
   const run = (f, name, then) => { document.querySelectorAll('button, select').forEach((b) => { b.disabled = true; }); at('say').textContent = ''; google.script.run.withSuccessHandler((t) => { then(JSON.parse(t)); }).withFailureHandler((e) => { at('say').textContent = e.message; draw(); })[f](name); };
@@ -921,9 +1067,9 @@ const ACCESS_PAGE = `<style>
     b.replaceChildren(el('span', 'Code for ' + r.name + '. It is shown only now, so copy it before you close this.'), el('b', r.code), c); b.hidden = false; b.scrollIntoView();
   }
   function draw() {
-    at('mine').replaceChildren(...['', ...now.list.map((x) => x.name).filter((n) => n !== 'SL Test')].map((n) => { const o = el('option', n || 'Choose Your Name'); o.value = n; o.selected = n.toLowerCase() === now.mine.toLowerCase(); return o; })); at('mine').disabled = false; at('mine').onchange = (e) => run('accessMine', e.target.value, (r) => { now = r; draw(); });
+    at('mine').replaceChildren(...['', ...now.list.filter((x) => !x.poc).map((x) => x.name).filter((n) => n !== 'SL Test' && n !== 'Team Leads')].map((n) => { const o = el('option', n || 'Choose Your Name'); o.value = n; o.selected = n.toLowerCase() === now.mine.toLowerCase(); return o; })); at('mine').disabled = false; at('mine').onchange = (e) => run('accessMine', e.target.value, (r) => { now = r; draw(); });
     at('list').replaceChildren(...now.list.map((x) => {
-      const r = el('tr'), n = el('td'), b = el('td'), mine = x.name.toLowerCase() === now.mine.toLowerCase(), code = el('button', x.on ? 'Reset' : 'Create Code', x.on ? 'ghost' : ''); n.append(x.name + (mine ? ' (You)' : x.name === 'SL Test' ? ' (To Try It Yourself)' : ''), el('small', x.is)); b.append(code); let sure = false;
+      const r = el('tr'), n = el('td'), b = el('td'), mine = x.name.toLowerCase() === now.mine.toLowerCase(), code = el('button', x.on ? 'Reset' : 'Create Code', x.on ? 'ghost' : ''); if (x.team) { const b1 = el('button', x.on ? 'Turn Off' : 'Turn On', x.on ? 'ghost' : ''); b1.onclick = () => run('accessTeam', x.on ? '' : 'on', (r1) => { now = r1; draw(); }); n.append(x.name, el('small', x.is)); b.append(b1); r.append(n, b); return r; } n.append(x.name + (mine ? ' (You)' : x.name === 'SL Test' ? ' (To Try It Yourself)' : x.poc ? ' (FPOC)' : ''), el('small', x.is)); b.append(code); let sure = false;
       code.onclick = () => { if (x.on && !sure) { sure = true; code.textContent = 'Yes, New Code'; code.className = ''; return; } run('accessCode', x.name, show); };
       if (x.on) { const off = el('button', 'Remove', 'ghost'); let yes = false; off.onclick = () => { if (!yes) { yes = true; off.textContent = 'Yes, Remove'; off.className = ''; return; } run('accessRemove', x.name, (r) => { now = r; draw(); }); }; b.append(' ', off); } r.append(n, b); return r;
     }));

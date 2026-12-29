@@ -40,6 +40,13 @@
     if (m >= am.from && m < pm.from) return { day: t.getUTCDay(), shift: 'AM', date: t }; if (m >= pm.from) return { day: t.getUTCDay(), shift: 'PM', date: t };
     return { day: (t.getUTCDay() + 6) % 7, shift: 'PM', date: new Date(t.getTime() - 864e5) };
   }
+  /* A link on words is in the text as [words](https://…), so it goes along wherever the text goes. untie(): the words alone, and where the links are ([from, to, address]); tie(): the text again; bare(): only the words;
+     held(): something done to a text in which each link counts as one letter. */
+  const TIED = /\[((?:[^[\]\n]|\[[^[\]\n]*\])+)\]\((https?:\/\/[^\s()<>"]+)\)/g;
+  function untie(t) { const s = String(t == null ? '' : t), runs = []; let text = '', at = 0; for (const m of s.matchAll(TIED)) { text += s.slice(at, m.index); runs.push([text.length, text.length + m[1].length, m[2]]); text += m[1]; at = m.index + m[0].length; } return { text: text + s.slice(at), runs }; }
+  const ties = (w) => /^(?:[^[\]\n]|\[[^[\]\n]*\])+$/.test(w), bare = (t) => untie(t).text;
+  function tie(text, runs) { let out = '', at = 0; runs.forEach(([a, b, u]) => { const w = text.slice(a, b); if (a < at || !ties(w)) return; out += `${text.slice(at, a)}[${w}](${u})`; at = b; }); return out + text.slice(at); }
+  const HELD = 0xE000, back = (t, l) => t.replace(/[\uE000-\uF8FF]/g, (x) => l[x.charCodeAt(0) - HELD] || x), hold = (t, l) => String(t == null ? '' : t).replace(TIED, (m) => String.fromCharCode(HELD + l.push(m) - 1)), held = (t, f) => { const l = []; return back(f(hold(t, l)), l); };
   /* Who is meant by a name, of those in the list: their full name, with or without its accents; what they are also called; or a part of the full name,
      if it can be one person only ("Alex Oak Jr." is Alexander Oak Jr.). */
   function find(list, name) {
@@ -52,7 +59,7 @@
   /* Names typed or pasted, one on each line, with whatever is beside them ("- VL", "(17:00)"): who each is, and the line for the report, by their full name. */
   function names(list, text) {
     const out = [], seen = new Set();
-    for (const t of String(text || '').split('\n').map((x) => squash(x.trim().replace(/\t+/g, ' - ')).replace(/^(?:[-–—•*★>]|\d{1,3}[.)])\s*/, '').replace(/\s+[-–—]$/, ''))) {
+    for (const t of bare(text).split('\n').map((x) => squash(x.trim().replace(/\t+/g, ' - ')).replace(/^(?:[-–—•*★>]|\d{1,3}[.)])\s*/, '').replace(/\s+[-–—]$/, ''))) {
       if (!t || /^(?:planned|unplanned|leaves?|vr (?:poc|queue)|rdot|(?:[ap]m )?lates?(?: log ?ins?)?|ob|(?:[ap]m )?over ?breaks?|none|na|n\/a)\b[^a-z]*(?:(?:un)?planned leaves?)?[\s:()\d]*$/i.test(t)) continue;
       const m = LINE.exec(t); let p = find(list, m[1]);
       // ("Ash Oak in lieu": the name is the first words of it)
@@ -65,7 +72,7 @@
   }
   /* The report as it was changed by hand. It is read again in its parts: a heading of the report's own ("VR POC: 2"), or any other one typed the same way, and the names under it. */
   const HEADS = /^(SLs on shift|FPOC|POC|Planned\/Unplanned Leaves|Total HC|MULTI QUEUE TASK|VR POC|LIVE CHAT RV|RDOT)\s*:\s*(.*)$/i, HEAD = /^([a-z][^:]{1,40}):(?:\s+(\d+))?$/i, SLS = 'sls on shift', AWAY = 'planned/unplanned leaves', HC = 'total hc', MULTI = 'multi queue task';
-  const whose = (l) => key(squash(l).replace(/^(?:[-–—•*★>]|\d{1,3}[.)])\s*/, '').replace(/\s+[-–—(].*$/, '')), listed = (t) => squash(t).split(/\s*,\s*/).filter((x) => x && !/^n\/?a$/i.test(x));
+  const whose = (l) => key(squash(bare(l)).replace(/^(?:[-–—•*★>]|\d{1,3}[.)])\s*/, '').replace(/\s+[-–—(].*$/, '')), listed = (t) => squash(bare(t)).split(/\s*,\s*/).filter((x) => x && !/^n\/?a$/i.test(x));
   function parts(text) {
     const out = [{ name: '', lines: [] }];
     for (const l of text.split('\n')) { const t = squash(l), m = HEADS.exec(t) || HEAD.exec(t); if (m) out.push({ name: key(m[1]), head: l.trimEnd(), rest: (m[2] || '').trim(), lines: [] }); else out[out.length - 1].lines.push(l); }
@@ -159,10 +166,11 @@
   /* What was typed under a heading the report has itself: without that heading. */
   const under = (t, ...heads) => { const l = String(t || '').replace(/[ \t]+$/gm, '').split('\n'); while (l.length && (!l[0].trim() || heads.some((h) => h.test(l[0].trim())))) l.shift(); return l.join('\n').trimEnd(); };
   /* The counts of the queues, as they are copied ("On hold: 2Pending - 0Escalated - 1"), in lines that can be read. */
-  function tidy(t) {
-    const STATE = /(on hold|pending|escalated|open|new)\s*[-:]?\s*(\d+)/gi;
+  function tidy(t) { return held(t, tidy1); }
+  function tidy1(t) {
+    const STATE = /(on hold|pending|escalated|open|new)\s*[-:]?\s*(\d+(?:,\d{3})*)?/gi;      // (a count that isn't filled in yet keeps its place in the line)
     return under(t, /^queues? backlog summary:?$/i).split('\n').filter((l) => l.trim()).map((l) => {
-      const x = l.trim().replace(/^-\s+/, ''), of = /^\|/.test(x) ? [] : [...x.matchAll(STATE)]; if (of.length && !x.replace(STATE, '').replace(/[\s|,-]/g, '')) return `   ${of.map((m) => `${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()}: ${m[2]}`).join(' | ')}`;
+      const x = l.trim().replace(/^-\s+/, ''), of = /^\|/.test(x) ? [] : [...x.matchAll(STATE)]; if (of.some((m) => m[2] || /[-:]/.test(m[0])) && !x.replace(STATE, '').replace(/[\s|,-]/g, '')) return `   ${of.map((m) => `${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()}:${m[2] ? ` ${m[2]}` : ''}`).join(' | ')}`;
       return squash(x).replace(/^\|\s*([^:]+?)\s*:\s*/, '• $1: ').trimEnd();
     }).join('\n').replace(/\n(?=[^•\s])/g, '\n\n');
   }
@@ -303,15 +311,33 @@
      after it ("1,204 (+30)", "7 cases") is that number; the lines put in under a queue with an end count (tidy() indents them) are its details, whatever they say. */
   function queuesIn(text) {
     const out = { at: '', rows: [], more: [] }; let last = null;
-    for (const l of tidy(text).split('\n')) {
+    for (const l of tidy(bare(text)).split('\n')) {
       const t = l.trim(), under1 = last && /^\s/.test(l), as = /\bas of\s+(.+?)\s*:?$/i.exec(t), one = !under1 && !as && /^(?:•\s*)?([^:•]{1,60}):\s*([\d,]*)(?:\s+[^:]*)?$/.exec(t), two = /^(?:•\s*)?([^:•]{1,80}):.*\bend(?:ing)? count\s*\(?\s*([\d,]+)/i.exec(t);
       if (two) { last = [two[1].trim(), two[2].replace(/,/g, '')]; out.more.push(last); } else if (as && !out.at) out.at = as[1]; else if (last && t && !one) last.push(t); else if (one) { last = null; if (one[2] || !/\b(?:status|summary)\b/i.test(one[1])) out.rows.push([squash(one[1]), one[2].replace(/,/g, '')]); }
     }
     return out;
   }
+  /* A text with the places where only a number is typed: { lines: each an array of words and of places ({ v, time }) in turn }. A place is the number after "Name:", after "Pending -" and in "Start Count (8)", also while
+     it is empty, and the time after "as of". Times ("8:15 PM") and what is said in a sentence are no places. */
+  const COUNTS = /((?:on hold|pending|escalated|open|new)(?:\s*[-:][ \t]*|[ \t]+(?=\d|\||$))|\bcount\s*:?\s*\([ \t]*|[^\d\s:]\s*:[ \t]*)([\d,]*)/gi;
+  function places(text) {
+    const ties1 = []; return hold(text, ties1).split('\n').map((l) => {
+      const as = /^(.*\bas of[ \t]*)(.{0,14}?)([ \t]*:?[ \t]*)$/i.exec(l); if (as) return [as[1], { v: as[2].trim(), time: true }, as[3]];
+      const out = []; let from = 0;
+      for (const m of l.matchAll(COUNTS)) {
+        const end = m.index + m[0].length, rest = l.slice(end), state = /^(?:on hold|pending|escalated|open|new)/i.test(m[1]) && !/[a-z]/i.test(l[m.index - 1] || ''), count = /\($|\([ \t]+$/.test(m[1]);
+        if (state && !/[-:]/.test(m[1]) && !(/^\W*(?:on hold|pending|escalated|open|new)\b/i.test(l) && /^\s*(?:$|[|,]|(?:on hold|pending|escalated|open|new)\b)/i.test(rest))) continue;      // ("New 0", only in a line of counts)
+        if (!(m[2] ? !/^(?::?\d|\s*[ap]m\b|[./-]\d)/i.test(rest) : count ? /^\s*\)/.test(rest) : state ? /^\s*(?:$|[|,]|(?:on hold|pending|escalated|open|new)\b)/i.test(rest) : /^\s*(?:$|\|)/.test(rest) && !/\b(?:status|summary)\b/i.test(l) && l.length < 80)) continue;
+        out.push(l.slice(from, end - m[2].length), { v: m[2] }); from = end;
+      }
+      return [...out, l.slice(from)];
+    }).map((l) => l.map((x) => (typeof x === 'string' ? back(x, ties1) : x)));
+  }
+  const placed = (lines) => lines.map((l) => l.map((x, i) => (typeof x === 'string' ? x : x.set && x.v && /[^\s(]$/.test(l[i - 1]) ? ` ${x.v}` : x.v)).join('')).join('\n');
   /* What each slide says, in the order it is talked about: the queues at the two checks, who was there, the attendance in a few sentences, who was late, the huddle, the FYIs, the issues. What is empty isn't in it, but for the attendance, the lates and the OB: those are always talked about. `x`: the report; `e`: the endorsement;
      `kept.first`: the numbers of the first check, typed on the slide itself. */
   function deck(v, x, e, kept = {}) {
+    e = { ...e, narr: { ...e.narr, text: bare(e.narr.text) }, parts: Object.fromEntries(Object.entries(e.parts).map(([k, t]) => [k, typeof t === 'string' ? bare(t) : t])) };
     const list = (l) => l.join('\n'), pm = v.shift === 'PM', said = (n) => `${n} min${n === 1 ? '' : 's'}`, slide = (id, title, parts, fig) => { const l = parts.filter((p) => (p.text || '').trim()).map((p) => ({ num: '', ...p })), f = fig && fig.num ? fig : null; return { id, title, parts: l.length || !f ? l : [{ text: '', ...f }], fig: l.length ? f : null }; };
     const q = queuesIn(e.parts.backlog), first = kept.first || {}, names = [...new Set([...q.rows.map((r) => r[0]), ...Object.keys(first)])], i = e.parts.huddle.search(/^.*\btopics? discussed\b.*$/im), topics = i < 0 ? '' : e.parts.huddle.slice(i).replace(/^.*\n?/, '').trim(), lost = e.lost + e.late;
     return [
@@ -338,14 +364,14 @@
     }
     return out;
   }
-  window.shiftDesk = { report, queuesIn, deck, pasted, breaks, endorse, withTeam, weave, renew, narrate, lateBy, tidy, shiftFor, names, find, days, hours, shift, spell, nowIs };      // (for the checks: tests/browser/shift-desk.mjs)
+  window.shiftDesk = { report, queuesIn, places, placed, untie, tie, bare, deck, pasted, breaks, endorse, withTeam, weave, renew, narrate, lateBy, tidy, shiftFor, names, find, days, hours, shift, spell, nowIs };      // (for the checks: tests/browser/shift-desk.mjs)
 
   // ---------------------------------------------------------------- the page
   const root = $('shiftDesk'); if (!root) return;
   const body = $('sdBody'), state = $('sdState'), store = window.shiftStore, team = window.shiftTeam;      // (`team`: in the Sheet and on its link, the reports that are saved for everybody)
   // text on the desk can't be dragged: a selection pressed on and moved a little would drop all of it into the box under the mouse (text from elsewhere can still be dropped in)
   const noDrag = (e) => e.preventDefault(); root.addEventListener('dragstart', noDrag);
-  let rev = 0, desk = null, tab = 'task', view = 'alloc', job = null, typed = null, busy = false, look = null, panel = null, side = false, left = 0;
+  let rev = 0, desk = null, tab = 'task', view = 'alloc', job = null, typed = null, busy = false, panel = null, side = false, left = 0;
   // The repository is no tab: the dashboard's numbers open it, to look at only, for the lists are the Sources tab.
   // The agents' table (false), of them those on Live Chat, and the shift leads' (true): each with its own search, filters and order
   const SIDES = [[false, 'Agents', (p) => !p.lead], ['chat', 'Live Chat', (p) => !p.lead && p.task === 'chat'], [true, 'Shift Leads', (p) => p.lead]], TASKS = [['', 'Multi Queue'], ['chat', 'Live Chat'], ['fpoc', 'FPOC']];
@@ -417,7 +443,7 @@
   // ---- the first tab: one button, and the report is there
   function drawTask() {
     const leads = desk.people.filter((p) => p.lead && !p.off && (!desk.fixed || p.id === desk.me)), me = leads.find((p) => p.id === desk.me), fresh = () => shiftFor(me && me.shift ? me.shift : nowIs(desk.hours).shift); const f0 = fresh(), v = desk.only ? { date: desk.only.slice(0, 10), shift: desk.only.slice(11), on: true } : job || { ...f0, on: !!desk.alloc[`${f0.date} ${f0.shift}`] };
-    const top = el('div', 'sd-box sd-start'), start = btn('Start', 'sd-go', async () => { if (!await flush()) return; job = { ...fresh(), on: true }; look = null; if (view === 'board') view = 'alloc'; draw(); }), set = async (x) => { if (!await flush()) return; job = { ...v, ...x }; look = null; draw(); }, who = el('select'), date = el('input');
+    const top = el('div', 'sd-box sd-start'), start = btn('Start', 'sd-go', async () => { if (!await flush()) return; job = { ...fresh(), on: true }; if (view === 'board') view = 'alloc'; draw(); }), set = async (x) => { if (!await flush()) return; job = { ...v, ...x }; draw(); }, who = el('select'), date = el('input');
     who.append(...[[0, desk.fixed && !me ? desk.name : 'Choose Your Name'], ...leads.map((p) => [p.id, p.name])].map(([id, name]) => { const o = el('option', '', name); o.value = id; o.selected = id === (me ? me.id : 0); return o; })); who.disabled = !!desk.fixed; who.onchange = async () => { if (await keep({ me: +who.value })) { job = job && { ...shiftFor((desk.people.find((p) => p.id === desk.me) || {}).shift || v.shift), on: job.on }; draw(); } };
     date.type = 'date'; date.value = v.date; date.onchange = () => { if (date.value) { tried.delete(`${date.value} ${v.shift}`); set({ date: date.value }); } };
     top.append(start, ...(me || desk.fixed ? [] : [field('Shift Lead', who)]), field('Date', date), group('Shift', picks([['AM', 'AM'], ['PM', 'PM']], (x) => x === v.shift, (x) => set({ shift: x })))); if (desk.only) { start.hidden = date.disabled = true; top.querySelectorAll('.chip').forEach((b) => { b.disabled = true; }); } const head = el('div', 'sd-hd'); head.append(top); body.append(head);
@@ -439,13 +465,13 @@
     if (desk.edited && desk.edited[id]) body.append(el('p', 'sd-by', `${desk.edited[id]}.`));
     // what is made follows every letter that is typed
     const tell = [], now = () => ({ ...typed, huddle: typed.huddle ?? desk.starts.huddle, notable: typed.notable ?? desk.starts.notable, backlog: typed.backlog ?? desk.starts.backlog }), show = () => { const x = report(desk, v, typed), e = view === 'alloc' ? endorse(desk, v, now(), x) : null; tell.forEach((f) => f(x, e)); };
-    const copy = (what) => btn('Copy', 'sm', async () => { try { await navigator.clipboard.writeText(what()); toast('Copied. Paste it in Slack.'); } catch (_) { toast('Select the text and copy it.', true); } });
+    const copy = (what) => btn('Copy', 'sm', async () => { try { await copied(what()); toast('Copied. Paste it in Slack.'); } catch (_) { toast('Select the text and copy it.', true); } });
     const fit = (a) => { if (CSS.supports('field-sizing', 'content')) return; const y = scrollY; a.style.height = '0'; a.style.height = `${a.scrollHeight + a.offsetHeight - a.clientHeight}px`; scrollTo(0, y); }, later = () => { say('Typing…'); if (soon && (desk.only || desk.shared && desk.shared[id])) return; clearTimeout(late); soon = true; late = setTimeout(flush, desk.only || desk.shared && desk.shared[id] ? 500 : 1200); };      // (with others on the shift it is saved also while the typing goes on)
-    const made = (name, text, ...more) => { const b = el('div', 'sd-box sd-report sd-pg pg-send'), h = el('div', 'sd-h'), o = el('pre', 'sd-out'); h.append(el('h2', 'h2', name), ...more, copy(() => o.textContent)); b.append(h, o); tell.push((x, e) => { o.textContent = text(x, e); }); return b; };
+    const made = (name, text, ...more) => { const b = el('div', 'sd-box sd-report sd-pg pg-send'), h = el('div', 'sd-h'), o = el('pre', 'sd-out'); h.append(el('h2', 'h2', name), ...more, copy(() => o.said)); b.append(h, o); tell.push((x, e) => { const t = text(x, e); if (o.said !== t) { o.said = t; o.replaceChildren(...tied(t)); } }); return b; };
     /* A report that can be changed by hand (`k`: where that is kept; `of`: which one). When the typing is over the numbers follow, in the one that has `settle`; Undo Edit goes back one change,
        Reset to the report as it is made. */
     const hand = (name, k, of, ...more) => {
-      const b = el('div', `sd-box sd-report sd-pg pg-${k}`), h = el('div', 'sd-h'), a = el('textarea', 'sd-names sd-whole'), t = el('h2', 'h2', name), w = el('div', 'sd-odd'), steps = typed.steps[k]; let from = null, was = null, x0 = null;
+      const b = el('div', `sd-box sd-report sd-pg pg-${k}`), h = el('div', 'sd-h'), a = wordy(el('textarea', 'sd-names sd-whole')), t = el('h2', 'h2', name), w = el('div', 'sd-odd'), steps = typed.steps[k]; let from = null, was = null, x0 = null;
       const set = (text) => { typed[k] = text === x0.auto || !text.trim() ? null : { base: x0.auto, text }; }, go = (edit) => { typed[k] = edit; show(); flush(); };
       const back = btn('Undo Edit', 'ghost sm', () => { if (steps.length) go(steps.pop()); }), reset = btn('Reset', 'ghost sm', () => { if (typed[k]) { steps.push(typed[k]); go(null); toast('Your changes are out. Undo Edit brings them back.'); } });
       a.spellcheck = false; a.maxLength = 20000; a.setAttribute('aria-label', name); a.onfocus = () => { from = a.value; was = typed[k]; };
@@ -458,9 +484,38 @@
     };
     /* A box to type or paste in. `head`: what is beside its name; `odd`: what to look at again. One that begins with something each time has that in `desk.starts`. */
     const box = (k, name, hint, cls, head = () => '', odd = () => []) => {
-      const b = el('div', `sd-box sd-pg pg-${k}`), h = el('div', 'sd-h'), t = el('h2', 'h2'), a = el('textarea', `sd-names ${cls}`.trim()), w = el('div', 'sd-odd'), own = k in desk.starts; a.value = typed[k] ?? desk.starts[k]; a.maxLength = own || k === 'fyi' ? 20000 : 6000; a.placeholder = hint; a.spellcheck = false; a.setAttribute('aria-label', name); h.append(t);
+      const b = el('div', `sd-box sd-pg pg-${k}`), h = el('div', 'sd-h'), t = el('h2', 'h2'), a = wordy(el('textarea', `sd-names ${cls}`.trim())), w = el('div', 'sd-odd'), own = k in desk.starts; a.value = typed[k] ?? desk.starts[k]; a.maxLength = own || k === 'fyi' ? 20000 : 6000; a.placeholder = hint; a.spellcheck = false; a.setAttribute('aria-label', name); h.append(t);
       const def = own && btn('Make This My Default', 'ghost sm', async () => { if (!await flush()) return; const was = typed[k]; typed[k] = null; if (await keep({ starts: { ...desk.starts, [k]: a.value }, alloc: { ...desk.alloc, [id]: pack(typed) } })) toast('From now on it begins like this.'); else typed[k] = was; show(); }); if (def) h.append(def);
       a.oninput = () => { typed[k] = a.value; show(); later(); }; a.onblur = flush; tell.push((x, e) => { if (document.activeElement !== a && !late1(k)) a.value = typed[k] ?? desk.starts[k]; fit(a); t.textContent = `${name}${head(x, e)}`; w.replaceChildren(...odd(x, e).map((m) => el('p', '', m))); if (def) def.hidden = a.value === desk.starts[k] || !a.value.trim(); }); b.append(h, a, w); return b;
+    };
+    /* The same box with a small one for each number in it; Edit Text shows the whole text, to change its words or paste a new one. What is typed goes into the text, so everything else works with that alone. */
+    const counted = (b) => {
+      const a = b.querySelector('textarea'), wrap = el('div', 'sd-nums'), swap = btn('Edit Text', 'ghost sm sd-swap', () => { asText = !(asText || document.activeElement === a); if (document.activeElement) document.activeElement.blur(); show(); if (asText) a.focus(); }); let lines = [], bones = null, inputs = [], said = null; b.querySelector('.h2').after(swap); a.before(wrap); swap.onmousedown = (e) => e.preventDefault(); a.addEventListener('blur', () => setTimeout(() => { if (a.isConnected) show(); }));
+      const only = (l) => JSON.stringify(l.map((r) => r.map((x) => (typeof x === 'string' ? x : x.time ? 1 : 0)))), clean = (t) => t.replace(/^[\s)|,•▪★*–-]+/, '').replace(/[\s(:–-]+$/, '');
+      // (somebody else changed the text while this one types: the number goes into theirs, as long as it has the same places)
+      const put = (at, v) => { const t = typed.backlog ?? desk.starts.backlog; if (t !== said) { const now = places(t); if (only(now) !== bones) return; lines = now; } const x = lines.flat().filter((y) => typeof y !== 'string')[at]; if (!x) return; x.v = v; x.set = true; a.value = placed(lines); typed.backlog = said = a.value; };
+      const place = (x, label, all) => {
+        const w = el('label', `sd-n1${x.time ? ' time' : ''}`), i = el('input', 'sd-nb'), at = inputs.length; i.type = 'text'; i.inputMode = x.time ? 'text' : 'numeric'; i.autocomplete = 'off'; i.maxLength = x.time ? 12 : 7; i.setAttribute('aria-label', bare(all)); i.readOnly = !!desk.view; if (x.time) i.placeholder = '0:00 AM'; const lab = el('span'); lab.append(...tied(label)); w.append(lab, i); inputs.push(i);
+        i.onfocus = () => setTimeout(() => { if (document.activeElement === i) i.select(); }); i.onblur = flush;
+        i.oninput = () => { if (!x.time) { const v = i.value.replace(/[^\d,]/g, ''); if (v !== i.value) i.value = v; } put(at, i.value.trim()); show(); later(); };
+        i.onkeydown = (e) => { const go = e.key === 'Enter' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0; if (!go) return; e.preventDefault(); const to = inputs[at + go]; if (to) to.focus(); };
+        // a column of numbers fills the boxes from here on
+        i.onpaste = (e) => { const t = e.clipboardData.getData('text/plain').trim(), l = t.split(/\s+/); if (l.length < 2 || x.time) return; e.preventDefault(); if (!l.every((y) => /^[\d,]+$/.test(y))) { toast('Only numbers go in here. Press Edit Text to paste a whole summary.', true); return; } l.slice(0, inputs.length - at).forEach((y, k) => { inputs[at + k].value = y.slice(0, 7); put(at + k, y.slice(0, 7)); }); show(); later(); };
+        return w;
+      };
+      const build = () => {
+        inputs = []; const out = []; let g = null, named = ''; const group = (head) => { g = el('div', 'sd-ng'); named = head; if (head) { const b1 = el('b'); b1.append(...tied(head)); g.append(b1); } out.push(g); };
+        lines.forEach((l, k) => {
+          if (l.length < 2) { g = null; const t = l[0].trim(); if (t && !/^queues? backlog summary:?$/i.test(t)) { const p = el('p'); p.append(...tied(t)); out.push(p); } return; }
+          let head = ''; const first = clean(l[0]), cut = first.lastIndexOf(': '); if (cut > 0) head = first.slice(0, cut); if (!g || head || (named && /^\s*[|•]/.test(l[0]))) group(head);
+          l.forEach((x, i) => { if (typeof x === 'string') { if (i === l.length - 1 && clean(x)) { const t = el('span'); t.append(...tied(clean(x))); g.append(t); } return; } const label = i === 1 && cut > 0 ? first.slice(cut + 2) : clean(l[i - 1]); g.append(place(x, label, named ? `${named}, ${label}` : label)); }); if (l[1].time) g = null; });
+        wrap.replaceChildren(...out);
+      };
+      tell.push(() => {
+        const t = typed.backlog ?? desk.starts.backlog, now = t === said ? lines : places(t), any = now.some((l) => l.length > 1), typing = document.activeElement === a; wrap.hidden = !any || asText || typing; a.hidden = !wrap.hidden; swap.hidden = !any; swap.textContent = asText || typing ? 'Number Boxes' : 'Edit Text'; if (wrap.hidden) { said = null; fit(a); return; }
+        if (t !== said || !inputs.length) { const is = only(now); lines = now; said = t; if (is !== bones || !inputs.length || !wrap.contains(document.activeElement)) { bones = is; build(); } }
+        now.flat().filter((x) => typeof x !== 'string').forEach((x, i) => { if (inputs[i] !== document.activeElement && inputs[i].value !== x.v) inputs[i].value = x.v; });
+      }); return b;
     };
     const n = (c) => (c ? ` (${c})` : ''), line = (k, name, hint) => box(k, name, hint, '', (x) => `${n(x.count[k])}${x.unknown[k] ? ` · ${x.unknown[k]} not on your team list` : ''}`, (x) => x.odd[k]), log = (k, name, hint, head) => box(k, name, hint, '', head, (_, e) => (e.odd[k].length ? [`Not on your team list: ${e.odd[k].join(', ')}`] : []));
     if (view === 'send') { const c = el('div', 'sd-line2 sd-tp sd-pack'); desk.messages.forEach((m) => c.append(packed(made(m.name, (x) => x.message(m), btn('Edit Wording', 'ghost sm', async () => { if (await flush()) letter(m); }))))); if (!desk.messages.length) c.append(el('p', 'sd-none', 'No templates yet.')); body.append(c); }
@@ -468,11 +523,11 @@
       const c = el('div', 'sd-work'), l = el('div', 'sd-col'), m = el('div', 'sd-col'), two = el('div', 'sd-line2'), who = el('div', 'sd-line2');
       l.append(hand('Task Allocation', 'edit', (x) => x)); who.append(line('poc', 'POC', 'One name on each line. They stay in their own task.'), line('leaves', 'Planned/Unplanned Leaves', 'One name on each line:\nFull Name - VL\nHalf day: add 1H or 2H, like VL1H'), line('vr', 'VR POC', 'One name on each line'), line('rdot', 'RDOT', 'One name on each line. Added to the Total HC.'));
       two.append(log('lates', 'Lates', 'One name on each line:\nFull Name - 15 mins', (_, e) => (e.count.lates ? ` (${e.count.lates}, ${e.late} min${e.late === 1 ? '' : 's'})` : '')), log('ob', 'OB', 'One name on each line:\nFull Name - 9 mins', (_, e) => (e.count.ob ? ` (${e.count.ob}, ${e.lost} min${e.lost === 1 ? '' : 's'})` : '')));
-      m.append(who, el('div', 'sd-cut'), two, box('huddle', 'Huddle Updates & Activities', 'Type Or Paste Here', ''), box('fyi', 'FYIs On SLs End', 'Type Or Paste Here', ''), box('notable', 'Other Issues/Notables', 'Type Or Paste Here', ''), box('backlog', 'Queues Backlog Summary', 'Type Or Paste Here', ''), hand('EOS Attendance Narrative', 'narr', (_, e) => e.narr, btn('Edit Wording', 'ghost sm', async () => { if (await flush()) narrative(); }))); c.append(l, m, hand('Endorsement Report', 'ends', (_, e) => e)); body.append(c);
+      m.append(who, el('div', 'sd-cut'), two, box('huddle', 'Huddle Updates & Activities', 'Type Or Paste Here', ''), box('fyi', 'FYIs On SLs End', 'Type Or Paste Here', ''), box('notable', 'Other Issues/Notables', 'Type Or Paste Here', ''), counted(box('backlog', 'Queues Backlog Summary', 'Type Or Paste Here', '')), hand('EOS Attendance Narrative', 'narr', (_, e) => e.narr, btn('Edit Wording', 'ghost sm', async () => { if (await flush()) narrative(); }))); c.append(l, m, hand('Endorsement Report', 'ends', (_, e) => e)); body.append(c);
     }
     soft = show; show();
   }
-  let soft = null; const late1 = (k) => { const a = document.activeElement; return !!a && !!a.closest && !!a.closest(`.pg-${k}`); };
+  let soft = null, asText = false; const late1 = (k) => { const a = document.activeElement; return !!a && !!a.closest && !!a.closest(`.pg-${k}`); };
   function sharing(id, on) {
     const { n, close } = sheet('Share This Shift'), l = el('div', 'sd-mates'), all = desk.team.map((name) => { const c = el('input'), w = el('label', 'sd-mate'); c.type = 'checkbox'; c.checked = on.includes(name); w.append(c, face(name), el('span', '', name)); l.append(w); return [c, name]; });
     const put = async (names) => { [go, stop].forEach((b) => { b.disabled = true; }); try { await team.share(id, names); close(); draw(); toast(names.length ? 'Shared. It shows at the top of their Task Allocation and Reports in a few seconds.' : 'This shift is not shared anymore.'); } catch (e) { toast(e.message, true); [go, stop].forEach((b) => { b.disabled = false; }); } }, go = btn('Share', '', () => { const x = all.filter(([c]) => c.checked).map((y) => y[1]); if (!x.length && !on.length) return toast('Choose who works on it with you.', true); put(x); }), stop = btn('Stop Sharing', 'ghost', () => put([])), acts = el('div', 'sd-acts'); stop.hidden = !on.length; acts.append(go, stop);
@@ -558,19 +613,11 @@
     const keys = (e) => { const inText = /^(input|textarea)$/i.test((document.activeElement || {}).tagName || ''); if (e.key === 'Escape') { if (inText) document.activeElement.blur(); else close.click(); } else if (e.key === 'PageDown' || (!inText && e.key === 'ArrowRight')) { e.preventDefault(); if (at < pages.length - 1) show(at + 1, 1); } else if (e.key === 'PageUp' || (!inText && e.key === 'ArrowLeft')) { e.preventDefault(); if (at) show(at - 1, -1); } };
     s.setAttribute('role', 'dialog'); s.setAttribute('aria-modal', 'true'); s.setAttribute('aria-label', 'Slides'); s.tabIndex = -1; bar.append(close, skip, unskip, reset, el('span', 'sd-state sl-state'), newer, dots, where, prev, next); s.append(page, bar); document.addEventListener('keydown', keys); html.classList.add('sheet-open'); body.append(s); s.focus(); show(0, 1);
   }
-  function drawBoard(at) {      // (`at`: the date and the shift chosen above it)
-    const on = desk.people.filter((p) => !p.off), agents = on.filter((p) => !p.lead), leads = on.filter((p) => p.lead), now = nowIs(desk.hours), day1 = new Date(`${at.date}T00:00:00Z`), v = look || { day: day1.getUTCDay(), shift: at.shift }, teams = [...new Set(agents.map((p) => p.team || 'No Team Yet'))].sort((a, b) => a.localeCompare(b));
-    const tiles = el('div', 'sd-tiles'), tile = (n, name, go) => { const b = el('button', 'sd-tile'); b.append(el('b', '', String(n)), el('span', '', name)); b.type = 'button'; b.onclick = go; tiles.append(b); };
-    tile(agents.length, 'Agents', () => open()); tile(agents.filter((p) => p.shift === 'AM').length, 'Agents AM', () => open({ shift: ['AM'] })); tile(agents.filter((p) => p.shift === 'PM').length, 'Agents PM', () => open({ shift: ['PM'] })); tile(leads.length, 'Shift Leads', () => open({}, true)); const both = el('div', 'sd-bd'), main = el('div', 'sd-bl'), pair = el('div', 'sd-duo'); main.append(tiles); both.append(main, pair); body.append(both);
-    // who is scheduled, on the day and shift that is picked: now, at first
-    const box = el('div', 'sd-box'), top = el('h2', 'h2 sd-t1'), sub = el('p'), cards = el('div', 'sd-teams'), set = (k, x) => { look = { ...v, [k]: x }; draw(); }, l = on.filter((p) => p.shift === v.shift && p.days & (1 << v.day)), a = l.filter((p) => !p.lead), longDay = (d) => d.toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }), isNow = v.shift === now.shift && (look ? v.day === now.day : at.date === now.date.toISOString().slice(0, 10));
-    top.textContent = `${DAYS[v.day]} ${v.shift}: ${many(a.length, 'Agent')} Scheduled`; sub.textContent = isNow ? `The shift now: ${longDay(now.date)}.` : `${look ? '' : `${longDay(day1)}. `}Before leaves and rest day overtime.`;
-    const back = btn('Show The Shift Now', 'ghost sm', () => { look = { day: now.day, shift: now.shift }; draw(); }); back.hidden = isNow;
-    for (const t of teams) { const m = a.filter((p) => (p.team || 'No Team Yet') === t); if (!m.length) continue; const c = el('div', 'sd-team'), ul = el('ul'); c.append(el('b', '', `${t} (${m.length})`), ul); m.forEach((p) => ul.append(el('li', '', p.name))); cards.append(c); }
-    const sl = l.filter((p) => p.lead); if (sl.length) { const c = el('div', 'sd-team lead'), ul = el('ul'); c.append(el('b', '', `Shift Leads (${sl.length})`), ul); sl.forEach((p) => ul.append(el('li', '', p.name))); cards.prepend(c); }
-    const when = el('div', 'sd-when'); when.append(group('Day', week((i) => i === v.day, (i) => set('day', i))), group('Shift', picks([['AM', 'AM'], ['PM', 'PM']], (x) => x === v.shift, (x) => set('shift', x))), back);
-    box.append(top, sub, when, l.length ? cards : el('p', 'sd-none', 'Nobody is scheduled.')); main.append(box);
-    drawDays(now.day, pair);
+  function drawBoard(at) {      // (`at`: the date chosen above it, whose day is marked)
+    const on = desk.people.filter((p) => !p.off), agents = on.filter((p) => !p.lead), leads = on.filter((p) => p.lead), teams = [...new Set(agents.map((p) => p.team || 'No Team Yet'))].sort((a, b) => a.localeCompare(b));
+    const tiles = el('div', 'sd-tiles'), pair = el('div', 'sd-duo'), tile = (n, name, go) => { const b = el('button', 'sd-tile'); b.append(el('b', '', String(n)), el('span', '', name)); b.type = 'button'; b.onclick = go; tiles.append(b); };
+    tile(agents.length, 'Agents', () => open()); tile(agents.filter((p) => p.shift === 'AM').length, 'Agents AM', () => open({ shift: ['AM'] })); tile(agents.filter((p) => p.shift === 'PM').length, 'Agents PM', () => open({ shift: ['PM'] })); tile(leads.length, 'Shift Leads', () => open({}, true));
+    body.append(tiles, pair); drawDays(new Date(`${at.date}T00:00:00Z`).getUTCDay(), pair);
     // the schedules and the teams, each with how many
     const table = (title, first, rows) => {
       const b = el('div', 'sd-box'), t = el('table', 'sd-days sd-sum'), hd = el('thead'), hr = el('tr'), tb = el('tbody'); [first, 'AM', 'PM', 'Total'].forEach((x) => { const h = el('th', '', x); h.scope = 'col'; hr.append(h); }); hd.append(hr);
@@ -688,9 +735,9 @@
     function one(l, x) {
       const r = el('article', 'sd-rep'), k = of(x), h = el('div', 'sd-h'), d = el('dl', 'sd-more'), row = (name, ...c) => { const v = el('dd'); v.append(...c); d.append(el('dt', '', name), v); }, by = el('span', 'sd-by1', x.by), late = x.n === l[0].n; by.prepend(face(x.by));
       const see = btn('Other Details', 'ghost sm', () => { if (spread.has(k)) spread.delete(k); else spread.add(k); d.hidden = !spread.has(k); see.setAttribute('aria-expanded', String(!d.hidden)); }); d.hidden = !spread.has(k); see.setAttribute('aria-expanded', String(!d.hidden));
-      h.append(el('h3', 'h2', `${long(x.date, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })} | ${x.shift} Shift${late ? '' : ` | Version ${x.n}`}`), see, btn('Copy', 'sm', async () => { try { await navigator.clipboard.writeText(x.text); toast('Copied.'); } catch (_) { toast('Select the text and copy it.', true); } }));
+      h.append(el('h3', 'h2', `${long(x.date, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })} | ${x.shift} Shift${late ? '' : ` | Version ${x.n}`}`), see, btn('Copy', 'sm', async () => { try { await copied(x.text); toast('Copied.'); } catch (_) { toast('Select the text and copy it.', true); } }));
       row('Shift Lead', x.name); row('Saved By', by); row('Saved', x.at); const vs = el('span', 'sd-vs'); if (l.length > 1) vs.append(...l.map((y, i) => { const b = btn(`${y.n}${i ? '' : ' (Latest)'}`, 'ghost sm', () => { if (i) older.set(k, y.n); else older.delete(k); const n = one(l, y); r.replaceWith(n); n.querySelector('.sd-vs [aria-pressed="true"]').focus(); }); b.setAttribute('aria-label', `Version ${y.n}`); b.setAttribute('aria-pressed', String(y === x)); return b; })); else vs.textContent = String(x.n); row('Version', vs);
-      r.x = x; const pre = el('pre', 'sd-out'); x.text.split('\n').forEach((s, i, l) => { const big = /[A-Z]{3}/.test(s) && !/[a-z]/.test(s); pre.append(...(big ? [el('b', i ? '' : 'top', s)] : linked(s)), i < l.length - 1 ? '\n' : ''); }); r.append(h, d, pre); return packed(r);
+      r.x = x; const pre = el('pre', 'sd-out'); x.text.split('\n').forEach((s, i, l) => { const big = /[A-Z]{3}/.test(s) && !/[a-z]/.test(s); pre.append(...(big ? [el('b', i ? '' : 'top', s)] : tied(s)), i < l.length - 1 ? '\n' : ''); }); r.append(h, d, pre); return packed(r);
     }
     let shown = 12; function list() {
       const have = saved || [], groups = new Map(), names1 = [...new Map(have.flatMap((x) => x.name.split(' + ')).map((x) => [key(x), x])).values()].sort((a, b) => a.localeCompare(b)), words = key(sift.q).split(' ').filter(Boolean); have.forEach((x) => groups.set(of(x), [...(groups.get(of(x)) || []), x])); groups.forEach((l) => l.sort((a, b) => b.n - a.n));
@@ -723,9 +770,9 @@
   const padded = (l) => l.map((x) => ({ ...x, was: x.text, kept: sig1(x) }));
   function drawNotes() {
     const box = el('div', 'sd-box sd-notes'), head = el('div', 'sd-h'), room1 = el('div', `sd-pad ${padView}`), what = picks([['sticky', 'Sticky Notes'], ['diary', 'Diary']], (x) => x === padView, (x) => { padView = x; draw(); keepNote(); }); what.setAttribute('role', 'group'); what.setAttribute('aria-label', 'Personal Notes'); head.append(el('h2', 'h2 sd-t1', 'Personal Notes'), what); box.append(head, room1); body.append(box);
-    const area1 = (x, name, hint) => { const t = el('textarea'); t.setAttribute('aria-label', name); t.maxLength = 48000; t.placeholder = hint; t.value = x.text; t.oninput = () => { x.text = t.value; if (!pad.includes(x)) pad.push(x); noting(); }; x.box = t; return t; }, FITS = CSS.supports('field-sizing', 'content');
+    const area1 = (x, name, hint) => { const t = wordy(el('textarea')); t.setAttribute('aria-label', name); t.maxLength = 48000; t.placeholder = hint; t.value = x.text; t.oninput = () => { x.text = t.value; if (!pad.includes(x)) pad.push(x); noting(); }; x.box = t; return t; }, FITS = CSS.supports('field-sizing', 'content');
     // a note is as big as what is in it: wider and higher while they type
-    const fitted = (n) => { const x = n.x; if (isSnap(x) || flow()) return; const l = lookOf(), fs = (SIZES[l.size] || SIZES.m)[1], rows1 = x.text.split('\n'), ch = (l.font === 'type' ? 9.8 : 8.8) * fs; let w = 250; while (w < 600 && rows1.reduce((a, r) => a + Math.max(1, Math.ceil(r.length * ch / (w - 34))), 0) * 25.6 * fs + 60 > w * 1.1) w += 25; w = Math.min(w, room1.clientWidth - 16); if (n.offsetWidth !== w) { n.style.width = `${w}px`; if (n.style.left && n.offsetLeft + w + 8 > room1.clientWidth) { const p = place(x); n.style.left = `${Math.max(8, room1.clientWidth - w - 8)}px`; if (p) x.p = [Math.max(8, room1.clientWidth - w - 8), p[1], w, p[3]].join(','); } } if (!FITS) { x.box.style.height = '0'; x.box.style.height = `${x.box.scrollHeight}px`; } };
+    const fitted = (n) => { const x = n.x; if (isSnap(x) || flow()) return; const l = lookOf(), fs = (SIZES[l.size] || SIZES.m)[1], rows1 = bare(x.text).split('\n'), ch = (l.font === 'type' ? 9.8 : 8.8) * fs; let w = 250; while (w < 600 && rows1.reduce((a, r) => a + Math.max(1, Math.ceil(r.length * ch / (w - 34))), 0) * 25.6 * fs + 60 > w * 1.1) w += 25; w = Math.min(w, room1.clientWidth - 16); if (n.offsetWidth !== w) { n.style.width = `${w}px`; if (n.style.left && n.offsetLeft + w + 8 > room1.clientWidth) { const p = place(x); n.style.left = `${Math.max(8, room1.clientWidth - w - 8)}px`; if (p) x.p = [Math.max(8, room1.clientWidth - w - 8), p[1], w, p[3]].join(','); } } if (!FITS) { x.box.style.height = '0'; x.box.style.height = `${x.box.scrollHeight}px`; } };
     // the board: a note or a photo lies where it was put (`p`: how far from the left, from the top, how wide, and what lies on what); one that was never moved gets the first free place. On a phone they are under one another.
     const flow = () => innerWidth < 700, place = (x) => (x.p ? x.p.split(',').map(Number) : null), topZ = () => Math.max(0, ...pad.map((x) => (place(x) || [0, 0, 0, 0])[3])), tall = () => { if (!flow()) room1.style.height = `${Math.max(innerHeight - 170, 420, ...[...room1.querySelectorAll('.sd-put')].map((n) => n.offsetTop + n.offsetHeight + 40))}px`; };
     const put = (n, x, l, top, w, z) => { x.p = [Math.round(l), Math.round(top), Math.round(w), z].join(','); n.style.left = `${Math.round(l)}px`; n.style.top = `${Math.round(top)}px`; n.style.width = `${Math.round(w)}px`; n.style.zIndex = z; };
@@ -734,7 +781,7 @@
     // `by`: what it is held by. While it moves only the picture of it is shifted, once for each frame
     function movable(n, x, by) {
       by.classList.add('sd-grab'); by.onpointerdown = (e) => {
-        if (flow() || x.gone || e.button || e.target.closest('button, textarea')) return; e.preventDefault(); by.setPointerCapture(e.pointerId); const l = n.offsetLeft, top = n.offsetTop, y0 = scrollY, w = n.offsetWidth, far = room1.clientWidth - w - 8; let dx = 0, dy = 0, due = 0, last = [e.clientX, e.clientY]; moving = true; n.classList.add('up'); n.style.zIndex = topZ() + 1; by.focus({ preventScroll: true });
+        if (flow() || x.gone || e.button || e.target.closest('button, textarea, a')) return; e.preventDefault(); by.setPointerCapture(e.pointerId); const l = n.offsetLeft, top = n.offsetTop, y0 = scrollY, w = n.offsetWidth, far = room1.clientWidth - w - 8; let dx = 0, dy = 0, due = 0, last = [e.clientX, e.clientY]; moving = true; n.classList.add('up'); n.style.zIndex = topZ() + 1; by.focus({ preventScroll: true });
         const show = () => { due = 0; dx = Math.max(8 - l, Math.min(far - l, last[0] - e.clientX)); dy = Math.max(8 - top, last[1] - e.clientY + scrollY - y0); n.style.translate = `${dx}px ${dy}px`; const need = top + dy + n.offsetHeight + 40; if (need > room1.offsetHeight) room1.style.height = `${need}px`; if (last[1] > innerHeight - 50) { scrollBy(0, 12); due = requestAnimationFrame(show); } else if (last[1] < 60 && scrollY) { scrollBy(0, -12); due = requestAnimationFrame(show); } };
         by.onpointermove = (m) => { last = [m.clientX, m.clientY]; if (!due) due = requestAnimationFrame(show); };
         by.onpointerup = by.onpointercancel = () => { cancelAnimationFrame(due); if (dx || dy || due) show(); cancelAnimationFrame(due); by.onpointermove = by.onpointerup = by.onpointercancel = null; moving = false; n.style.translate = ''; n.classList.remove('up'); if (Math.abs(dx) + Math.abs(dy) < 3) return; fix(); put(n, x, l + dx, top + dy, w, topZ() + 1); tall(); noting(); };
@@ -781,7 +828,7 @@
       const left = el('div', 'sd-page left'), right = el('div', 'sd-page'), book = el('div', 'sd-book'), bar = el('div', 'sd-dh'), cal = el('div', 'sd-cal'), month = (n) => { const x = new Date(d.getFullYear(), d.getMonth() + n, 1, 12); page1 = ymd(x); keepNote(); diary(); };
       bar.append(btn('‹', 'ghost sm', () => month(-1)), el('h3', '', d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })), btn('›', 'ghost sm', () => month(1))); bar.firstChild.setAttribute('aria-label', 'Month Before'); bar.lastChild.setAttribute('aria-label', 'Next Month'); ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].forEach((x) => cal.append(el('span', '', x)));
       const first = new Date(d.getFullYear(), d.getMonth(), 1, 12), long1 = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(); for (let i = 0; i < first.getDay(); i++) cal.append(el('i')); for (let i = 1; i <= long1; i++) { const k = ymd(new Date(d.getFullYear(), d.getMonth(), i, 12)), b = el('button', `${has.has(k) ? 'has' : ''}${k === today ? ' now' : ''}`.trim(), String(i)); b.type = 'button'; b.setAttribute('aria-pressed', String(k === page1)); if (has.has(k)) b.title = 'Something is written here'; b.onclick = () => { page1 = k; keepNote(); diary(); }; cal.append(b); }
-      const lately = el('div', 'sd-late'), l = [...has].sort().reverse().slice(0, 6); if (l.length) lately.append(el('h3', '', 'Last Pages'), ...l.map((k) => { const x = pad.find((y) => y.k === `d${k}`), b = el('button'); b.type = 'button'; b.append(el('b', '', onDay(new Date(`${k}T12:00:00`), true)), el('span', '', x.text.trim().replace(/\s+/g, ' ').slice(0, 80))); b.onclick = () => { page1 = k; keepNote(); diary(); }; return b; }));
+      const lately = el('div', 'sd-late'), l = [...has].sort().reverse().slice(0, 6); if (l.length) lately.append(el('h3', '', 'Last Pages'), ...l.map((k) => { const x = pad.find((y) => y.k === `d${k}`), b = el('button'); b.type = 'button'; b.append(el('b', '', onDay(new Date(`${k}T12:00:00`), true)), el('span', '', bare(x.text).trim().replace(/\s+/g, ' ').slice(0, 80))); b.onclick = () => { page1 = k; keepNote(); diary(); }; return b; }));
       const x = pad.find((y) => y.k === `d${page1}`) || { k: `d${page1}`, text: '', c: 'yellow', gone: false, was: '', kept: '["","yellow",false,""]' }, h = el('div', 'sd-dh'), back = btn('Day Before', 'ghost sm', () => go(-1)), next = btn('Next Day', 'ghost sm', () => go(1)), now = btn('Today', 'ghost sm', () => { page1 = today; keepNote(); diary(); }); now.hidden = page1 === today; h.append(el('h3', '', `${d.toLocaleDateString('en-US', { weekday: 'long', month: 'long' }).replace(/(\S+) (\S+)/, (m, a, b) => (a.endsWith('day') ? `${a}, ${b}` : `${b}, ${a}`))} ${nth(d.getDate())}`), back, now, next);
       left.append(bar, cal, lately); right.append(h, area1(x, 'Diary Page', 'Dear diary…')); book.append(left, right); room1.replaceChildren(book);
     }
@@ -793,12 +840,18 @@
     ['Your Shift', [
       ['begin', 'How do I begin a shift?', 'Open Task Allocation and Reports and choose the Date and the Shift. Start opens the shift that is on now.'],
       ['boxes', 'How do I fill in the boxes?', 'Type or paste one name on each line, like “Full Name - 15 mins”. The reports on the same page follow what you type.'],
+      ['numbers', 'How do I fill in the Queues Backlog Summary?', 'Type each number in its own small box. Enter or Tab goes to the next one. To change the words or paste a whole summary, press Edit Text. Number Boxes brings the small boxes back.'],
+      ['words', 'How do I make a word a link in the boxes?', 'Highlight the word or the phrase and paste the address on it with Ctrl + V. It works in all boxes of Task Allocation and in Personal Notes. Click the word to open the link. To take the link off, point at the word and press Remove Link. When you copy the report to Slack, the links come along.'],
       ['reports', 'Where do I see who saved a report, and when?', 'In Daily Endorsement Reports, press Other Details above the report. It also has the versions before, and pressing one shows it.'],
+      ['duty', 'How do I mark the tasks I did?', 'In SL Tasks, click your name beside each task. Click it again to take it out. All puts in everyone on shift, Other is for somebody who isn’t on it, and Note is for a few words, like what the ad hoc task was. It saves by itself.'],
+      ['month', 'Where do I see the tasks of the whole month?', 'In SL Tasks, press Whole Month. Choose AM, GY or one name at the top. Click a day to open that shift.'],
+      ['poct', 'How do I add who was the POC?', 'In POC Tracker, press Add A POC. Choose the date and the shift and type the name; the TL fills in by itself. Names from the POC box of your Task Allocation are there to click. To change or delete one, click it.'],
+      ['often', 'Where do I see who was the POC the most?', 'In POC Tracker, the graph beside the days shows the ten who were it the most: So Far, or in the month you chose. All Names, under it, counts everybody. Click a name to see only those days.'],
       ['save', 'Do I have to save?', 'No. It saves by itself while you type, and the upper right says Saved. If it says Not Saved, check your internet and type again.'],
       ['windows', 'Can I have my desk open in two windows?', 'Yes. What you save in one comes to the other in a few seconds, and if you type in the same box in both, the lines of both stay.'],
       ['wording', 'Can I change the wording of a report?', 'Yes. Type in the report itself. Undo Edit takes back your last change, and Reset takes back all of them.'],
       ['slack', 'Where are the messages for Slack?', 'In Templates, beside Task Allocation. Copy takes the whole text, and Edit Wording changes how it begins.'],
-      ['board', 'Where do I see who is scheduled?', 'In Dashboard, beside Templates. It follows the Date and the Shift at the top. Click a number to see the names it counts.'],
+      ['board', 'Where do I see who is scheduled?', 'In Dashboard, beside Templates. The day of the Date at the top is marked in Scheduled Each Day. Click a number to see the names it counts.'],
       ['present', 'How do I show the endorsement in a meeting?', 'Press Present. The arrow keys go from slide to slide, and Escape closes it.'],
       ['attend', 'Which names are in the EOS Attendance Narrative?', 'Under the leaves: those on SL or EL, half days too. Under the lates and the overbreaks: everybody who is in those boxes. The team comes from the team list, or type it beside the name, like (Team Red).'],
       ['endorse', 'How do I hand in my endorsement?', 'Press Save Endorsement. It goes to Daily Endorsement Reports. If you change something later, press it again: that is a new version, and the one before stays.']]],
@@ -807,15 +860,15 @@
       ['share', 'How do two of us work on the same shift?', 'Press Share This Shift, tick who works on it with you, then press Share. At the top of their Task Allocation and Reports it says Shared, with your pictures, in a few seconds and with no refresh. They click it.'],
       ['held', 'Why can’t I type in a box?', 'Somebody else is typing there, and the box says who. It opens again when they are done.'],
       ['stop', 'How do I stop sharing?', 'Press the same button, now called Shared With, then Stop Sharing. It also ends by itself 3 hours after the shift. What you both typed stays.'],
-      ['message', 'How do I message another shift lead?', 'Open Messages and choose a name, a group or All Shift Leads. Enter sends, and Shift + Enter makes a new line.'],
+      ['message', 'How do I message another shift lead or an FPOC?', 'Open Messages and choose a name, a group or All Shift Leads. Enter sends, and Shift + Enter makes a new line.'],
       ['photo', 'How do I send a photo or a screenshot?', 'In Messages, press the camera and choose it, or paste a screenshot into the message with Ctrl + V. Then press Send. Click a photo to see it bigger.'],
       ['reply', 'How do I reply to one message?', 'Point at the message. Reply answers it in the chat, with that message shown above yours. Thread keeps the answers together at the side.'],
       ['find', 'How do I find a message from before?', 'In Messages, type a word or a phrase in the box at the top of the chat. All Chats looks in all of your chats. Click a message in the list to go to it.'],
       ['react', 'How do I react to a message or forward it?', 'Point at the message. Press React and choose an emoji, or press Forward and tick who gets it.'],
       ['amend', 'How do I edit a message I sent?', 'Point at your message and press Edit. Change the words, then press Save or Enter. It says (edited) beside it, and pointing at that shows when.'],
       ['unsend', 'How do I delete a message or a photo I sent?', 'Point at your message, press Delete, then Delete again. In its place it says This message was deleted, and you can’t bring it back. With words and a photo in one message, you can delete only the photo. Replies to it stay, and so does what somebody forwarded.'],
-      ['wordlink', 'How do I turn a word into a link?', 'Highlight the word or phrase in your message, then paste the address with Ctrl + V. Or press the chain above the message. Press it again on the link to change it or take it off.'],
-      ['style', 'How do I make words bold, or write a list?', 'Select the words, then press B, I or U above the message. The two list buttons beside them make points or numbers; Shift + Enter begins the next one.'],
+      ['wordlink', 'How do I turn a word into a link?', 'Highlight the word or phrase in your message, then paste the address with Ctrl + V. Or press the chain under the message. Press it again on the link to change it or take it off.'],
+      ['style', 'How do I make words bold, or write a list?', 'Select the words, then press B, I or U under the message. The two list buttons beside them make points or numbers; Shift + Enter begins the next one.'],
       ['emoji', 'How do I add an emoji to a message?', 'Press the smiley beside Send and choose one. An emoji alone shows bigger.'],
       ['notsent', 'My message says Not Sent. What now?', 'Check your internet, then press Try Again under the message. Remove takes it away.'],
       ['group', 'How do I make a group?', 'In Messages, press New Group, type a name and tick who is in it. With Edit Group, everybody in it can rename it, add a group photo, change who is in it, or leave.']]],
@@ -836,14 +889,22 @@
       ['own-access', 'How do I give a shift lead access?', 'In the Shift Desk menu of the Sheet, open SL Access and press Create Code beside their name. Send them the link and the code. A code works once, for 7 days.'],
       ['own-reset', 'Somebody forgot their password. What now?', 'Open SL Access and press Reset beside their name, then send them the new code. Their work stays.'],
       ['own-help', 'How do I help a shift lead with their desk?', 'Click their name at the top. You are only looking until you press Edit. What went wrong on their page is listed in SL Errors.'],
+      ['own-tasks', 'How do I set up or change the list in SL Tasks?', 'Open SL Tasks and press Set Up The List. Copy the tab of this month in your tracker and paste it there: the tasks and the names in it come along. To change the list later, type in it, one task on each line, then press Save.'],
+      ['own-months', 'How do I bring in the months before from my tracker?', 'In SL Tasks, press Set Up The List. In your tracker, open the tab of the first month, press Ctrl + A and Ctrl + C, then paste it in the box on top. Do the same with each month after it, then press Save once. The names go to their days, a box that is already filled in here stays as it is, and the list of tasks stays the one of the newest month. In Whole Month, the arrows open the months before.'],
+      ['own-poct', 'How do I bring in my POC tracker?', 'In your POC tracker, press Ctrl + A and Ctrl + C. In POC Tracker here, press Bring In From Your Tracker, click the box, press Ctrl + V, then Save. You can do it again later: what is here already is not added twice.'],
+      ['own-leads', 'How do the Team Leads open it?', 'In the Shift Desk menu of the Sheet, open SL Access and press Turn On beside Team Leads. Send them the same link: they choose Team Leads and press Open, with no password. They get SL Tasks, POC Tracker and Daily Endorsement Reports, to look at only. Turn Off closes it.'],
+      ['own-fpoc', 'How do I give an FPOC access?', 'In the Sources tab, their Task has to be FPOC. Then open SL Access in the Shift Desk menu, press Create Code beside their name, and send them the link and the code. They get SL Tasks, Personal Notes and Messages.'],
       ['own-photos', 'How many photos do Messages keep?', 'The newest 300. They are in the hidden tab SL Photos.'],
       ['own-update', 'How do I update Shift Desk?', 'Paste the new code in Apps Script and save it. For the link, open Deploy, then Manage deployments, click the pencil, choose New version, and press Deploy. The link stays the same.']]]];
   let faq = null, asked = null;                                                      // (`faq`: what was changed or added, as the Sheet has it; `asked`: the one being written, still there after Close)
+  // an FPOC has SL Tasks, Personal Notes and Messages: only the questions about those, as they are in here
+  const POC_ASKS = ['duty', 'month', 'message', 'photo', 'reply', 'find', 'react', 'amend', 'unsend', 'wordlink', 'style', 'emoji', 'notsent', 'group', 'design', 'mynotes', 'notelook', 'picture', 'password', 'forgot', 'logout', 'locked', 'wrong'];
+  const forPoc = (l) => l.map(([p, qs]) => [p === 'Working Together' ? 'Messages' : p, qs.filter(([k]) => POC_ASKS.includes(k)).map((x) => (x[0] === 'message' ? ['message', 'How do I send a message?', 'Open Messages and choose a name or a group. Enter sends, and Shift + Enter makes a new line.'] : x))]).filter(([, qs]) => qs.length);
   function guide(boss) {
     const { n } = sheet('How Tos And FAQs'), box = el('div', 'sd-faq'), opened = new Set(), MORE = 'More From The Team'; n.classList.add('sd-guide'); n.append(box);
     // every question as it is now: { k, part, q, a, by, when, at, gone, first } (`first`: as it is in here, for one of these)
     const list = () => {
-      const rows = new Map((faq ? faq.rows : []).map((x) => [x.k, x])), own = faq ? faq.owner : team.owner, parts = guideOf(boss || 'the owner of the Sheet').filter(([p]) => own || p !== OWNERS), l = parts.flatMap(([part, qs]) => qs.map(([k, q, a]) => { const x = rows.get(k); rows.delete(k); return { q, a, ...(x && x.q ? x : { at: x ? x.at : '' }), k, part, first: true }; }));
+      const rows = new Map((faq ? faq.rows : []).map((x) => [x.k, x])), own = faq ? faq.owner : team.owner, parts = desk.poc ? forPoc(guideOf(boss || 'the owner of the Sheet')) : guideOf(boss || 'the owner of the Sheet').filter(([p]) => own || p !== OWNERS), l = parts.flatMap(([part, qs]) => qs.map(([k, q, a]) => { const x = rows.get(k); rows.delete(k); return { q, a, ...(x && x.q ? x : { at: x ? x.at : '' }), k, part, first: true }; }));
       rows.forEach((x) => x.q && l.push({ ...x, part: parts.some(([p]) => p === x.part) ? x.part : MORE })); return { parts: parts.map(([p]) => p), l };
     };
     const words = (text) => { const p = el('p', 'sd-fa'); p.append(...linked(text)); return p; };
@@ -863,18 +924,28 @@
     }
     const write = (x) => { asked = x; paint(); const f = box.querySelector('.sd-ff'); f.scrollIntoView({ block: 'nearest' }); f.querySelector('input').focus(); };
     function paint() {
-      const { parts, l } = list(), gone = l.filter((x) => x.gone), out = []; if (asked && !asked.k) out.push(form(asked, parts)); else { const add = btn('Add A Question', 'sm', () => write({ k: '', part: MORE, q: '', a: '', at: '' })), top = el('div', 'sd-acts'); add.disabled = !faq; top.append(add); out.push(top); }
+      const { parts, l } = list(), gone = l.filter((x) => x.gone), out = []; if (asked && !asked.k) out.push(form(asked, parts)); else { const add = btn('Add A Question', 'sm', () => write({ k: '', part: MORE, q: '', a: '', at: '' })), top = el('div', 'sd-acts'); add.disabled = !faq; top.append(add); if (!desk.poc) out.push(top); }
       parts.forEach((p) => { const qs = l.filter((x) => x.part === p && !x.gone); if (!qs.length) return; out.push(el('h3', '', p)); qs.forEach((x) => {
         if (asked && asked.k === x.k) { out.push(form(asked, parts)); return; }
-        const d = el('details'), foot = el('div', 'sd-fe'), edit = btn('Edit', 'ghost sm', () => write({ ...x })); edit.disabled = !faq; d.open = opened.has(x.k); d.ontoggle = () => { if (d.open) opened.add(x.k); else opened.delete(x.k); }; const said = el('small', '', x.by ? `Changed by ${x.by}, ${x.when}` : ''); if (x.by) said.prepend(face(x.by)); foot.append(said, edit); d.append(el('summary', '', x.q), words(x.a), foot); out.push(d); }); });
+        const d = el('details'), foot = el('div', 'sd-fe'), edit = btn('Edit', 'ghost sm', () => write({ ...x })); edit.disabled = !faq; d.open = opened.has(x.k); d.ontoggle = () => { if (d.open) opened.add(x.k); else opened.delete(x.k); }; const said = el('small', '', x.by ? `Changed by ${x.by}, ${x.when}` : ''); if (x.by) said.prepend(face(x.by)); foot.append(said, edit); d.append(el('summary', '', x.q), words(x.a)); if (!desk.poc) d.append(foot); out.push(d); }); });
       if (gone.length) { const d = el('details', 'sd-gone'); d.open = opened.has(' gone'); d.ontoggle = () => { if (d.open) opened.add(' gone'); else opened.delete(' gone'); }; d.append(el('summary', '', `Removed (${gone.length})`), ...gone.map((x) => { const r = el('div', 'sd-fe'); r.append(el('span', '', x.q), btn('Bring Back', 'ghost sm', (e) => keep({ ...x, ...(x.by ? {} : { q: '', a: '' }), gone: false }, e.currentTarget))); return r; })); out.push(d); }
       box.replaceChildren(...out);
     }
-    paint(); team.faqs().then((m) => { if (!m) return; faq = m; if (!box.isConnected) return; const typing = asked && box.contains(document.activeElement) && document.activeElement.matches('.sd-ff *'); if (!typing) paint(); }).catch((e) => toast(e.message, true));
+    paint(); if (desk.poc) return; team.faqs().then((m) => { if (!m) return; faq = m; if (!box.isConnected) return; const typing = asked && box.contains(document.activeElement) && document.activeElement.matches('.sd-ff *'); if (!typing) paint(); }).catch((e) => toast(e.message, true));
   }
   /* Version Updates: what each update brought, the newest first. The first one is the update with photos in Messages (the owner, 29 Dec 2026). Every update that goes out gets its own here, in the words of who uses it;
      what only the owner of the Sheet has to do with isn't in it. */
   const VERSIONS = [
+    ['6', 'December 30, 2026', [
+      ['SL Tasks', 'A new tab for the daily tasks. Click your name beside each task you did, and add a note if you need one. The FPOCs are in it too.'],
+      ['Whole Month', 'All days in one table, for AM and GY or for one name. The arrows open the months before.'],
+      ['POC Tracker', 'A new tab for who was the POC on each shift, with the TL, and a graph of who was it the most. Press Add A POC. The TL fills in by itself.'],
+      ['Links on words', 'In the boxes of Task Allocation and in Personal Notes, highlight a word or a phrase and paste the address on it.'],
+      ['Number boxes', 'The Queues Backlog Summary has a small box for each number. Enter goes to the next one, and Edit Text shows the whole text.'],
+      ['New look for Messages', 'Each chat shows its last message and the time, with bigger pictures. All buttons for writing are in one box.'],
+      ['A shorter Dashboard', 'Only the numbers now, with the three tables side by side. Click a number to see the names.'],
+      ['FPOCs in Messages', 'Shift leads and FPOCs can message each other.'],
+      ['Refresh', 'A refresh keeps you logged in until your desk locks.']]],
     ['5', 'December 29, 2026', [
       ['Refresh without logging in again', 'When you refresh the page, your desk opens again by itself. It asks for your password only after Logout or 5 hours with no activity.']]],
     ['4', 'December 29, 2026', [
@@ -965,8 +1036,51 @@
     document.querySelectorAll('#sdBody textarea, .sl textarea').forEach((t) => {
       if (t.closest('.sd-cf')) return; const text = t.value, at = `${t.offsetLeft} ${t.offsetTop} ${t.clientWidth} ${t.clientHeight}`, was = laid.get(t); if (was ? was.text === text && was.at === at && (!was.o || was.o.isConnected) : !LINK.test(text)) return; if (was && was.o) was.o.remove(); if (!LINK.test(text) || !t.clientWidth) { laid.set(t, { text, at }); return; }
       const o = el('div', 'sd-lay'), c = getComputedStyle(t), px = (k) => parseFloat(c[k]) || 0; ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'fontStretch', 'lineHeight', 'letterSpacing', 'textTransform', 'textAlign', 'textIndent', 'tabSize', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'].forEach((k) => { o.style[k] = c[k]; });
-      Object.assign(o.style, { left: `${t.offsetLeft + px('borderLeftWidth')}px`, top: `${t.offsetTop + px('borderTopWidth')}px`, width: `${t.clientWidth}px`, height: `${t.clientHeight}px` }); o.append(...linked(text), '\n'); t.after(o); o.scrollTop = t.scrollTop; t.onscroll = () => { o.scrollTop = t.scrollTop; }; laid.set(t, { text, at, o });
+      Object.assign(o.style, { left: `${t.offsetLeft + px('borderLeftWidth')}px`, top: `${t.offsetTop + px('borderTopWidth')}px`, width: `${t.clientWidth}px`, height: `${t.clientHeight}px` }); o.append(...tied(text), '\n'); t.after(o); if (t.loosen && !t.readOnly) o.querySelectorAll('[data-w]').forEach((x, i) => { x.onmouseenter = () => tipOn(x, () => t.loosen(i)); x.onmouseleave = () => tipOff(300); }); o.scrollTop = t.scrollTop; t.onscroll = () => { o.scrollTop = t.scrollTop; }; laid.set(t, { text, at, o });
     });
+  }
+  // The same with the links on words, as they are kept in the text.
+  function tied(text) { const out = [], s = String(text == null ? '' : text); let at = 0; for (const m of s.matchAll(TIED)) { const a = el('a', '', m[1]); a.href = a.title = m[2]; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.dataset.w = '1'; if (m.index > at) out.push(...linked(s.slice(at, m.index))); out.push(a); at = m.index + m[0].length; } if (at < s.length || !out.length) out.push(...linked(s.slice(at))); return out; }
+  // under a link on words, while the mouse is on it: Remove Link
+  let tip = null, tipLate = 0; const tipOff = (ms) => { clearTimeout(tipLate); tipLate = setTimeout(() => { if (tip) tip.remove(); tip = null; }, ms); };
+  function tipOn(a, go) { clearTimeout(tipLate); if (tip) tip.remove(); const r = a.getBoundingClientRect(), b = btn('Remove Link', 'ghost sm', () => { tipOff(0); go(); }); tip = el('div', 'sd-tip'); b.onmousedown = (e) => e.preventDefault(); tip.append(b); tip.onmouseenter = () => clearTimeout(tipLate); tip.onmouseleave = () => tipOff(300); root.append(tip); tip.style.left = `${Math.max(4, Math.min(r.left, innerWidth - tip.offsetWidth - 4))}px`; tip.style.top = `${r.bottom + tip.offsetHeight + 4 > innerHeight ? r.top - tip.offsetHeight - 2 : r.bottom + 2}px`; }
+  /* A box to type in where words can be links: select them and paste the address on them. The box itself shows only the words; its `value` is the text with the links in it, so that whatever reads or fills the box needs to
+     know nothing about them. While somebody types, the links keep their place, also after Ctrl + Z. */
+  const RAW = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
+  function wordy(a) {
+    let runs = [], plain = ''; const seen = new Map(), raw = () => RAW.get.call(a), note = () => { seen.delete(plain); seen.set(plain, runs); if (seen.size > 200) seen.delete(seen.keys().next().value); }, tell = () => a.dispatchEvent(new Event('input', { bubbles: true }));
+    Object.defineProperty(a, 'value', { configurable: true, get: () => (runs.length ? tie(raw(), runs) : raw()), set: (t) => { const x = untie(t); RAW.set.call(a, x.text); plain = raw(); runs = x.runs; note(); } });
+    a.addEventListener('input', () => {
+      const now = raw(); if (now === plain) return; tipOff(0);
+      if (seen.has(now)) runs = seen.get(now);
+      else if (runs.length) {
+        const n = plain.length, m = now.length, most = Math.min(n, m); let p = 0, q = 0; while (p < most && plain[p] === now[p]) p++; while (q < most - p && plain[n - 1 - q] === now[m - 1 - q]) q++;
+        const end = n - q, d = m - n; runs = runs.map(([x, y, u]) => (y <= p ? [x, y, u] : x >= end ? [x + d, y + d, u] : p > x && end < y ? [x, y + d, u] : p > x ? [x, p, u] : end < y ? [end + d, y + d, u] : null)).filter((r) => r && r[1] > r[0] && now.slice(r[0], r[1]).trim() && ties(now.slice(r[0], r[1])));
+      }
+      plain = now; note();
+    }, true);
+    a.loosen = (i) => { runs = runs.filter((_, k) => k !== i); note(); tell(); a.dispatchEvent(new Event('blur')); };
+    const put = (x, y, u) => { runs = [...runs.filter((r) => r[1] <= x || r[0] >= y), [x, y, u]].sort((k, l) => k[0] - l[0]); note(); };
+    a.addEventListener('paste', (e) => {
+      const d = e.clipboardData; if (!d || a.readOnly) return; const w = (d.getData('text/plain') || '').trim(), u = /^(?:https?:\/\/|www\.)\S+$/i.test(w) ? webOf(w) : '', now = raw(); let x = a.selectionStart, y = a.selectionEnd; const said = now.slice(x, y);
+      if (u && said.trim() && !webOf(said) && !said.trim().includes('\n')) {
+        e.preventDefault(); x += said.length - said.trimStart().length; y -= said.length - said.trimEnd().length; if (!ties(now.slice(x, y))) { toast('Choose words without [ or ] for a link.', true); return; }
+        put(x, y, u.replace(/\(/g, '%28').replace(/\)/g, '%29')); a.setSelectionRange(y, y); tell(); return;
+      }
+      // words with links that were copied here come with their links
+      const h = d.getData('text/html') || ''; if (!/data-shiftdesk/.test(h)) return; const doc = new DOMParser().parseFromString(h, 'text/html'), read = (n) => (n.nodeType === 3 ? n.data.replace(/\u00a0/g, ' ') : n.nodeName === 'BR' ? '\n' : n.nodeName === 'A' && WEB.test(n.href) && ties(n.textContent) ? `[${n.textContent}](${n.href.replace(/\(/g, '%28').replace(/\)/g, '%29')})` : [...n.childNodes].map(read).join('')), got = untie(read(doc.querySelector('[data-shiftdesk]')));
+      if (!got.runs.length) return; e.preventDefault(); document.execCommand('insertText', false, got.text); if (raw().slice(x, x + got.text.length) !== got.text) return; got.runs.forEach((r) => put(x + r[0], x + r[1], r[2])); tell();
+    });
+    const take = (e, cut1) => { const x = a.selectionStart, y = a.selectionEnd, l = runs.filter((r) => r[0] < y && r[1] > x).map((r) => [Math.max(r[0], x) - x, Math.min(r[1], y) - x, r[2]]); if (x === y || !l.length || !e.clipboardData) return; e.preventDefault(); const t = tie(raw().slice(x, y), l); e.clipboardData.setData('text/plain', spoken(t)); e.clipboardData.setData('text/html', pageOf1(t)); if (cut1 && !a.readOnly) document.execCommand('delete'); };
+    a.addEventListener('copy', (e) => take(e, false)); a.addEventListener('cut', (e) => take(e, true)); return a;
+  }
+  // a text with links on words, for somewhere else: as a page (Slack and Google keep the links), and as plain text, with the address after the words
+  const spoken = (t) => t.replace(TIED, '$1 ($2)'), pageOf1 = (t) => { const e = el('div'), s = el('span'); s.dataset.shiftdesk = '1'; t.split('\n').forEach((l, i) => { if (i) s.append(el('br')); tied(l).forEach((x) => { if (typeof x === 'string') s.append(x.replace(/^ | (?= )/g, '\u00a0')); else { x.removeAttribute('title'); x.removeAttribute('data-w'); s.append(x); } }); }); e.append(s); return e.innerHTML; };
+  async function copied(t) {
+    if (bare(t) === t) { await navigator.clipboard.writeText(t); return; }
+    let done = false; const y = scrollY, was = document.activeElement, a = el('textarea'), put = (e) => { e.preventDefault(); e.stopImmediatePropagation(); e.clipboardData.setData('text/plain', spoken(t)); e.clipboardData.setData('text/html', pageOf1(t)); done = true; };
+    a.readOnly = true; a.value = 'x'; Object.assign(a.style, { position: 'fixed', top: '0', opacity: '0' }); document.body.append(a); a.select(); document.addEventListener('copy', put, true); try { document.execCommand('copy'); } finally { document.removeEventListener('copy', put, true); a.remove(); if (was && was.focus) was.focus({ preventScroll: true }); scrollTo(0, y); }
+    if (!done) await navigator.clipboard.writeText(spoken(t));
   }
   document.addEventListener('input', () => requestAnimationFrame(lay)); setInterval(lay, 500);
 
@@ -1050,7 +1164,7 @@
       const now = editing[slot()]; go.textContent = go.dataset.b = now ? 'Save' : 'Send'; cam.hidden = !!now; if (now) pics.hidden = true; if (now) { const x = byAt(now); if (!x || more1(x).g) { over(); return; } const q = el('p', 'sd-q'); q.append(el('b', '', 'Edit Message'), el('span', '', brief1(x))); quote.hidden = false; quote.replaceChildren(q, btn('Cancel Edit', 'ghost sm', () => { over(); here(); })); return; }
       let x = replying[slot()] && byAt(replying[slot()]); if (x && more1(x).g) x = null; if (!x && chat && replying[slot()]) delete replying[slot()]; quote.hidden = !x; if (!x) return; const q = el('p', 'sd-q'); q.append(el('b', '', `Reply To ${whose1(x) === 'You' ? 'Yourself' : x[1]}`), el('span', '', brief1(x))); quote.replaceChildren(q, btn('Cancel Reply', 'ghost sm', () => { delete replying[slot()]; answers(); here(); }));
     };
-    form.onkeydown = (e) => { if (e.key === 'Escape' && faces.hidden && panel.hidden && editing[slot()]) { e.preventDefault(); e.stopPropagation(); over(); here(); return; } if (e.key === 'Escape' && !faces.hidden) { e.stopPropagation(); noFaces(); here(); } }; form.append(faces, quote, panel, bar, pics, pick, t, cam, emo, go);
+    form.onkeydown = (e) => { if (e.key === 'Escape' && faces.hidden && panel.hidden && editing[slot()]) { e.preventDefault(); e.stopPropagation(); over(); here(); return; } if (e.key === 'Escape' && !faces.hidden) { e.stopPropagation(); noFaces(); here(); } }; form.append(faces, quote, panel, pics, pick, t, bar, cam, emo, go);
     t.oninput = () => { empty(); drafts[slot()] = [...t.childNodes].map((n) => n.cloneNode(true)); }; t.onkeydown = (e) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); ask2(); return; } if (e.key !== 'Enter' || e.isComposing) return; e.preventDefault(); if (!e.shiftKey) { form.requestSubmit(); return; } const at = getSelection().anchorNode, li = at && (at.nodeType === 1 ? at : at.parentElement).closest('li'); document.execCommand(li ? 'insertParagraph' : 'insertLineBreak'); t.oninput(); };
     form.onsubmit = (e) => { e.preventDefault(); const { text: x, styles } = typedIn(t), l = mine1(), old = editing[slot()] && byAt(editing[slot()]); if (old) { if (!x && !old[4]) { toast('Type your message first, or press Delete on the message.', true); return; } if (x.length > 4000) { toast('That message is too long. Please make it shorter.', true); return; } over(); amend(old, x, styles); t.focus(); return; } if ((!x && !l.length) || !chatWith) return; if (x.length > 4000) { toast('That message is too long. Please make it shorter.', true); return; } const a = { ...more() }, all = l.length ? l.map((id, i) => ({ text: i ? '' : x, id })) : [{ text: x, id: '' }]; if (replying[slot()]) a.r = replying[slot()]; clear1(); delete drafts[slot()]; delete added[slot()]; delete replying[slot()]; noFaces(); noLink(true); drawPics(); answers(); all.forEach((p) => post({ to: chatWith, ...p, more: p.text && styles.length ? { ...a, s: styles } : a, after: Infinity })); after(); t.focus(); };
     clear1(); return { form, here, load, edit, answers };
@@ -1073,15 +1187,15 @@
       }));
     }
     const open = { reply: (at) => { replying[key(chatWith)] = at; main.answers(); main.here(); }, thread: (at) => { thread = at; paint(); side1.here(); }, edit: (x, inside) => (inside ? side1 : main).edit(x) };
-    const top = el('div', 'sd-ch'), names = el('small'), change = btn('Edit Group', 'ghost sm', () => { const g = crew(chatWith); if (g) grouping(g); }), side = el('div', 'sd-cs'); top.append(title, names, change, find1); side.append(who, btn('New Group', 'ghost sm', () => grouping(null))); right.append(top, log, found, main.form); two.append(side, right, aside); two.hidden = true; [log, log2].forEach((l) => { let low = true; l.onscroll = () => { low = l.scrollHeight - l.scrollTop - l.clientHeight < 60; }; new ResizeObserver(() => { if (low) down(l); }).observe(l); }); box.append(el('h2', 'h2 sd-t1', 'Messages'), none, two); body.append(box);
+    const top = el('div', 'sd-ch'), names = el('small'), change = btn('Edit Group', 'ghost sm', () => { const g = crew(chatWith); if (g) grouping(g); }), side = el('div', 'sd-cs'), pic = el('span', 'sd-ca'), id = el('div', 'sd-ci'), head1 = el('div', 'sd-ch'); id.append(title, names); top.append(pic, id, change, find1); head1.append(el('h2', 'h2 sd-t1', 'Messages'), btn('New Group', 'ghost sm', () => grouping(null))); side.append(head1, who); right.append(top, log, found, main.form); two.append(side, right, aside); two.hidden = true; [log, log2].forEach((l) => { let low = true; l.onscroll = () => { low = l.scrollHeight - l.scrollTop - l.clientHeight < 60; }; new ResizeObserver(() => { if (low) down(l); }).observe(l); }); box.append(none, two); body.append(box);
     // a list of messages, with a line for each day; one right after another of the same person, within 5 minutes, needs no name again
     const rows1 = (l, inside) => { let day = '', was = null; return l.flatMap((x) => { const on = onDay(new Date(x[0])), near = on === day && !!was && key(was[1]) === key(x[1]) && x[0] - was[0] < 300000 && !more1(x).r && !more1(x).f; was = x; const m = bubble(x, near, inside, open); if (on === day) return [m]; day = on; const d = el('p', 'sd-day'); d.append(el('span', '', on)); return [d, m]; }); };
     let shown = '', shown2 = 0; const paint = chatNow = () => {
       if (!box.isConnected) { chatNow = null; return; } none.hidden = true; two.hidden = false; const all = everyone(); if (chatTo && !all.some((n) => key(n) === key(chatTo))) toast(`You can’t message ${chatTo} from here.`, true); chatTo = ''; if (!all.some((n) => key(n) === key(chatWith))) chatWith = all.find((n) => fresh(n).length) || all[0] || ''; if (!chatWith) { two.hidden = true; none.hidden = false; none.textContent = 'There is nobody to write to yet.'; return; }
       const l = chat.rows.filter((x) => key(talk(x)) === key(chatWith)), have = new Set(l.map((x) => x[0])), low = log.scrollHeight - log.scrollTop - log.clientHeight < 60 || shown !== chatWith; if (thread && !have.has(thread)) thread = 0; const last = l.length ? l[l.length - 1][0] : 0; if (fresh(chatWith).length && !document.hidden) { fresh(chatWith).forEach((x) => { if (more1(x).t) unread.add(more1(x).t); }); chat.seen[key(chatWith)] = last; team.seen(chatWith, last); } if (!document.hidden) unread.delete(thread);
-      who.replaceChildren(...all.map((n) => { const b = el('button', 'sd-cw'), k = fresh(n).length; b.append(face(n, isGroup(n) ? 'group' : ''), el('span', 'sd-cn', called(n))); b.type = 'button'; b.setAttribute('aria-pressed', String(n === chatWith)); if (k) { const s = el('span', 'sd-new', String(k)); s.setAttribute('aria-label', `${k} new`); b.append(s); } b.onclick = () => { chatWith = n; thread = 0; paint(); badge(); main.here(); }; return b; }));
-      title.replaceChildren(face(chatWith, isGroup(chatWith) ? 'group' : ''), called(chatWith)); { const g = crew(chatWith); change.hidden = names.hidden = !g; names.textContent = g ? g.who.map((x) => (key(x) === key(chat.me) ? 'You' : x)).join(', ') : ''; }
-      const mineNow = waiting.filter((p) => key(p.to) === key(chatWith) && (p.bad || !landed(p))), here = mineNow.filter((p) => !(p.more || {}).t); log.replaceChildren(...rows1(l.filter((x) => !have.has(more1(x).t)), false), ...here.map((p) => going(p, paint))); if (!l.length && !here.length) log.append(el('p', 'sd-none', 'No messages yet.')); if (low) down(log); if (shown === chatWith) { main.answers(); side1.answers(); }
+      const lasts = new Map(chat.rows.map((x) => [key(talk(x)), x])); who.replaceChildren(...all.map((n) => { const b = el('button', 'sd-cw'), k = fresh(n).length; x = lasts.get(key(n)), text = el('span', 'sd-cc'); text.append(el('span', 'sd-cn', called(n))); if (x) { const d = new Date(x[0]), on = onDay(d, true); text.append(el('time', '', on === 'Today' ? hourAt(d) : on), el('span', 'sd-cp', `${whose1(x) === 'You' ? 'You: ' : n === ALL || isGroup(n) ? `${x[1].split(/\s+/)[0]}: ` : ''}${brief1(x)}`)); } b.append(face(n, isGroup(n) ? 'group' : ''), text); b.type = 'button'; b.setAttribute('aria-label', `${called(n)}${k ? `, ${k} new` : ''}`); b.classList.toggle('fresh', !!k); b.setAttribute('aria-pressed', String(n === chatWith)); if (k) text.append(el('span', 'sd-new', String(k))); b.onclick = () => { chatWith = n; thread = 0; paint(); badge(); main.here(); }; return b; }));
+      pic.replaceChildren(face(chatWith, isGroup(chatWith) ? 'group' : '')); title.textContent = called(chatWith); { const g = crew(chatWith); poc1 = (chat.pocs || []).some((n) => key(n) === key(chatWith)); change.hidden = !g; names.hidden = !g && !poc1; names.textContent = g ? g.who.map((x) => (key(x) === key(chat.me) ? 'You' : x)).join(', ') : poc1 ? 'FPOC' : ''; }
+      const mineNow = waiting.filter((p) => key(p.to) === key(chatWith) && (p.bad || !landed(p))), here = mineNow.filter((p) => !(p.more || {}).t); log.replaceChildren(...rows1(l.filter((x) => !have.has(more1(x).t)), false), ...here.map((p) => going(p, paint))); if (!l.length && !here.length) { const e = el('div', 'sd-nil'); e.append(face(chatWith, isGroup(chatWith) ? 'group' : ''), el('b', '', called(chatWith)), el('p', 'sd-none', 'No messages yet.')); log.append(e); }; if (low) down(log); if (shown === chatWith) { main.answers(); side1.answers(); }
       two.classList.toggle('th', !!thread); aside.hidden = !thread; if (thread) { const at = thread, kids = l.filter((x) => more1(x).t === at), low2 = log2.scrollHeight - log2.scrollTop - log2.clientHeight < 60 || shown2 !== at; log2.replaceChildren(...rows1([byAt(at), ...kids], true), ...mineNow.filter((p) => (p.more || {}).t === at).map((p) => going(p, paint))); if (low2) down(log2); if (shown2 !== at) side1.load(); } shown2 = thread;
       if (shown !== chatWith) main.load(); shown = chatWith; badge(); seek();
     };
@@ -1123,6 +1237,226 @@
     }
     paintLinks = (fit) => { if (box1.isConnected && (!fit || wide2 !== Math.max(1, Math.floor((all.clientWidth + 14) / 414)))) list(); }; ask1(); list(); team.links().then((m) => { if (m) { links = m; paintLinks(); } }).catch((e) => { if (!links) all.replaceChildren(el('p', 'sd-none', e.message)); });
   }
+  // ---- SL Tasks: who did which of the day's tasks. One shift, where a click on a name puts it in or takes it out, or the whole month. `duty`: each month as the Sheet has it; `dutyLine`: the clicks on their way to it
+  let duty = {}, dutyAt = null, dutyView = '', dutyWho = '', dutyHalf = '', dutyLine = [], dutyBusy = false, paintDuty = null, noteOn = '', dutyX = null;
+  const PENS = [['#7cc0ff', '#0f56b3'], ['#ffa198', '#bb2525'], ['#6ce0a0', '#0b7040'], ['#ffd65c', '#7d5800'], ['#ff9fdc', '#a81a80'], ['#5fe0e6', '#00707c'], ['#c9b0ff', '#6232c4'], ['#ffb673', '#a84300'], ['#c6e86a', '#4d6800'], ['#ffbfd0', '#9a1b4d'], ['#a9c1ff', '#3a45b0'], ['#e6cda6', '#7a4a1c']];      // (on a dark page, on a light one)
+  const HALVES = ['AM', 'GY'], longDay = (d, o) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', ...o }), aDay = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10), aMonth = (m, n) => { const d = new Date(`${m}-15T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 7); };
+  const dutyMe = () => (desk.lead ? '' : desk.link ? desk.name : desk.owner), doers = () => [...desk.people.filter((p) => p.lead), ...desk.people.filter((p) => !p.lead && p.task === 'fpoc')], slOf = (n) => doers().find((p) => key(p.name) === key(n));      // (the shift leads, and the FPOCs, who help them)
+  // the shift that is on, or the last one that was: somebody on GY still sees last night's in the morning
+  function dutyNowAt() { const t = new Date(Date.now() + 8 * 3600e3), h = t.getUTCHours(), p = slOf(dutyMe()), half = p && p.shift ? (p.shift === 'PM' ? 'GY' : 'AM') : h >= 7 && h < 19 ? 'AM' : 'GY'; if (h < (half === 'GY' ? 19 : 7)) t.setUTCDate(t.getUTCDate() - 1); return { date: t.toISOString().slice(0, 10), half }; }
+  const dutyName = (n) => { const d = Object.values(duty)[0], own = d && Object.entries(d.short).find(([k]) => key(k) === key(n)); if (own) return own[1]; if (!slOf(n)) return n; const w = n.split(/\s+/); return doers().some((p) => !p.off && key(p.name) !== key(n) && key(p.name.split(/\s+/)[0]) === key(w[0])) && w.length > 1 ? `${w[0]} ${w[w.length - 1][0]}.` : w[0]; };
+  const penOf = (n) => { const l = doers(), i = l.findIndex((p) => key(p.name) === key(n)); return PENS[(i < 0 ? [...key(n)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 9973, 5) : i) % PENS.length]; };
+  const pen = (node, n) => { const [d, l] = penOf(n); node.style.setProperty('--pd', d); node.style.setProperty('--pl', l); return node; };
+  const doing = (day, { k, add = [], drop = [], note }) => { const x = day[k] || { n: [] }, n = x.n.filter((y) => !drop.some((z) => key(z) === key(y))); add.forEach((y) => { if (!n.some((z) => key(z) === key(y))) n.push(y); }); const t = note == null ? x.t || '' : note; if (n.length || t) day[k] = { ...x, n, t }; else delete day[k]; };
+  const dutyDays = (date) => (duty[date.slice(0, 7)] || { days: {} }).days, dutyDay = (id) => { const l = dutyDays(id); return l[id] || (l[id] = {}); };
+  async function readDuty(month) {
+    const m = await team.tasks(month); if (!m) return; if (dutyBusy || dutyLine.length) return; const old = Object.values(duty)[0]; if (old && old.at !== m.at) duty = {};      // (something changed: the other months are read again when they are opened)
+    duty[month] = m; if (paintDuty) paintDuty();
+  }
+  function mark(id, op) { doing(dutyDay(id), op); dutyLine.push([id, op]); if (paintDuty) paintDuty(true); sendDuty(); }
+  // the clicks go together, one shift at a time; what somebody else changed in it in the meantime comes back with it
+  async function sendDuty() {
+    if (dutyBusy) return; dutyBusy = true; let again = ''; say('Saving…');
+    while (dutyLine.length) {
+      await new Promise((ok) => setTimeout(ok, 350)); const id = dutyLine[0][0], ops = []; while (ops.length < 60 && dutyLine[ops.length] && dutyLine[ops.length][0] === id) ops.push(dutyLine[ops.length][1]);
+      try { const r = await team.setTasks(id.slice(0, 10), id.slice(11), ops); dutyLine.splice(0, ops.length); const m = duty[id.slice(0, 7)]; if (m) { m.days[id] = r.day; dutyLine.forEach(([i, op]) => { if (i === id) doing(r.day, op); }); if (r.same) Object.values(duty).forEach((x) => { x.at = r.at; }); } if (!r.same) again = id.slice(0, 7); }
+      catch (e) { dutyLine.splice(0, ops.length); toast(e.message, true); say('Not Saved', true); again = id.slice(0, 7); }
+    }
+    dutyBusy = false; if (state.textContent === 'Saving…') say('Saved'); if (again) { try { await readDuty(again); } catch (_) { /* the next time it is opened */ } } else if (paintDuty) paintDuty();
+  }
+  function drawDuty() {
+    if (!dutyAt) { dutyAt = dutyNowAt(); dutyView = desk.lead ? 'month' : 'day'; }
+    const box = el('div', 'sd-box sd-duty'), top = el('div', 'sd-lt'), bar = el('div', 'sd-sift'), out = el('div', 'sd-do'), date = el('input'), who = el('select'), me = dutyMe(), write1 = !desk.lead, month = () => dutyAt.date.slice(0, 7), data = () => duty[month()];
+    const views = picks([['day', 'One Shift'], ['month', 'Whole Month']], (x) => x === dutyView, (x) => { dutyView = x; paint(); }), half = picks([['AM', 'AM'], ['GY', 'GY']], (x) => x === dutyAt.half, (x) => { dutyAt.half = x; noteOn = ''; paint(); }), both = picks([['', 'All'], ['AM', 'AM'], ['GY', 'GY']], (x) => x === dutyHalf, (x) => { dutyHalf = x; paint(); });
+    [[views, 'View'], [half, 'Shift'], [both, 'Shift']].forEach(([g, n]) => { g.setAttribute('role', 'group'); g.setAttribute('aria-label', n); });
+    const to = (d) => { const was = month(); dutyAt.date = d; noteOn = ''; dutyX = null; paint(); if (month() !== was) load(); }, step = (n) => to(dutyView === 'day' ? aDay(dutyAt.date, n) : `${aMonth(month(), n)}-01`), arrow = (t, name, n) => { const b = btn(t, 'ghost sm', () => step(n)); b.setAttribute('aria-label', name); return b; };
+    const back = arrow('‹', 'Before', -1), next = arrow('›', 'Next', 1), now = btn('Now', 'ghost sm', () => { const x = dutyNowAt(); dutyAt.half = x.half; to(x.date); half.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === x.half))); }), when = el('b', 'sd-dw'), set = btn('Set Up The List', 'ghost sm', () => setupDuty(data()));
+    date.type = 'date'; date.setAttribute('aria-label', 'Date'); date.onchange = () => { if (date.value) to(date.value); }; who.setAttribute('aria-label', 'Name'); who.onchange = () => { dutyWho = who.value; paint(); };
+    bar.append(back, date, when, next, now, half, both, who); top.append(el('h2', 'h2 sd-t1', 'SL Tasks'), views, bar, set); box.append(top, out); body.append(box);
+    const item = (x) => { const n = x.url && /^https?:\/\//i.test(x.url) ? el('a', '', x.name) : el('span', '', x.name); if (n.tagName === 'A') { n.href = x.url; n.target = '_blank'; n.rel = 'noopener noreferrer'; } return n; };
+    // the parts of a shift, each with its tasks. One that was taken off the list is still there where it was used
+    const partsOf = (h, used) => { const l = data().list.filter((x) => x.half === h && (!x.gone || used(x.k))), p = [...new Set(l.map((x) => x.part))]; return p.map((n) => [n, l.filter((x) => x.part === n)]); };
+    function one() {
+      const h = dutyAt.half, id = `${dutyAt.date} ${h}`, day = dutyDays(dutyAt.date)[id] || {}, wd = new Date(`${dutyAt.date}T00:00:00Z`).getUTCDay(), leads = doers().filter((p) => !p.off), here = leads.filter((p) => p.shift === (h === 'GY' ? 'PM' : 'AM') && p.days & (1 << wd)).map((p) => p.name), isMe = (n) => key(n) === key(me);
+      const on = [...new Set([...(me && (here.some(isMe) || !leads.some((p) => isMe(p.name))) ? [me] : []), ...here.filter((n) => !isMe(n))])], parts = partsOf(h, (k) => day[k]), all = parts.flatMap((p) => p[1]), done = all.filter((x) => (day[x.k] || { n: [] }).n.length).length;
+      const head = el('p', 'sd-dn'); head.append(el('b', '', `${done} of ${all.length} filled in`)); if (all.length) { const m = el('span', 'sd-dm'); m.style.setProperty('--w', `${Math.round(done / all.length * 100)}%`); head.append(m); const mine = [...new Map([...on, ...all.flatMap((x) => (day[x.k] || { n: [] }).n)].map((n) => [key(n), n])).values()], key1 = el('span', 'sd-dk'); mine.forEach((n) => { const p = pen(el('span', 'sd-pn', dutyName(n)), n); p.append(el('small', '', String(all.filter((x) => (day[x.k] || { n: [] }).n.some((y) => key(y) === key(n))).length))); p.title = n; key1.append(p); }); head.append(key1); }
+      const grid = el('div', 'sd-dg sd-pack'); parts.forEach(([name, l]) => {
+        const s = packed(el('section', `sd-dp${h === 'GY' ? ' gy' : ''}`)), h3 = el('h3', '', name || 'Tasks'); h3.append(el('small', '', `${l.filter((x) => (day[x.k] || { n: [] }).n.length).length} of ${l.length}`)); s.append(h3); l.forEach((x) => {
+          const r = el('div', 'sd-dr'), c = day[x.k] || { n: [] }, a = el('div', 'sd-da'), chips = el('div', 'sd-dc'), has = (n) => c.n.some((y) => key(y) === key(n)); a.append(item(x)); r.dataset.k = x.k; r.classList.toggle('done', !!c.n.length);
+          if (!write1) chips.append(...(c.n.length ? c.n.map((n) => pen(el('span', 'sd-pen on', dutyName(n)), n)) : [el('span', 'sd-no', 'Not filled in')]));
+          else {
+            chips.append(...[...on, ...c.n.filter((n) => !on.some((y) => key(y) === key(n)))].map((n) => { const b = pen(el('button', `sd-pen${has(n) ? ' on' : ''}`, dutyName(n)), n); b.type = 'button'; b.title = n; b.dataset.f = `${x.k} ${n}`; b.setAttribute('aria-pressed', String(has(n))); b.setAttribute('aria-label', `${dutyName(n)}, ${x.name}`); b.onclick = () => mark(id, has(n) ? { k: x.k, drop: [n] } : { k: x.k, add: [n] }); return b; }));
+            const tools = el('div', 'sd-dt'), left = on.filter((n) => !has(n)); const rest = leads.map((p) => p.name).filter((n) => !on.some((y) => key(y) === key(n)) && !has(n)); if (rest.length) { const p = el('select'); p.setAttribute('aria-label', `Somebody Else, ${x.name}`); p.append(...['', ...rest].map((n) => { const o = el('option', '', n ? dutyName(n) : 'Other'); o.value = n; return o; })); p.onchange = () => { if (p.value) mark(id, { k: x.k, add: [p.value] }); }; tools.append(p); }
+            if (on.length > 1 && left.length) { const e = btn('All', 'ghost sm', () => mark(id, { k: x.k, add: left })); e.title = 'Everyone On Shift'; e.setAttribute('aria-label', `Everyone On Shift, ${x.name}`); e.dataset.f = `${x.k} all`; tools.prepend(e); }
+            if (!c.t && noteOn !== x.k) { const e = btn('Note', 'ghost sm', () => { noteOn = x.k; paint(); const i = out.querySelector('.sd-dq'); if (i) i.focus(); }); e.setAttribute('aria-label', `Note, ${x.name}`); e.dataset.f = `${x.k} note`; tools.append(e); } r.append(a, chips, tools);
+          }
+          if (!write1) r.append(a, chips);
+          if (write1 && noteOn === x.k) { const i = el('input', 'sd-dq'); let end = false; const save = () => { if (end) return; end = true; noteOn = ''; const v = squash(i.value); if (v !== (c.t || '')) mark(id, { k: x.k, note: v }); else paint(true); }; i.type = 'text'; i.maxLength = 300; i.value = c.t || ''; i.placeholder = 'What was it? Enter saves it'; i.setAttribute('aria-label', `Note, ${x.name}`); i.onblur = save; i.onkeydown = (e) => { if (e.key === 'Enter') save(); if (e.key === 'Escape') { end = true; noteOn = ''; paint(true); } }; r.append(i); }
+          else if (c.t) { const p = el(write1 ? 'button' : 'p', 'sd-dv', c.t); if (write1) { p.type = 'button'; p.title = 'Edit Note'; p.onclick = () => { noteOn = x.k; paint(); const i = out.querySelector('.sd-dq'); if (i) i.focus(); }; } r.append(p); }
+          if (c.by) a.title = `Last changed by ${c.by}, ${c.at}`; s.append(r);
+        }); grid.append(s);
+      }); out.replaceChildren(head, grid); settle(grid);
+    }
+    function sheet1() {
+      const m = month(), d = data(), n = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5), 0)).getUTCDate(), days = Array.from({ length: n }, (_, i) => `${m}-${String(i + 1).padStart(2, '0')}`), today = dutyNowAt().date, wrap = el('div', 'sd-dx'), t = el('table', 'sd-mt'), hd = el('thead'), hr = el('tr'), first = el('th', '', 'Task'), cellOf = (day, h, k) => (d.days[`${day} ${h}`] || {})[k]; first.scope = 'col'; hr.append(first); let count = 0; const worked = new Set();
+      const free = (x) => (/^S/.test(longDay(x, { weekday: 'short' })) ? 'we' : ''); days.forEach((x) => { const h = el('th', x === today ? 'now' : free(x), longDay(x, { weekday: 'short' })); h.scope = 'col'; h.append(el('b', '', String(+x.slice(8)))); hr.append(h); }); hd.append(hr); t.append(hd);
+      HALVES.filter((h) => !dutyHalf || h === dutyHalf).forEach((h) => { partsOf(h, (k) => days.some((x) => cellOf(x, h, k))).forEach(([name, l]) => {
+        const tb = el('tbody', h === 'GY' ? 'gy' : ''), pr = el('tr', 'sd-mp'), ph = el('th', '', `${h}${name ? ` | ${name}` : ''}`), fill = el('td'); ph.scope = 'rowgroup'; fill.colSpan = n; pr.append(ph, fill); tb.append(pr);
+        l.forEach((x) => { const r = el('tr'), th = el('th'); th.scope = 'row'; th.append(item(x)); r.append(th); days.forEach((day) => {
+          const c = cellOf(day, h, x.k), td = el('td', day === today ? 'now' : free(day)), names = c ? c.n.filter((y) => !dutyWho || key(y) === key(dutyWho)) : [], b = el('button'); if (dutyWho && names.length) { count++; worked.add(`${day} ${h}`); } b.type = 'button'; b.append(...names.map((y) => pen(el('span', 'sd-pen on', dutyName(y)), y))); if (c && c.t && (!dutyWho || names.length)) { td.classList.add('note'); b.title = c.t; }
+          b.setAttribute('aria-label', `${x.name}, ${h}, ${longDay(day, { month: 'long', day: 'numeric' })}: ${names.map(dutyName).join(', ') || 'blank'}`); b.onclick = () => { dutyAt = { date: day, half: h }; dutyView = 'day'; draw(); }; td.append(b); r.append(td); }); tb.append(r); }); t.append(tb); }); });
+      const said = el('p', 'sd-dn'); if (dutyWho) said.append(el('b', '', `${dutyName(dutyWho)}: ${many(count, 'task')} on ${many(worked.size, 'shift')} in ${longDay(`${m}-01`, { month: 'long' })}`)); const old = out.querySelector('.sd-dx'); if (old) dutyX = old.scrollLeft; wrap.append(t); wrap.tabIndex = 0; wrap.setAttribute('role', 'region'); wrap.setAttribute('aria-label', 'Whole Month'); out.replaceChildren(...(dutyWho ? [said] : []), wrap);
+      if (dutyX == null) { const on = hr.querySelector('.now'); dutyX = on ? Math.max(0, on.offsetLeft - wrap.clientWidth + on.offsetWidth * 2) : 0; } wrap.scrollLeft = dutyX; wrap.onscroll = () => { dutyX = wrap.scrollLeft; };
+    }
+    function paint(force) {
+      const d = data(), a = document.activeElement, f = a && out.contains(a) ? a.dataset.f : '', day = dutyView === 'day'; if (!force && a && out.contains(a) && /^(INPUT|SELECT)$/.test(a.tagName)) return;
+      half.hidden = date.hidden = !day; both.hidden = who.hidden = when.hidden = day; date.value = dutyAt.date; when.textContent = longDay(dutyAt.date, { month: 'long', year: 'numeric' }); set.hidden = !(d && d.boss && !desk.view); views.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === dutyView)));
+      if (!d) { out.replaceChildren(el('p', 'sd-none', 'Opening…')); return; }
+      const names1 = [...new Map([...doers().filter((p) => !p.off).map((p) => p.name), ...Object.values(d.days).flatMap((x) => Object.values(x).flatMap((y) => y.n)), ...(dutyWho ? [dutyWho] : [])].map((n) => [key(n), n])).values()].sort((x, y) => dutyName(x).localeCompare(dutyName(y))); if (a !== who) who.replaceChildren(...['', ...names1].map((n) => { const o = el('option', '', n ? dutyName(n) : 'All Names'); o.value = n; o.selected = n === dutyWho; return o; }));
+      if (!d.list.some((x) => !x.gone) && !Object.keys(d.days).length) { bar.hidden = true; out.replaceChildren(el('p', 'sd-none', d.boss ? 'The list of tasks is not here yet. Press Set Up The List and paste it from your tracker.' : 'The list of tasks is not here yet.')); return; } bar.hidden = false;
+      if (day) one(); else sheet1(); if (f) { const b = [...out.querySelectorAll('[data-f]')].find((x) => x.dataset.f === f); if (b) b.focus({ preventScroll: true }); }
+    }
+    const load = () => { const m = month(); readDuty(m).catch((e) => { if (!duty[m] && box.isConnected) out.replaceChildren(el('p', 'sd-none', e.message)); }); };
+    paintDuty = (force) => { if (box.isConnected) paint(force); }; paint(true); load();
+  }
+  /* What is copied from a sheet, as rows of cells: its table where there is one (merged cells keep their place, and a link keeps its address), or its text. */
+  function gridOf(html, text) {
+    const t = html && new DOMParser().parseFromString(html, 'text/html').querySelector('table'); if (t) {
+      const out = []; [...t.rows].forEach((r, i) => { const l = out[i] = out[i] || []; let c = 0; [...r.cells].forEach((x) => { while (l[c]) c++; x.querySelectorAll('br').forEach((b) => b.replaceWith('\n')); const a = x.querySelector('a[href^="http"]'); for (let y = 0; y < Math.min(x.rowSpan || 1, 200); y++) for (let z = 0; z < Math.min(x.colSpan || 1, 200); z++) { const o = out[i + y] = out[i + y] || []; o[c + z] = y || z ? { t: '' } : { t: x.textContent.trim(), url: a ? a.href : '' }; } }); }); return out.map((l) => Array.from(l, (x) => x || { t: '' }));
+    }
+    const rows = [[]]; let c = '', q = false; const s = String(text || '').replace(/\r\n?/g, '\n'); for (let i = 0; i < s.length; i++) { const x = s[i]; if (q) { if (x === '"') { if (s[i + 1] === '"') { c += '"'; i++; } else q = false; } else c += x; } else if (x === '"' && !c) q = true; else if (x === '\t' || x === '\n') { rows[rows.length - 1].push({ t: c.trim() }); c = ''; if (x === '\n') rows.push([]); } else c += x; } rows[rows.length - 1].push({ t: c.trim() }); return rows;
+  }
+  const MON = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' '), p2 = (x) => String(x).padStart(2, '0'), far = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10);
+  // 7/1/2026, 7/1/26, 2026-07-01, Jul 1, 1-Jul-2026, with or without the name of the day; one without a year is the last one there was
+  const dateOf = (t0) => {
+    const t = t0.replace(/^(sun|mon|tue|wed|thu|fri|sat)[a-z]*\.?,?\s+/i, ''), a = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d\d))?$/.exec(t), b = /^(\d{4})-(\d\d)-(\d\d)$/.exec(t), c = /^([a-z]{3,9})\.?[\s-]+(\d{1,2})(?:,?[\s-]+(\d{4}|\d\d))?$/i.exec(t), e = /^(\d{1,2})[\s-]+([a-z]{3,9})\.?(?:,?[\s-]+(\d{4}|\d\d))?$/i.exec(t), mon = (x) => MON.indexOf(x.slice(0, 3).toLowerCase()) + 1;
+    const [y, m, d] = b ? [b[1], +b[2], +b[3]] : a ? [a[3], +a[1], +a[2]] : c ? [c[3], mon(c[1]), +c[2]] : e ? [e[3], mon(e[2]), +e[1]] : ['', 0, 0]; if (m < 1 || m > 12 || d < 1 || d > 31) return ''; const on = (z) => `${z}-${p2(m)}-${p2(d)}`; if (y) return on(y.length === 2 ? `20${y}` : y); const now = +far.slice(0, 4); return on(on(now) <= far ? now : now - 1);
+  }
+  /* A month of the tracker: AM or GY, the task, its file, then a column for each date. A row with words and neither AM nor GY is a heading. `list`: the tasks; `days`: who is in each, by the number of the task in `list`. */
+  function tracker(grid) {
+    const cols = [], list = [], days = {}, title = (t) => (/[a-z]/.test(t) ? t : t.toLowerCase().replace(/(^|[^a-z'’])([a-z])/g, (_, a, b) => a + b.toUpperCase())); let part = '', half = '';
+    for (const r of grid) {
+      const dates = r.map((c, i) => [i, dateOf(c.t)]).filter((x) => x[1]); if (dates.length > 4 || (dates.length && dates.length === r.filter((c) => c.t).length)) { cols.splice(0, cols.length, ...dates); continue; } const a = (r[0] || { t: '' }).t.toUpperCase(), b = squash((r[1] || { t: '' }).t), h = { AM: 'AM', GY: 'GY', PM: 'GY' }[a] || ''; if (!h) { const t = squash((r[0] || { t: '' }).t) || b; if (t && !/^sl tasks?$/i.test(t)) part = title(t); continue; } if (!b) continue; half = h;
+      const c = r[2] || { t: '' }, own = (r[1] || {}).url, url = [c.url, c.t, own].find((x) => /^https?:\/\/\S+$/i.test(x || '')) || '', n = list.push({ half, part, name: b, url }) - 1; cols.forEach(([i, d]) => { const l = ((r[i] || { t: '' }).t).split(/[,\n]/).map(squash).filter(Boolean); if (l.length) (days[`${d} ${half}`] = days[`${d} ${half}`] || {})[n] = l; });
+    }
+    return { list, days };
+  }
+  /* The owner's window: the tasks of each shift, one on each line, and how each shift lead is called in it. Pasted from the tracker, all of it is filled in, and who was in it comes along: one month, or one after the other. The newest one says what the list is; a task that only an older one has is kept for its days. */
+  function setupDuty(d) {
+    const { n, close } = sheet('SL Task List'), leads = doers().filter((p) => !p.off).map((p) => p.name), old = d.list.filter((x) => !x.gone), was = old.map((x) => [x.k, x.half, x.part, x.name, x.url].join('|')).join('\n'), drop = el('textarea'), said = el('p', 'sd-dn'), names = el('div', 'sd-ds'), ask2 = el('div', 'sd-ds'), acts = el('div', 'sd-acts'); n.classList.add('sd-dset'); const got1 = el('div', 'sd-dg1'), strange = {}, nowOn = dutyNowAt().date.slice(0, 7); let months = [], kept = null;
+    const textOf = (l) => { let part = null; const out = []; l.forEach((x) => { if (x.part !== part && (x.part || part)) { if (out.length) out.push(''); if (x.part) out.push(`${x.part}:`); } part = x.part; out.push(x.name + (x.url ? ` | ${x.url}` : '')); }); return out.join('\n'); };
+    const areas = HALVES.map((h) => { const w = el('label', 'sd-field'), a = el('textarea'); a.rows = 12; a.spellcheck = false; a.value = textOf(old.filter((x) => x.half === h)); w.append(el('span', '', `${h} Tasks, One On Each Line`), a); return [h, a, w]; });
+    const calls = leads.map((p) => { const w = el('label', 'sd-field'), i = el('input'); i.type = 'text'; i.maxLength = 40; i.value = dutyName(p); w.append(el('span', '', p), i); names.append(w); return [p, i]; });
+    const whose1 = (nick) => { const k = key(nick), one = (f) => { const l = leads.filter(f); return l.length === 1 ? l[0] : ''; }; return one((p) => key(calls.find((c) => c[0] === p)[1].value) === k) || one((p) => key(p) === k) || one((p) => key(p).split(' ')[0] === k) || one((p) => key(p).split(' ').includes(k)); };
+    const nameOf = (l) => (l.length ? [...new Set([l[0], l[l.length - 1]])].map((x, i, a) => longDay(`${x}-01`, a.length < 2 || i || x.slice(0, 4) !== a[1].slice(0, 4) ? { month: 'long', year: 'numeric' } : { month: 'long' })).join(' To ') : 'Tasks Only');
+    const told = () => got1.replaceChildren(...months.map((x) => { const r = el('div', 'sd-dg2'), b = btn('✕', 'ghost sm', () => { months = months.filter((y) => y !== x); told(); }); b.setAttribute('aria-label', `Leave Out ${nameOf(x.on)}`); r.append(el('b', '', nameOf(x.on)), el('span', '', x.on.length ? `${many(x.list.length, 'task')}, names on ${many(x.dates, 'day')}` : `${many(x.list.length, 'task')}, no names with a date found`), b); return r; }));
+    const take = (grid) => {
+      if (kept) return; const x = tracker(grid); if (!x.list.length) { said.textContent = 'No tasks found in this. Copy the whole tab of one month, with the column that says AM or GY.'; return; }
+      x.dates = new Set(Object.keys(x.days).map((y) => y.slice(0, 10))).size; x.on = [...new Set(Object.keys(x.days).map((y) => y.slice(0, 7)))].sort(); x.top = x.on[x.on.length - 1] || ''; months = months.filter((y) => y.on.join() !== x.on.join()).concat(x).sort((a, b) => (a.top < b.top ? -1 : 1));
+      const newest = !x.top || (x === months[months.length - 1] && (!old.length || x.top >= nowOn)); if (newest) areas.forEach(([h, a]) => { a.value = textOf(x.list.filter((y) => y.half === h)); });
+      [...new Set(Object.values(x.days).flatMap((y) => Object.values(y).flat()))].forEach((k) => {
+        const c = key(k), p = strange[c] || whose1(k); if (p) { strange[c] = p; if (newest) calls.find((y) => y[0] === p)[1].value = k; return; } if (c in strange) return; strange[c] = '';
+        const w = el('label', 'sd-field'), s = el('select'); s.append(...['', ...leads].map((q) => { const o = el('option', '', q || 'Somebody Else'); o.value = q; return o; })); s.onchange = () => { strange[c] = s.value; if (s.value && newest) calls.find((y) => y[0] === s.value)[1].value = k; }; w.append(el('span', '', `Who Is ${k}?`), s); ask2.append(w);
+      });
+      told(); said.textContent = `${newest && !x.list.some((y) => y.url) ? 'The files beside the tasks did not come along: to add one, type | and paste its link after the task. ' : ''}${ask2.children.length ? 'Choose who the names below are. ' : ''}Paste the next month, or press Save.`;
+    };
+    drop.rows = 2; drop.placeholder = 'In your tracker, open the tab of a month, press Ctrl + A and Ctrl + C. Then click here and press Ctrl + V. Do the same for each month you want'; drop.setAttribute('aria-label', 'Paste From Your Tracker'); drop.onpaste = (e) => { e.preventDefault(); const c = e.clipboardData; take(gridOf(c.getData('text/html'), c.getData('text/plain'))); }; drop.oninput = () => { const t = drop.value; drop.value = ''; take(gridOf('', t)); };
+    const go = btn('Save', '', async () => {
+      const list = []; areas.forEach(([h, a]) => {
+        let part = ''; const mine = d.list.filter((x) => x.half === h), before = mine.filter((x) => !x.gone), rows = []; a.value.split('\n').map(squash).filter(Boolean).forEach((l) => { const p = /^(.*\S)\s*:$/.exec(l); if (p) { part = p[1]; return; } const u = /^(.*?)\s*\|\s*(https?:\/\/\S+)$/i.exec(l); rows.push({ k: '', half: h, part, name: u ? u[1] : l, url: u ? u[2] : '' }); });
+        const used = new Set(); [before, mine].forEach((from) => rows.forEach((x) => { if (x.k) return; const y = from.find((z) => !used.has(z.k) && key(z.name) === key(x.name) && z.part === x.part) || from.find((z) => !used.has(z.k) && key(z.name) === key(x.name)); if (y) { x.k = y.k; used.add(y.k); } }));
+        // a new name in the place of one that is gone is that one, called something else now: its days stay with it
+        rows.forEach((x, i) => { if (x.k) return; const p = i ? before.findIndex((y) => y.k === rows[i - 1].k) : -1, y = !i || p >= 0 ? before[p + 1] : null; if (y && !used.has(y.k)) { x.k = y.k; used.add(y.k); } }); list.push(...rows);
+      });
+      const short = {}; calls.forEach(([p, i]) => { if (squash(i.value)) short[p] = squash(i.value); }); go.disabled = true; go.textContent = 'Saving…';
+      try {
+        // each task of each month: the one in the list, or the one from before, or one that is kept as removed
+        const live = list.length, find1 = (x) => { const same = (f) => list.findIndex((y) => y.half === x.half && key(y.name) === key(x.name) && f(y)); let i = same((y) => y.part === x.part); if (i < 0) i = same(() => true); if (i < 0) { const o = d.list.find((y) => y.gone && y.half === x.half && key(y.name) === key(x.name) && !list.some((z) => z.k === y.k)); i = list.push(o ? { ...o } : { k: '', half: x.half, part: x.part, name: x.name, url: x.url, gone: true }) - 1; } return i; };
+        const spots = months.map((x) => { const used = new Set(Object.values(x.days).flatMap((y) => Object.keys(y))); return x.list.map((y, i) => (used.has(String(i)) ? find1(y) : -1)); });
+        if (!kept) { const keys = await team.keepTasks(list, short, was); kept = months.map((x, m) => { const by = {}; Object.entries(x.days).forEach(([id, l]) => Object.entries(l).forEach(([i, who]) => { const k = keys[spots[m][i]], t = by[id.slice(0, 7)] = by[id.slice(0, 7)] || {}, c = t[id] = t[id] || {}; c[k] = [...new Set([...(c[k] || []), ...who.map((n1) => strange[key(n1)] || n1)])]; })); return by; }).flatMap((x) => Object.entries(x)); kept.n = 0; kept.on = kept.map((x) => x[0]).sort(); [...areas.map((x) => x[1]), ...calls.map((x) => x[1]), drop].forEach((x) => { x.readOnly = true; }); }
+        while (kept.length) { go.textContent = `Bringing In ${longDay(`${kept[0][0]}-01`, { month: 'long' })}…`; kept.n += await team.bringTasks(kept[0][1]); kept.shift(); }
+        close(); duty = {}; if (paintDuty) paintDuty(true); await readDuty(dutyAt.date.slice(0, 7)); toast(kept.n ? `Saved, with ${many(kept.n, 'box', 'boxes')} from ${nameOf(kept.on)}.` : 'Saved.');
+      } catch (e) { go.disabled = false; go.textContent = 'Save'; toast(kept ? `${e.message} Press Save again for the rest.` : e.message, true); }
+    }); acts.append(go, btn('Cancel', 'ghost', close));
+    const two = el('div', 'sd-d2'); two.append(...areas.map((x) => x[2])); n.append(drop, got1, said, ask2, two, el('p', 'sd-dn', 'A line that ends with : is a heading, like Reports:'), el('h3', '', 'Short Names'), names, acts); drop.focus();
+  }
+  // ---- POC Tracker: who was the POC on which shift, and of which team. A card for each day, and a graph of who was it the most. `poct`: as the Sheet has it; `poct1`: the one being written
+  let poct = null, poct1 = null, poctFind = '', poctMonth = '', poctHalf = '', poctSpan = 'all', poctMore = 60, paintPoct = null;
+  const NOPOC = 'No POC For The Shift', isNone = (n) => /^(no\b.*\bf?poc|none$|n\/?a$)/i.test(n), pmOf = (h) => /^(GY|PM|NS|NIGHT)/i.test(h), poctRows = (m) => (m ? { ...m, rows: m.rows.map(([k, date, half, name, tl, by, when, gone, at]) => ({ k, date, half, name, tl, by, when, gone: !!gone, at })) } : m);
+  function drawPoct() {
+    const box = el('div', 'sd-box sd-poct'), top = el('div', 'sd-lt'), q = el('input'), when = el('select'), halves = el('div'), slot = el('div', 'sd-ps'), out = el('div', 'sd-pt'), write1 = !desk.lead && !desk.view, add = btn('Add A POC', 'sm', () => write({ k: '', date: dutyNowAt().date, half: poctHalf || (dutyNowAt().half === 'GY' ? 'GY' : kinds().find((h) => !pmOf(h)) || 'AM2'), name: '', tl: '', at: '' })), bring = btn('Bring In From Your Tracker', 'ghost sm', () => bringPoct(() => { ask1(); paint(); }));
+    const live = () => (poct ? poct.rows.filter((x) => !x.gone) : []), kinds = () => [...new Set(['AM2', 'GY', ...live().map((x) => x.half)])].sort(), nameMonth = (m) => longDay(`${m}-01`, { month: 'long', year: 'numeric' }), agents = desk.people.filter((p) => !p.lead && !p.off);
+    q.type = 'search'; q.placeholder = 'Find A Name Or TL'; q.value = poctFind; q.setAttribute('aria-label', 'Find A Name Or TL'); q.oninput = () => { poctFind = q.value; poctMore = 60; paint(); }; when.setAttribute('aria-label', 'Month'); when.onchange = () => { poctMonth = when.value; poctMore = 60; paint(); };
+    top.append(el('h2', 'h2 sd-t1', 'POC Tracker'), when, halves, q, bring, add); box.append(top, slot, out); body.append(box);
+    async function keep(x, b) {
+      if (b.disabled) return false; b.disabled = true;
+      try { poct = poctRows(await team.keepPoc({ k: x.k, date: x.date, half: x.half, name: x.name, tl: x.tl, gone: !!x.gone }, x.at || '')); if (poct1 && poct1.k === x.k) poct1 = null; ask1(); paint(); return true; }
+      catch (e) { toast(e.message, true); b.disabled = false; try { const m = poctRows(await team.pocs()); if (m) poct = m; const now = live().find((y) => y.k === x.k); if (poct1 && now && now.at !== poct1.at) { poct1.at = now.at; poct1.theirs = now; ask1(); } paint(); } catch (_) { /* it is said above */ } return false; }
+    }
+    const teamOf = (n) => { const p = agents.find((y) => key(y.name) === key(n)); return p ? p.team : ''; };
+    // the names in the POC box of that shift that aren't in the tracker yet
+    const typedIn = (x) => { const t = typed && typed.id === `${x.date} ${pmOf(x.half) ? 'PM' : 'AM'}` ? typed : desk.alloc[`${x.date} ${pmOf(x.half) ? 'PM' : 'AM'}`]; return ((t && t.poc) || '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').split('\n').map(squash).filter(Boolean).map((l) => { const p = agents.filter((y) => key(l).startsWith(key(y.name))).sort((a, b) => b.name.length - a.name.length)[0]; return p ? p.name : l.split(/\s+[-–|(]/)[0]; }).filter((n, i, l) => l.findIndex((y) => key(y) === key(n)) === i && !live().some((y) => y.date === x.date && pmOf(y.half) === pmOf(x.half) && key(y.name) === key(n))); };
+    function ask1() {
+      const x = poct1; add.hidden = !write1 || !!x; bring.hidden = !(poct && poct.boss && write1) || !!x; if (!x || !write1) { slot.replaceChildren(); return; }
+      const f = el('form', 'sd-ff'), row = el('div', 'sd-pf'), put = (name, i) => { const w = el('label', 'sd-field'); w.append(el('span', '', name), i); row.append(w); return i; }, date = put('Date', el('input')), half = el('div', 'sd-field'), name = el('input'), tl = el('input'), lists = [['sdPocs', name, [...new Set([...agents.map((p) => p.name), ...live().map((y) => y.name).filter((n) => !isNone(n))])]], ['sdTls', tl, [...new Set([...agents.map((p) => p.team), ...live().map((y) => y.tl)].filter(Boolean))]]], acts = el('div', 'sd-acts'), go = btn('Save', 'sm', () => {}), said = el('div', 'sd-pg1');
+      date.type = 'date'; date.value = x.date; date.onchange = () => { x.date = date.value; offer(); }; const g = picks(kinds().map((h) => [h, h]), (h) => h === x.half, (h) => { x.half = h; offer(); }); g.setAttribute('role', 'group'); g.setAttribute('aria-label', 'Shift'); half.append(el('span', '', 'Shift'), g); row.append(half);
+      put('POC Name', name); put('TL', tl); name.type = tl.type = 'text'; name.maxLength = 80; tl.maxLength = 60; name.value = x.name; tl.value = x.tl; let own = !!x.tl; name.oninput = () => { x.name = name.value; if (!own) { x.tl = tl.value = teamOf(name.value); } }; tl.oninput = () => { x.tl = tl.value; own = !!tl.value; };
+      lists.forEach(([id, i, l]) => { const d = el('datalist'); d.id = id; l.sort((a, b) => a.localeCompare(b)).forEach((v) => { const o = el('option'); o.value = v; d.append(o); }); i.setAttribute('list', id); f.append(d); });
+      const offer = () => { const l = x.k ? [] : typedIn(x); said.replaceChildren(...(l.length ? [el('span', '', 'From Task Allocation'), ...l.map((n) => btn(n, 'ghost sm', () => { x.name = n; x.tl = teamOf(n); save(); }))] : [])); };
+      const save = async () => { if (!squash(x.name) || !x.date) { toast('Choose the date and type the name.', true); (x.date ? name : date).focus(); return; } const next = { ...x, name: '', tl: '' }; if (await keep(x, go) && !x.k) { toast(`${squash(x.name)} is added.`); write(next); } };
+      if (x.theirs) f.append(el('p', 'sd-fb', `${x.theirs.by || 'Somebody'} changed it while you were typing. Save puts yours in place of theirs:`), el('p', 'sd-fa', `${x.theirs.date} ${x.theirs.half} | ${x.theirs.name} | ${x.theirs.tl}`));
+      go.type = 'submit'; acts.append(go, ...(x.k ? [btn('Delete', 'ghost sm', async (e) => { const y = poct.rows.find((z) => z.k === x.k) || x; if (await keep({ ...y, gone: true, at: x.at }, e.currentTarget)) toast(`${y.name} is deleted. Deleted, at the bottom, brings it back.`); })] : [btn(NOPOC, 'ghost sm', () => { x.name = NOPOC; x.tl = ''; save(); })]), btn(x.k ? 'Cancel' : 'Done', 'ghost sm', () => { poct1 = null; ask1(); paint(); }));
+      f.append(row, said, acts); f.onsubmit = (e) => { e.preventDefault(); save(); }; slot.replaceChildren(f); offer();
+    }
+    const write = (x) => { poct1 = x; ask1(); paint(); slot.scrollIntoView({ block: 'nearest' }); const i = slot.querySelector('[list="sdPocs"]'); if (i) i.focus(); };
+    function paint() {
+      if (!poct) { out.replaceChildren(el('p', 'sd-none', 'Opening…')); return; } const all = live(), months = [...new Set(all.map((x) => x.date.slice(0, 7)))].sort().reverse(), nowM = dutyNowAt().date.slice(0, 7); if (!months.includes(nowM)) months.unshift(nowM); months.sort().reverse();
+      if (poctMonth !== 'all' && !months.includes(poctMonth)) poctMonth = all.some((x) => x.date.slice(0, 7) === nowM) || !all.length ? nowM : [...months].find((m) => all.some((x) => x.date.slice(0, 7) === m)); if (document.activeElement !== when) { when.replaceChildren(...[...months, 'all'].map((m) => { const o = el('option', '', m === 'all' ? 'All Months' : nameMonth(m)); o.value = m; return o; })); } when.value = poctMonth;
+      if (poctHalf && !kinds().includes(poctHalf)) poctHalf = ''; const g = picks([['', 'All'], ...kinds().map((h) => [h, h])], (h) => h === poctHalf, (h) => { poctHalf = h; poctMore = 60; paint(); }); g.setAttribute('role', 'group'); g.setAttribute('aria-label', 'Shift'); const f = halves.contains(document.activeElement) ? document.activeElement.dataset.v : null; halves.replaceChildren(g); if (f != null) [...g.children].find((b) => b.dataset.v === f).focus();
+      const words = poctFind.toLowerCase().split(/\s+/).filter(Boolean), l = all.filter((x) => (poctMonth === 'all' || x.date.startsWith(poctMonth)) && (!poctHalf || x.half === poctHalf) && words.every((w) => `${x.name} ${x.tl}`.toLowerCase().includes(w))), days = new Map(); l.sort((a, b) => (a.date !== b.date ? (a.date < b.date ? 1 : -1) : a.half !== b.half ? (a.half < b.half ? -1 : 1) : +a.k.slice(1) - +b.k.slice(1))).forEach((x) => days.set(x.date, [...(days.get(x.date) || []), x]));
+      const grid = el('div', 'sd-pl sd-pack'), shown = [...days].slice(0, poctMore), today = dutyNowAt().date; shown.forEach(([d, m]) => {
+        const c = packed(el('section', `sd-pd${d === today ? ' now' : ''}`)), h = el('h3', '', longDay(d, { weekday: 'short', month: 'short', day: 'numeric', ...(d.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }) })); c.append(h);
+        m.forEach((x) => { const r = el(write1 ? 'button' : 'div', `sd-pr${isNone(x.name) ? ' none' : ''}${poct1 && poct1.k === x.k && x.k ? ' on' : ''}`); r.append(el('span', `sd-ph${pmOf(x.half) ? ' gy' : ''}`, x.half), el('b', '', x.name), el('small', '', x.tl)); r.title = `${write1 ? 'Edit. ' : ''}${x.by ? `Last changed by ${x.by}, ${x.when}` : ''}`; if (write1) { r.type = 'button'; r.onclick = () => write({ ...x }); } c.append(r); }); grid.append(c);
+      });
+      // who was it the most: all months, or the one that is chosen
+      const side = el('div', 'sd-pc'), who = new Map(), span = poctMonth === 'all' ? 'all' : poctSpan, base = all.filter((x) => (span === 'all' || x.date.startsWith(poctMonth)) && (!poctHalf || x.half === poctHalf)); base.filter((x) => !isNone(x.name)).forEach((x) => { const w = who.get(key(x.name)) || { name: x.name, tl: '', n: {}, all: 0, last: '' }; if (x.date >= w.last) { w.last = x.date; w.tl = x.tl || w.tl; } w.n[x.half] = (w.n[x.half] || 0) + 1; w.all++; who.set(key(x.name), w); });
+      if (all.length) {
+        const used = kinds().filter((h) => base.some((x) => x.half === h && !isNone(x.name))), tone = (h) => (pmOf(h) ? 'gy' : /^AM/.test(h) ? 'am' : 'xx'), top10 = [...who.values()].sort((a, b) => b.all - a.all || a.name.localeCompare(b.name)), most = top10.length ? top10[0].all : 1, one = (w) => { poctFind = q.value = key(poctFind) === key(w.name) ? '' : w.name; if (poctFind && span === 'all') poctMonth = 'all'; poctMore = 60; paint(); }, tell = (w) => `${w.name}${w.tl ? ` (${w.tl})` : ''}: ${used.filter((h) => w.n[h]).map((h) => `${h} ${w.n[h]}`).join(', ')}, last on ${longDay(w.last, { month: 'short', day: 'numeric', year: 'numeric' })}`;
+        const h1 = el('div', 'sd-pq'); h1.append(el('h3', '', 'Most Often POC')); if (poctMonth !== 'all') { const g1 = picks([['all', 'So Far'], ['month', longDay(`${poctMonth}-01`, { month: 'long' })]], (x) => x === span, (x) => { poctSpan = x; paint(); }); g1.setAttribute('role', 'group'); g1.setAttribute('aria-label', 'Months'); h1.append(g1); } side.append(h1);
+        if (used.length > 1) { const k = el('p', 'sd-pk'); used.forEach((h) => { const s = el('span', '', h); s.prepend(el('i', tone(h))); k.append(s); }); side.append(k); }
+        const bars = el('div', 'sd-pb'); top10.slice(0, 10).forEach((w) => { const b = el('button', key(poctFind) === key(w.name) ? 'on' : ''), line = el('span', 'sd-pz'); b.type = 'button'; b.title = tell(w); b.setAttribute('aria-label', tell(w)); b.onclick = () => one(w); line.style.setProperty('--w', `${w.all / most * 100}%`); used.filter((h) => w.n[h]).forEach((h) => { const s = el('i', tone(h)); s.style.flexGrow = w.n[h]; line.append(s); }); b.append(el('span', '', w.name), line, el('b', '', String(w.all))); bars.append(b); }); side.append(top10.length ? bars : el('p', '', 'Nobody in this month.'));
+        if (top10.length) {
+          const d = el('details'), t = el('table'), hd = el('thead'), hr = el('tr'), tb = el('tbody'), was = out.querySelector('.sd-pc details'); d.open = !!was && was.open; ['Name', 'TL', ...used, ...(used.length > 1 ? ['Total'] : [])].forEach((x) => { const h = el('th', '', x); h.scope = 'col'; hr.append(h); }); hd.append(hr);
+          top10.forEach((w) => { const r = el('tr'), th = el('th'), b = el('button', 'sd-num', w.name); th.scope = 'row'; b.type = 'button'; b.onclick = () => one(w); th.append(b); r.append(th, el('td', '', w.tl), ...used.map((h) => el('td', '', String(w.n[h] || ''))), ...(used.length > 1 ? [el('td', '', String(w.all))] : [])); tb.append(r); }); t.append(hd, tb); d.append(el('summary', '', `All Names (${top10.length})`), t); side.append(d);
+        }
+        const none = base.filter((x) => isNone(x.name)).length; if (none) side.append(el('p', '', `${many(none, 'shift')} without a POC`));
+      }
+      const left = el('div', 'sd-pw'), gone = poct.rows.filter((x) => x.gone); left.append(l.length ? grid : el('p', 'sd-none', all.length ? 'Nobody here with this.' : write1 ? poct.boss ? 'The tracker is empty. Press Add A POC, or bring in what you have.' : 'The tracker is empty. Press Add A POC.' : 'The tracker is empty.')); if (days.size > shown.length) left.append(btn(`Show More (${days.size - shown.length})`, 'ghost sm', () => { poctMore += 120; paint(); }));
+      if (gone.length && write1 && !words.length) { const d = el('details', 'sd-gone'), was = out.querySelector('.sd-gone'); d.open = !!was && was.open; d.append(el('summary', '', `Deleted (${gone.length})`), ...gone.slice(-50).reverse().map((x) => { const r = el('div', 'sd-fe'); r.append(el('span', '', `${longDay(x.date, { month: 'short', day: 'numeric', year: 'numeric' })}, ${x.half} | ${x.name}`), btn('Bring Back', 'ghost sm', (e) => keep({ ...x, gone: false }, e.currentTarget))); return r; })); left.append(d); }
+      out.classList.toggle('one', !all.length); out.replaceChildren(left, ...(all.length ? [side] : [])); settle(grid);
+    }
+    paintPoct = () => { if (box.isConnected) { if (!poct1) ask1(); paint(); } }; ask1(); paint(); team.pocs().then((m) => { if (m) { poct = poctRows(m); paintPoct(); } }).catch((e) => { if (!poct) out.replaceChildren(el('p', 'sd-none', e.message)); });
+  }
+  /* What is copied from the tracker of the POCs: a date, a shift, a name and a TL on each row, in the order its headings say. */
+  function pocsIn(grid) {
+    let at = { date: 0, half: 1, name: 2, tl: 3 }, day = '', half = ''; const rows = [], odd = [], text = (r, i) => squash((r[i] || { t: '' }).t);
+    grid.forEach((r) => {
+      const low = r.map((c) => squash(c.t).toLowerCase()), d0 = low.indexOf('date'), n0 = low.findIndex((x) => /poc/.test(x) && !/^no\b/.test(x)); if (d0 >= 0 && n0 >= 0) { const f = (re, or) => { const i = low.findIndex((x) => re.test(x)); return i < 0 ? or : i; }; at = { date: d0, half: f(/^shift/, -1), name: n0, tl: f(/^(tl|team)/, -1) }; day = half = ''; return; }
+      const t = text(r, at.date), name = text(r, at.name), d = dateOf(t); if (!t && !name) return; if (d) day = d; const h = text(r, at.half).toUpperCase() || (t ? '' : half); if (!name) return; if ((t && !d) || !day || !h || h.length > 20) { odd.push([t, text(r, at.half), name].filter(Boolean).join(' | ')); return; } half = h;
+      const l = isNone(name) ? [name] : (r[at.name].t || '').split(/[,\n/&]/).map(squash).filter(Boolean), tls = ((r[at.tl] || { t: '' }).t || '').split(/[,\n/&]/).map(squash).filter(Boolean); l.forEach((n, i) => rows.push([day, h, isNone(n) ? NOPOC : n, tls.length === l.length ? tls[i] : tls.join(', ')]));
+    });
+    return { rows, odd };
+  }
+  function bringPoct(done) {
+    const { n, close } = sheet('Bring In From Your Tracker'), drop = el('textarea'), said = el('p', 'sd-dn'), odd = el('p', 'sd-fa'), acts = el('div', 'sd-acts'); n.classList.add('sd-dset'); let rows = [];
+    const go = btn('Save', '', async () => { go.disabled = true; go.textContent = 'Saving…'; try { const x = await team.bringPocs(rows); poct = poctRows(x); poctMonth = ''; close(); done(); toast(`${many(x.added, 'row')} added.${x.same ? ` ${many(x.same, 'row was', 'rows were')} here already.` : ''}`); } catch (e) { go.disabled = false; go.textContent = 'Save'; toast(e.message, true); } }); go.disabled = true;
+    const take = (grid) => {
+      const x = pocsIn(grid); rows = x.rows; go.disabled = !rows.length; const d = rows.map((r) => r[0]).sort(), say1 = (t) => longDay(t, { month: 'long', day: 'numeric', year: 'numeric' }); said.textContent = rows.length ? `${many(rows.length, 'row')} found, from ${say1(d[0])} to ${say1(d[d.length - 1])}. Press Save. What is here already is not added twice.` : 'No rows found in this. Copy the whole tab, with Date, Shift, POC Name and TL.';
+      odd.hidden = !x.odd.length; odd.textContent = x.odd.length ? `${many(x.odd.length, 'row')} without a date or a shift that can be read, not brought in:\n${x.odd.slice(0, 10).join('\n')}${x.odd.length > 10 ? '\n…' : ''}` : '';
+    };
+    drop.rows = 2; drop.placeholder = 'In your POC tracker, press Ctrl + A and Ctrl + C. Then click here and press Ctrl + V'; drop.setAttribute('aria-label', 'Paste From Your Tracker'); drop.onpaste = (e) => { e.preventDefault(); const c = e.clipboardData; take(gridOf(c.getData('text/html'), c.getData('text/plain'))); }; drop.oninput = () => { const t = drop.value; drop.value = ''; take(gridOf('', t)); };
+    odd.hidden = true; acts.append(go, btn('Cancel', 'ghost', close)); n.append(drop, said, odd, acts); drop.focus();
+  }
   // ---- for the owner: what went wrong at the shift leads'
   function drawErrs() {
     const box = el('div', 'sd-box sd-reps'), t = el('table', 'sd-table'), hd = el('thead'), hr = el('tr'), tb = el('tbody'), none = el('p', 'sd-none', 'Opening…'); ['When', 'Shift Lead', 'What They Were Doing', 'Message'].forEach((x) => { const h = el('th', '', x); h.scope = 'col'; hr.append(h); }); hd.append(hr); t.append(hd, tb); t.hidden = true; box.append(el('h2', 'h2 sd-t1', 'SL Errors'), t, none); body.append(box);
@@ -1137,8 +1471,9 @@
   document.addEventListener('click', (e) => { if (panel && panel.at.isConnected && !e.composedPath().includes(panel.at)) panel.close(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && panel && panel.at.isConnected && !document.querySelector('.sd-sheet')) panel.close(); });
   function draw() {
+    if (desk.lead && tab !== 'reps' && tab !== 'poct') tab = 'duty'; if (desk.poc && tab !== 'mail' && tab !== 'duty') tab = 'notes';
     const at = document.body.dataset.open = tab === 'people' ? 'task' : tab; document.querySelectorAll('.sd-tabs [data-tab]').forEach((b) => { const on = b.dataset.tab === at; b.setAttribute('aria-selected', String(on)); b.classList.toggle('on', on); }); body.replaceChildren();
-    if (tab === 'task') drawTask(); else if (tab === 'ob') drawOb(); else if (tab === 'reps') drawReps(); else if (tab === 'notes') drawNotes(); else if (tab === 'mail') drawChat(); else if (tab === 'links') drawLinks(); else if (tab === 'errs') drawErrs(); else drawPeople();
+    if (tab === 'task') drawTask(); else if (tab === 'ob') drawOb(); else if (tab === 'reps') drawReps(); else if (tab === 'notes') drawNotes(); else if (tab === 'mail') drawChat(); else if (tab === 'links') drawLinks(); else if (tab === 'duty') drawDuty(); else if (tab === 'poct') drawPoct(); else if (tab === 'errs') drawErrs(); else drawPeople();
   }
   // a Sheet can be changed beside it: the dashboard and the OB Checker are always of what is there now (`still`: whether that page is open)
   const onBoard = () => tab === 'task' && view === 'board';
@@ -1150,16 +1485,16 @@
     // it opens at once with what is known; saving, and reading what is new, goes on behind it
     if (!desk) return; const here = b.dataset.tab; if (unkept() && !desk.only) job = { date: typed.id.slice(0, 10), shift: typed.id.slice(11), on: true }; tab = here; if (here === 'reps') more = true; if (here === 'notes') look1 = true; draw(); if (here === 'ob') lists(() => tab === 'ob'); else if (onBoard()) lists(onBoard); else flush();
   }; });
-  addEventListener('beforeunload', (e) => { if (desk && (unkept() || unnoted() || waiting.length)) { flush(); e.preventDefault(); } });
+  addEventListener('beforeunload', (e) => { if (desk && (unkept() || unnoted() || waiting.length || dutyLine.length)) { flush(); e.preventDefault(); } });
   /* Another desk in this page (`anew`), or this one again, with what somebody else changed in it: only while nothing is being typed or shown over it. */
-  if (window.shiftDesk) Object.assign(window.shiftDesk, { flush, sent: () => line, guide, updates, picture, mailed, linksNow: (l) => { if (l) { links = l; if (tab === 'links' && paintLinks) paintLinks(); } }, chatting: () => tab === 'mail' || tab === 'links', openId: () => (tab === 'task' && typed ? typed.id : ''), again: async (anew) => {
+  if (window.shiftDesk) Object.assign(window.shiftDesk, { flush, sent: async () => { await line; while (dutyBusy) await new Promise((ok) => setTimeout(ok, 60)); }, dutyNow: async () => { if (tab === 'duty' && dutyAt && !dutyBusy && !dutyLine.length) await readDuty(dutyAt.date.slice(0, 7)); }, pocsNow: (l) => { if (l) { poct = poctRows(l); if (tab === 'poct' && paintPoct) paintPoct(); } }, guide, updates, picture, mailed, linksNow: (l) => { if (l) { links = l; if (tab === 'links' && paintLinks) paintLinks(); } }, chatting: () => tab === 'mail' || tab === 'links' || tab === 'duty' || tab === 'poct', openId: () => (tab === 'task' && typed ? typed.id : ''), again: async (anew) => {
     // somebody else on the same shift: what they changed comes in around the box that is being typed in
-    const a = document.activeElement, p = a && a.tagName === 'TEXTAREA' && body.contains(a) ? a.closest('.sd-pg') : null; if (!anew && (p || (desk && typed && (desk.only || (desk.shared || {})[typed.id]))) && !busy && desk && typed && tab === 'task' && view === 'alloc' && soft && !unkept() && !document.querySelector('.sl, .sd-sheet')) {
-      const box = p ? (/pg-(\w+)/.exec(p.className) || [])[1] : '', id = typed.id, said = state.textContent; if (!await send({ at: { id, box } }, said, said, said)) return false; if (!typed || typed.id !== id) return true;
-      const x = desk.alloc[id] || BLANK; Object.keys(BLANK).forEach((k) => { if (k !== box) typed[k] = x[k] ?? BLANK[k]; }); soft(); return true;
+    const a = document.activeElement, p = a && a.tagName === 'TEXTAREA' && body.contains(a) ? a.closest('.sd-pg') : null, nb = a && a.matches('.sd-nb') ? a : null; if (!anew && (p || (desk && typed && (desk.only || (desk.shared || {})[typed.id]))) && !busy && desk && typed && tab === 'task' && view === 'alloc' && soft && !unkept() && !document.querySelector('.sl, .sd-sheet')) {
+      const box = p ? (/pg-(\w+)/.exec(p.className) || [])[1] : '', id = typed.id, said = state.textContent, b0 = typed.backlog; if (!await send({ at: { id, box } }, said, said, said)) return false; if (!typed || typed.id !== id) return true; const more2 = nb && typed.backlog !== b0;
+      const x = desk.alloc[id] || BLANK; Object.keys(BLANK).forEach((k) => { if (k !== box) typed[k] = x[k] ?? BLANK[k]; }); soft(); if (more2 && nb.isConnected) nb.oninput(); return true;      // (a number typed while that came in goes into what came)
     }
     if (!anew && (busy || !desk || unkept() || unnoted() || document.querySelector('.sl, .sd-sheet') || (body.contains(document.activeElement) && (/^(input|textarea|select)$/i.test(document.activeElement.tagName) || document.activeElement.isContentEditable)))) return false; while (busy) await new Promise((done) => setTimeout(done, 40));
-    if (anew) { document.querySelectorAll('.sl, .sd-sheet').forEach((x) => x.remove()); document.documentElement.classList.remove('sheet-open'); clearTimeout(late); typed = job = look = saved = pad = null; page1 = ''; padView = 'sticky'; spread.clear(); older.clear(); tried.clear(); dateAt = ''; if (tab === 'people') { tab = 'task'; view = 'board'; } body.replaceChildren(el('p', 'me-empty', 'Opening…')); }
+    if (anew) { document.querySelectorAll('.sl, .sd-sheet').forEach((x) => x.remove()); document.documentElement.classList.remove('sheet-open'); clearTimeout(late); typed = job = saved = pad = dutyAt = paintDuty = dutyX = null; duty = {}; dutyLine = []; dutyWho = dutyHalf = noteOn = ''; poct = poct1 = paintPoct = null; poctFind = poctMonth = poctHalf = ''; page1 = ''; padView = 'sticky'; spread.clear(); older.clear(); tried.clear(); dateAt = ''; if (!desk || desk.lead || desk.poc) tab = 'task'; if (tab === 'people') { tab = 'task'; view = 'board'; } body.replaceChildren(el('p', 'me-empty', 'Opening…')); }
     if (!await send(null, 'Opening…', '', 'Not Opened')) { if (anew) body.replaceChildren(el('p', 'me-empty', 'That didn’t open. Please try again.')); return false; } typed = null; if (anew && desk.only && view === 'board') view = 'alloc'; draw(); return true;
   } });
   store().then((j) => { ({ rev, desk } = j); draw(); }).catch((e) => { body.replaceChildren(el('p', 'me-empty', e.message)); });
