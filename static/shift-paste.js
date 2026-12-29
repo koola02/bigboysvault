@@ -27,6 +27,6 @@
     const [gs, js, css] = await Promise.all(['/static/shift-sheet.txt?v=21', '/static/shift-desk.js?v=44', '/static/shift-desk.css?v=30'].map(file)), all = gs.replace("const WORDING = '';", () => `const WORDING = ${JSON.stringify(words)};`).replace('/*:DESK:*/\n', () => `/* ---- The desk itself. */\nfunction deskPage() {\n${js.trim()}\n}\n\nconst DESK_STYLE = \`\n${css.trim()}\n\`;\n\n`);
     if (!all.includes('function deskPage()')) throw new Error('no'); return all;
   };
-  $('spCode').onclick = () => copy(code); $('spFind').onclick = () => copy(() => file('/static/page-search.txt?v=4'));
+  $('spCode').onclick = () => copy(code); $('spFind').onclick = () => copy(() => file('/static/page-search.txt?v=4')); $('spQueue').onclick = () => copy(() => file('/static/queue-allocation.txt?v=1'));
   ask('data').then((j) => { kept = box.value = j.text; ready = j.ready; words = j.words; $('spReady').hidden = !ready; box.disabled = false; if (kept) say('Saved'); }).catch((e) => { say('Not Opened', true); toast(e.message, true); });
 })();
