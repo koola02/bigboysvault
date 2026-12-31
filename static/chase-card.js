@@ -17,9 +17,10 @@
   const kept = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem(`bbv:chase-${k}`) || 'null'); localStorage.setItem(`bbv:chase-${k}`, JSON.stringify(v)); } catch (_) {} return null; };
   let rate = 0, sections = [], busy = null;      // busy: the section photos are going up to, and how far they are
   let picked = null;      // while cards are being selected: their numbers
+  let find = '', seen = [], drawn = 0, was = '';      // what is searched for, the cards that match, how many of them are on the page, and of which list
   let shown = kept('shown'); const sorted = kept('sorted') || {}, only = kept('only') || {}; coin.value = kept('money') === 'usd' ? 'usd' : 'php'; coin.onchange = () => { kept('money', coin.value); draw(); };
 
-  const show = (id, top) => { shown = id; kept('shown', id); draw(); if (top && list.getBoundingClientRect().top < 0) document.getElementById('chaseCard').scrollIntoView(); };
+  const show = (id, top) => { if (id !== shown) find = ''; shown = id; kept('shown', id); draw(); if (top && list.getBoundingClientRect().top < 0) document.getElementById('chaseCard').scrollIntoView(); };
   async function ask(where, body) {
     let r; try { r = await fetch(`/me/chase-card/${where}`, { method: where === 'data' ? 'GET' : 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', ...(body && !(body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}) }, body: body && (body instanceof FormData ? body : JSON.stringify(body)) }); } catch (_) { throw new Error('No connection. Please try again.'); }
     const j = await r.json().catch(() => ({})); if (!r.ok || !j.sections) throw new Error(j.error || (r.status === 404 ? 'Please log in again.' : 'That didn’t work. Please try again.'));
@@ -92,15 +93,19 @@
   function choose(name, l, now, pick) { const w = el('label', 'cc-sort', name), x = el('select'); l.forEach(([v, text]) => { const o = el('option', '', text); o.value = v; x.append(o); }); x.value = now; x.onchange = () => { pick(x.value); draw(); }; w.append(x); return w; }
   // Selecting: in place of the sections, so it stays in sight too. All: those that are shown, so with a filter only those.
   function bar(s) {
-    const g = [...list.querySelectorAll('.cc-card')], all = g.length && picked.size === g.length, l = s.cards.filter((c) => picked.has(c.id)), end = () => { picked = null; draw(); };
-    const every = btn(all ? 'Select None' : 'Select All', 'sm', () => { g.forEach((x) => { if (all) picked.delete(Number(x.dataset.id)); else picked.add(Number(x.dataset.id)); x.mark(); }); bar(s); }), to = btn('Add To', 'sm', () => addTo(l, s, end)), off = btn('Remove', 'bad sm', async () => { if (await takeOut(l, s)) end(); }); to.disabled = off.disabled = !l.length;
+    const all = seen.length && picked.size === seen.length, l = s.cards.filter((c) => picked.has(c.id)), end = () => { picked = null; draw(); };
+    const every = btn(all ? 'Select None' : 'Select All', 'sm', () => { picked = new Set(all ? [] : seen.map((c) => c.id)); list.querySelectorAll('.cc-card').forEach((x) => x.mark()); bar(s); }), to = btn('Add To', 'sm', () => addTo(l, s, end)), off = btn('Remove', 'bad sm', async () => { if (await takeOut(l, s)) end(); }); to.disabled = off.disabled = !l.length;
     tabs.replaceChildren(el('b', 'cc-n', `${l.length} Selected`), every, to, off, btn('Done', 'ghost sm', end));
   }
+  // Every word that is typed has to be somewhere on the card.
+  const plain = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(), match = (c) => { const t = plain(`${c.note} ${c.about}`); return plain(find).split(/\s+/).every((w) => t.includes(w)); }, STEP = 90; let eye = null;
   // One section at a time: the others are a tap away, and stay in sight while the page is scrolled.
   function draw() {
     add.disabled = false; coin.hidden = !rate; const s = sections.find((x) => x.id === shown) || sections[0], k = s.cards.length; shown = s.id;
-    tabs.replaceChildren(...sections.map((x) => { const b = el('button', 'cc-tab', x.name); b.type = 'button'; b.append(el('small', '', String(x.cards.length))); b.setAttribute('aria-pressed', x.id === s.id); b.onclick = () => show(x.id, true); return b; }));
-    const b = el('div', 'cc-box'), h = el('div', 'cc-h'), g = el('div', 'cc-grid'), how = (SORTS[sorted[s.id]] || SORTS[''])[1], sorts = kinds(s.cards), just = sorts.some(([v]) => v === only[s.id]) ? only[s.id] : '', l = s.cards.filter((c) => !just || c.about === just); h.append(el('h2', 'h2', s.name));
+    const pick = el('select', 'cc-where'); pick.setAttribute('aria-label', 'Section'); sections.forEach((x) => { const o = el('option', '', `${x.name} (${x.cards.length})`); o.value = x.id; pick.append(o); }); pick.value = s.id; pick.onchange = () => show(Number(pick.value), true); tabs.classList.toggle('many', sections.length > 4);
+    tabs.replaceChildren(pick, ...sections.map((x) => { const b = el('button', 'cc-tab', x.name); b.type = 'button'; b.append(el('small', '', String(x.cards.length))); b.setAttribute('aria-pressed', x.id === s.id); b.onclick = () => show(x.id, true); return b; }));
+    const b = el('div', 'cc-box'), h = el('div', 'cc-h'), g = el('div', 'cc-grid'), how = (SORTS[sorted[s.id]] || SORTS[''])[1], sorts = kinds(s.cards), just = sorts.some(([v]) => v === only[s.id]) ? only[s.id] : '', l = s.cards.filter((c) => (!just || c.about === just) && match(c)); h.append(el('h2', 'h2', s.name));
+    if (k > 30) { const w = el('label', 'cc-sort cc-find', 'Search'), i = el('input'); i.type = 'search'; i.placeholder = 'Like Pikachu'; i.maxLength = 60; i.value = find; let t; i.oninput = () => { clearTimeout(t); t = setTimeout(() => { find = i.value; draw(); const n = list.querySelector('.cc-find input'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); }; w.append(i); h.append(w); }
     if (sorts.length) h.append(choose('Show', [['', `All (${k})`], ...sorts.map(([v, n]) => [v, `${v} (${n})`])], just, (v) => { only[s.id] = v; kept('only', only); }));
     if (k > 1) h.append(choose('Sort By', Object.entries(SORTS).map(([v, [name]]) => [v, name]), SORTS[sorted[s.id]] ? sorted[s.id] : '', (v) => { sorted[s.id] = v; kept('sorted', sorted); }));
     if (picked) { const see = new Set(l.map((c) => c.id)); picked = new Set([...picked].filter((id) => see.has(id))); } else {
@@ -108,7 +113,10 @@
     h.append(btn('Rename', 'ghost sm', () => nameOf(s)));
     if (sections.length > 1) h.append(btn('Remove Section', 'ghost sm', async () => { const lost = s.cards.filter((c) => !c.also.length).length; if (await window.bbvConfirm(`Remove “${s.name}”?${lost ? ` The ${lost === 1 ? 'photo' : `${lost} photos`} ${lost < k ? 'that ' + (lost === 1 ? 'is' : 'are') + ' only ' : ''}in it ${lost === 1 ? 'is' : 'are'} deleted for good.` : k ? ' Its cards stay in the other sections.' : ''}`, { yes: 'Remove' })) ask(`section/${s.id}/remove`).then(() => toast('Section Removed'), (e) => toast(e.message, true)); }));
     }
-    g.append(...(picked ? [] : [adder(s)]), ...(how ? l.sort(how) : l).map((c) => card(c, s))); b.append(h, g); list.replaceChildren(b); if (picked) bar(s);
+    // A long list comes as it is scrolled to: a phone can't hold two thousand photos at once.
+    seen = how ? l.sort(how) : l; const what = JSON.stringify([s.id, just, find, sorted[s.id]]), upTo = what === was ? Math.max(drawn, STEP) : STEP, more = el('div', 'cc-more'); was = what; drawn = 0;
+    const next = (n) => { const add = seen.slice(drawn, n).map((c) => card(c, s)); drawn += add.length; g.append(...add); more.hidden = drawn >= seen.length; };
+    g.append(...(picked ? [] : [adder(s)])); next(upTo); if (!seen.length && k) g.append(el('p', 'cc-empty', 'Nothing Found')); b.append(h, g, more); list.replaceChildren(b); if (eye) eye.disconnect(); eye = new IntersectionObserver((l) => { if (l.some((x) => x.isIntersecting)) { next(drawn + STEP); eye.unobserve(more); if (!more.hidden) eye.observe(more); } }, { rootMargin: '1200px' }); if (!more.hidden) eye.observe(more); if (picked) bar(s);
   }
   add.onclick = () => nameOf(null); ask('data').catch((e) => list.replaceChildren(el('p', '', e.message)));
 })();

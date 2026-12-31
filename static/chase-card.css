@@ -4,6 +4,7 @@
 .cc-top h1 { flex: 1; min-width: 0; margin: 0; }
 .cc-top select { flex: none; width: auto; }
 .cc-tabs { position: sticky; z-index: 4; top: calc(var(--hd-h) + var(--sat)); display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 0; background: var(--bg); }
+.cc-where { display: none; }
 .cc-tab { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; max-width: 100%; padding: 4px 12px; border: 0; border-radius: var(--r-sm); background: var(--surface-3); color: var(--text); font: 600 .9375rem/1.2 var(--font); text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 .cc-tab small { font-size: .8125rem; font-weight: 600; opacity: .85; }
 .cc-tab[aria-pressed="true"] { background: var(--acc-fill); color: #fff; }
@@ -12,6 +13,7 @@
 .cc-h h2 { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
 .cc-sort { display: flex; align-items: center; gap: 8px; font-size: .875rem; font-weight: 600; white-space: nowrap; }
 .cc-sort select { min-width: 0; max-width: 240px; font-weight: 400; }
+.cc-find input { width: 170px; min-width: 0; font-size: 1rem; font-weight: 400; } .cc-more { height: 1px; } .cc-empty { align-self: center; margin: 0; }
 .cc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
 .cc-card { position: relative; display: grid; align-content: start; gap: 6px; min-width: 0; }
 .cc-open { display: grid; gap: 4px; width: 100%; min-width: 0; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
@@ -46,6 +48,9 @@
 @media (max-width: 699px) {
   .cc-top h1 { font-size: 1.125rem; white-space: nowrap; } .cc-top .btn, .cc-top select { padding: 0 10px; font-size: .875rem; }
   .cc-tab { padding: 4px 10px; font-size: .875rem; }
+  /* (more than four sections would cover half the phone: they become one list to choose from) */
+  .cc-tabs.many .cc-tab { display: none; } .cc-tabs.many .cc-where { display: block; width: 100%; font-weight: 600; }
+  .cc-find { flex-basis: 100% !important; } .cc-find input { width: 100%; }
   .cc-box { padding: 10px 8px; }
   /* (the button of the section says its name already) */
   .cc-h h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

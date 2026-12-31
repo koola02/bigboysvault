@@ -5,7 +5,7 @@
 use rusqlite::{params, Connection, OptionalExtension};
 
 /// The most cards one person can keep here, so the photos can't fill the disk the site lives on.
-pub const MOST: i64 = 3000;
+pub const MOST: i64 = 10_000;
 /// The most sections.
 pub const SECTIONS: i64 = 50;
 
