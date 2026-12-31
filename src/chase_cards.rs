@@ -100,13 +100,25 @@ pub fn add(c: &Connection, who: i64, section: i64, file: &str) -> rusqlite::Resu
     Ok(c.execute("INSERT INTO chase_cards(who, section, file) SELECT ?1, id, ?3 FROM chase_sections WHERE who=?1 AND id=?2", params![who, section, file])? == 1)
 }
 
-/// The same card in another section as well, with its price, its note and all. False: it is there already, or the card or the section is gone.
-pub fn also(c: &Connection, who: i64, id: i64, section: i64) -> rusqlite::Result<bool> {
-    Ok(c.execute(
+/// The same cards in another section as well, each with its price, its note and all, in the order given. How many were added: one that is there already
+/// is not, nor one that is gone. Nothing: there is no room for them.
+pub fn also(c: &Connection, who: i64, ids: &[i64], section: i64) -> rusqlite::Result<Option<usize>> {
+    let t = c.unchecked_transaction()?;
+    let mut st = t.prepare(
         "INSERT INTO chase_cards(who, section, file, price, note, released, usd, about) SELECT who, ?3, file, price, note, released, usd, about FROM chase_cards a WHERE who=?1 AND id=?2
          AND EXISTS(SELECT 1 FROM chase_sections WHERE who=?1 AND id=?3) AND NOT EXISTS(SELECT 1 FROM chase_cards b WHERE b.who=?1 AND b.section=?3 AND b.file=a.file)",
-        [who, id, section],
-    )? == 1)
+    )?;
+    let mut n = 0;
+    // (the newest is shown first, so the last one goes in first)
+    for id in ids.iter().rev() {
+        n += st.execute([who, *id, section])?;
+    }
+    drop(st);
+    if t.query_row("SELECT COUNT(*) FROM chase_cards WHERE who=?1", [who], |r| r.get::<_, i64>(0))? > MOST {
+        return Ok(None);
+    }
+    t.commit()?;
+    Ok(Some(n))
 }
 
 pub fn file(c: &Connection, who: i64, id: i64) -> rusqlite::Result<Option<String>> {
@@ -163,10 +175,16 @@ pub fn change(c: &Connection, who: i64, id: i64, (price, usd): (Option<f64>, boo
     Ok(c.execute("UPDATE chase_cards SET price=?3, note=?4, section=?5, released=?6, usd=?7, about=?8 WHERE who=?1 AND id=?2 AND EXISTS(SELECT 1 FROM chase_sections WHERE who=?1 AND id=?5)", params![who, id, price, note, section, released, usd, about])? == 1)
 }
 
-/// The photo to delete comes back, unless the card is in another section too.
-pub fn remove(c: &Connection, who: i64, id: i64) -> rusqlite::Result<Option<String>> {
-    let file = c.query_row("DELETE FROM chase_cards WHERE who=?1 AND id=?2 RETURNING file", [who, id], |r| r.get::<_, String>(0)).optional()?;
-    Ok(unused(c, who, file.into_iter().collect())?.pop())
+/// The photos to delete come back: those of cards that are in no other section.
+pub fn remove(c: &Connection, who: i64, ids: &[i64]) -> rusqlite::Result<Vec<String>> {
+    let t = c.unchecked_transaction()?;
+    let mut files = vec![];
+    for id in ids {
+        files.extend(t.query_row("DELETE FROM chase_cards WHERE who=?1 AND id=?2 RETURNING file", [who, *id], |r| r.get::<_, String>(0)).optional()?);
+    }
+    let files = unused(&t, who, files)?;
+    t.commit()?;
+    Ok(files)
 }
 
 /// The account is deleted: this too. The photos to delete come back.
@@ -197,10 +215,10 @@ mod tests {
         assert_eq!(s(1)[1].cards, [Card { id: two, price: Some(1250.5), note: "Near Mint".into(), released: "2026-01-30".into(), usd: true, about: "Japan Exclusive".into(), also: vec![] }]);
         assert!(name_section(&c, 1, b, "Soon").unwrap() && !name_section(&c, 2, b, "No").unwrap());
         assert_eq!(s(1)[1].name, "Soon");
-        assert_eq!(remove(&c, 2, two).unwrap(), None);
+        assert_eq!(remove(&c, 2, &[two]).unwrap(), Vec::<String>::new());
         assert_eq!(remove_section(&c, 2, a).unwrap(), Vec::<String>::new());
         assert_eq!(remove_section(&c, 1, a).unwrap(), ["one"]);
-        assert_eq!(remove(&c, 1, two).unwrap().as_deref(), Some("two"));
+        assert_eq!(remove(&c, 1, &[two]).unwrap(), ["two"]);
         assert_eq!(room(&c, 1, b).unwrap(), Some(true));
         assert_eq!(room(&c, 1, other).unwrap(), None);
         add(&c, 1, b, "three").unwrap();
@@ -213,20 +231,39 @@ mod tests {
         // one card in two sections: the photo is there until the last of them is gone
         name_section(&c, 1, 0, "Chasing").unwrap();
         let (list, chasing, first, second) = (s(1)[0].id, s(1)[1].id, s(1)[0].cards[0].id, s(1)[0].cards[1].id);
-        assert!(also(&c, 1, first, chasing).unwrap() && !also(&c, 1, first, chasing).unwrap() && !also(&c, 1, first, list).unwrap());
-        assert!(!also(&c, 1, first, other).unwrap() && !also(&c, 2, first, other).unwrap());
+        let to = |who, ids: &[i64], section| also(&c, who, ids, section).unwrap();
+        assert_eq!((to(1, &[first], chasing), to(1, &[first], chasing), to(1, &[first], list)), (Some(1), Some(0), Some(0)));
+        assert_eq!((to(1, &[first], other), to(2, &[first], other)), (Some(0), Some(0)));
         assert_eq!((s(1)[0].cards[0].also.as_slice(), s(1)[1].cards[0].also.as_slice(), s(1)[0].cards[1].also.len()), (&[chasing][..], &[list][..], 0));
         assert_eq!((s(1)[1].cards[0].note.as_str(), s(1)[1].cards[0].price), ("First", Some(5.0)));
-        assert_eq!(remove(&c, 1, first).unwrap(), None);
+        assert_eq!(remove(&c, 1, &[first]).unwrap(), Vec::<String>::new());
         assert_eq!(s(1)[1].cards[0].also.len(), 0);
         // put back, in its old place
         let back = |id: i64| serde_json::from_str::<Vec<Ready>>(&format!(r#"[{{"section":"Sleeves","cards":[{{"id":{id},"file":"f1","note":"First","price":null}}]}}]"#)).unwrap();
-        remove(&c, 1, second).unwrap();
+        remove(&c, 1, &[second]).unwrap();
         take_in(&c, 1, &back(first)).unwrap();
         assert_eq!((s(1).len(), s(1)[0].cards[0].id, s(1)[0].cards[0].also.as_slice()), (2, first, &[chasing][..]));
         take_in(&c, 1, &back(first)).unwrap();
         assert_eq!(s(1)[0].cards.len(), 2, "a number that is taken: the next one");
         assert_eq!(remove_section(&c, 1, chasing).unwrap(), Vec::<String>::new());
         assert_eq!(remove_section(&c, 1, list).unwrap(), ["f1"]);
+
+        // many at once
+        name_section(&c, 1, 0, "Many").unwrap();
+        name_section(&c, 1, 0, "Picked").unwrap();
+        let (many, picked) = (s(1)[0].id, s(1)[1].id);
+        for f in ["m1", "m2", "m3"] {
+            add(&c, 1, many, f).unwrap();
+        }
+        let ids = s(1)[0].cards.iter().map(|x| x.id).collect::<Vec<_>>();
+        assert_eq!((to(1, &ids[1..2], picked), to(1, &ids, picked)), (Some(1), Some(2)), "only those that are not there yet");
+        assert_eq!(remove(&c, 1, &ids).unwrap(), Vec::<String>::new());
+        let ids = s(1)[1].cards.iter().map(|x| x.id).collect::<Vec<_>>();
+        assert_eq!(remove(&c, 2, &ids).unwrap(), Vec::<String>::new());
+        assert_eq!(remove(&c, 1, &ids).unwrap(), ["m1", "m2", "m3"]);
+        // no more than there is room for, and then none of them
+        c.execute("WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n WHERE x<?1) INSERT INTO chase_cards(who, section, file) SELECT 1, ?2, 'x'||x FROM n", params![MOST - 1, many]).unwrap();
+        let ids = s(1)[0].cards.iter().take(2).map(|x| x.id).collect::<Vec<_>>();
+        assert_eq!((to(1, &ids, picked), s(1)[1].cards.len(), to(1, &ids[..1], picked)), (None, 0, Some(1)));
     }
 }

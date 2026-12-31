@@ -24,6 +24,8 @@
 .cc-none { color: var(--gold); font-size: .875rem; }
 .cc-x { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: rgba(11,13,20,.8); color: #fff; font-size: 1rem; line-height: 1; cursor: pointer; }
 .cc-t { right: auto; left: 4px; font-size: 1.375rem; } .cc-t.on { background: #1f7a4d; font-size: 1.125rem; }
+.cc-k { pointer-events: none; box-shadow: inset 0 0 0 2px #fff; } .cc-card.on .cc-open img { outline: 3px solid #2fa56a; outline-offset: -3px; }
+.cc-n { align-self: center; margin-right: auto; padding: 0 4px; font-size: .9375rem; }
 .cc-to { display: grid; gap: 8px; } .cc-to .btn { width: 100%; min-height: 48px; }
 .cc-add { display: grid; place-items: center; align-content: center; gap: 6px; box-shadow: inset 0 0 0 1px var(--line-2); color: var(--text); font-weight: 600; text-align: center; cursor: pointer; }
 .cc-add span { font-size: 2rem; line-height: 1; }
@@ -47,8 +49,9 @@
   .cc-box { padding: 10px 8px; }
   /* (the button of the section says its name already) */
   .cc-h h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .cc-h { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } .cc-sort { min-width: 0; flex-direction: column; align-items: stretch; gap: 3px; font-size: .8125rem; } .cc-sort select { width: 100%; max-width: none; padding-left: 8px; font-size: .875rem; }
-  .cc-h .btn { min-height: 36px; }
+  .cc-sort { flex: 1 1 40%; min-width: 0; flex-direction: column; align-items: stretch; gap: 3px; font-size: .8125rem; } .cc-sort select { width: 100%; max-width: none; padding-left: 8px; font-size: .875rem; }
+  .cc-h .btn { flex: 1 1 auto; min-height: 36px; padding: 0 8px; }
+  .cc-n { flex: 1 0 100%; } .cc-n ~ .btn { flex: 1 1 auto; min-height: 38px; padding: 0 8px; }
   .cc-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 8px; }
   .cc-open b { font-size: .9375rem; } .cc-note, .cc-none { font-size: .8125rem; } .cc-day, .cc-about { font-size: .75rem; } .cc-add { font-size: .8125rem; }
   .cc-dlg .cc-big { height: auto; max-height: 62dvh; }
