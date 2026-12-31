@@ -1,0 +1,35 @@
+/* Chase Card (templates/chase_card.html): the cards one trainer is after, in sections. */
+.cc, .cc-list { display: grid; gap: 12px; }
+.cc-top, .cc-h { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cc-top h1, .cc-h h2 { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.cc-h small { color: var(--muted); font-size: .875rem; white-space: nowrap; }
+.cc-fold { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.cc-fold i { flex: none; width: 1em; font-style: normal; text-align: center; }
+.cc-box { display: grid; gap: 10px; min-width: 0; padding: 12px; border-radius: var(--r); background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
+.cc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
+.cc-card { position: relative; display: grid; align-content: start; gap: 6px; min-width: 0; }
+.cc-open { display: grid; gap: 6px; width: 100%; min-width: 0; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.cc-open img, .cc-add { width: 100%; aspect-ratio: 63 / 88; border-radius: var(--r-sm); background: var(--surface-2); }
+.cc-open img { display: block; object-fit: contain; }
+.cc-open b { font-size: 1.0625rem; overflow-wrap: anywhere; }
+.cc-note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-size: .875rem; line-height: 1.4; white-space: pre-line; overflow-wrap: anywhere; }
+.cc-none { color: var(--gold); font-size: .875rem; }
+.cc-x { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: rgba(11,13,20,.85); color: #fff; font-size: 1rem; line-height: 1; cursor: pointer; }
+.cc-add { display: grid; place-items: center; align-content: center; gap: 6px; box-shadow: inset 0 0 0 1px var(--line-2); color: var(--text); font-weight: 600; text-align: center; cursor: pointer; }
+.cc-add span { font-size: 2rem; line-height: 1; }
+.cc-add input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.cc-add:focus-within { outline: 2px solid var(--gold); outline-offset: 2px; }
+.cc-add.busy { opacity: .7; pointer-events: none; }
+.cc-dlg h2 { margin: 0; }
+.cc-dlg .cc-big { display: block; flex: none; width: 100%; height: min(56dvh, 560px); object-fit: contain; border-radius: var(--r-sm); background: var(--surface-2); }
+.cc-dlg label { display: grid; gap: 4px; font-weight: 600; }
+.cc-dlg input, .cc-dlg select, .cc-dlg textarea { width: 100%; font-size: 1rem; font-weight: 400; }
+.cc-dlg textarea { min-height: 84px; resize: vertical; }
+.cc-price { display: flex; align-items: center; gap: 8px; }
+.cc-price input { flex: 1; min-width: 0; }
+.cc-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.cc-acts .btn:first-child { flex: 1; }
+@media (max-width: 699px) {
+  .cc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .cc-h { flex-wrap: wrap; } .cc-h h2 { flex: 1 1 100%; } .cc-h small { flex: 1; }
+}

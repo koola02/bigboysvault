@@ -17,7 +17,7 @@ use std::io::ErrorKind;
 use std::path::PathBuf;
 
 /// Whose it is: the trainer's number (it stays when a name changes, and nobody gets it again).
-const WHO: i64 = 4;
+pub const WHO: i64 = 4;
 const PAGE: &str = "/me/shift-desk";
 const PASTED: &str = "shift-desk-pasted.txt";
 const READY: &str = "shift-desk-ready.txt";

@@ -1352,8 +1352,9 @@ pub async fn who(State(app): State<App>, h: HeaderMap) -> Res {
         // The key a browser turns alerts on with (static/alerts.js).
         "push_key": crate::push::public_key(),
         "bookmarks": bookmarks,
-        // A line of their own in the menu (src/desk.rs); nothing, for everybody else.
+        // Lines of their own in the menu (src/desk.rs, src/chase.rs); nothing, for everybody else.
         "desk": crate::desk::line(mid),
+        "chase": crate::chase::line(mid),
     })))
 }
 
@@ -2075,6 +2076,7 @@ async fn remove_member(app: &App, id: i64) -> Result<(), (StatusCode, String)> {
         admin::remove_upload(&app.uploads, &f);
     }
     crate::vault_v2::forget(app, id).await;
+    crate::chase::forget(app, id).await;
     app.forget();
     Ok(())
 }

@@ -13,6 +13,7 @@ pub mod insights;
 pub mod members;
 pub mod pricing;
 pub mod rich;
+pub mod chase_cards;
 pub mod shift_words;
 pub mod sellers;
 pub mod similar;

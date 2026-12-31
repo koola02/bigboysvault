@@ -536,6 +536,7 @@ pub fn migrate(c: &Connection) -> rusqlite::Result<()> {
     // The store: listings' stock and prices, orders, reviews, followers, views and notifications.
     crate::sellers::migrate(c)?;
     crate::shift_words::migrate(c)?;
+    crate::chase_cards::migrate(c)?;
     crate::game_profile::migrate(c)?;
 
     // A person's own binders, for their page's Personal Collection (the owner, 20 Nov 2026): apart from a store's
