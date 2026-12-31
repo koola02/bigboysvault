@@ -9,7 +9,7 @@
   const inUsd = (c) => (rate ? coin.value === 'usd' : c.usd), price = (c) => (c.price == null || c.usd === inUsd(c) ? c.price : c.usd ? Math.round(c.price * rate) : Math.round(c.price / rate * 100) / 100);
   const digits = (p) => p.toLocaleString('en-US', { minimumFractionDigits: p % 1 ? 2 : 0, maximumFractionDigits: 2 }), money = (c) => (inUsd(c) ? '$' : '₱') + digits(price(c));
   const photo = (id, small) => `/me/chase-card/card/${id}${small ? '?small' : ''}`;
-  const day = (d) => new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  const day = (d) => new Date(`${d}${'-01-01'.slice(d.length - 4)}T12:00:00`).toLocaleDateString('en-US', { year: 'numeric', ...(d.length > 4 ? { month: 'short' } : {}), ...(d.length > 7 ? { day: 'numeric' } : {}) });      // (some only have a month, or a year)
   // How a section can be sorted. What has no date or no price comes last, either way.
   const out = (c) => c.released, worth = (c) => (c.price == null ? null : c.usd && rate ? c.price * rate : c.price);
   const by = (of, up) => (a, b) => { const x = of(a) ?? '', y = of(b) ?? ''; return x === y ? 0 : x === '' ? 1 : y === '' ? -1 : (x < y ? -1 : 1) * (up ? 1 : -1); };
@@ -68,13 +68,13 @@
     const acts = el('div', 'cc-acts'); acts.append(btn('Cancel', 'ghost', close)); f.append(l, acts); f.onsubmit = (e) => e.preventDefault(); d.showModal();
   }
   function open(c, s) {
-    const { d, f, close } = dialog(s.name), big = el('img', 'cc-big'), p = el('label', '', 'Price'), row = el('span', 'cc-price'), pi = el('input'), a = el('label', '', 'Description'), ai = el('input'), al = el('datalist'), n = el('label', '', 'Note'), ni = el('textarea'), r = el('label', '', 'Release Date'), ri = el('input'), w = el('label', '', 'Section'), wi = el('select'), acts = el('div', 'cc-acts'), save = btn('Save', ''); save.type = 'submit';
+    const { d, f, close } = dialog(s.name), big = el('img', 'cc-big'), p = el('label', '', 'Price'), row = el('span', 'cc-price'), pi = el('input'), a = el('label', '', 'Description'), ai = el('input'), al = el('datalist'), n = el('label', '', 'Note'), ni = el('textarea'), rough = c.released && c.released.length < 10, r = el('label', '', rough ? `Release Date (${day(c.released)})` : 'Release Date'), ri = el('input'), w = el('label', '', 'Section'), wi = el('select'), acts = el('div', 'cc-acts'), save = btn('Save', ''); save.type = 'submit';
     big.src = photo(c.id); big.alt = c.note || 'Photo'; pi.type = 'text'; pi.inputMode = 'decimal'; pi.maxLength = 16; const usd = inUsd(c), was = c.price == null ? '' : digits(price(c)); pi.value = was; row.append(usd ? '$' : '₱', pi); p.append(row); ai.type = 'text'; ai.maxLength = 60; ai.value = c.about; ai.placeholder = 'Like Japan Exclusive'; al.id = 'ccAbout'; ai.setAttribute('list', al.id); al.append(...kinds(sections.flatMap((x) => x.cards)).map(([v]) => { const o = el('option'); o.value = v; return o; })); a.append(ai, al); ni.maxLength = 1000; ni.value = c.note; n.append(ni); ri.type = 'date'; ri.value = c.released; r.append(ri);
     sections.forEach((x) => { const o = el('option', '', x.name); o.value = x.id; o.selected = x.id === s.id; wi.append(o); }); w.append(wi); w.hidden = sections.length < 2;
     acts.append(save, btn('Remove', 'bad', async () => { if (await takeOut([sections.flatMap((x) => x.cards).find((x) => x.id === c.id) || c], s)) close(); }), btn('Close', 'ghost', close)); f.append(big, btn('Add To Another Section', 'ghost', () => addTo([sections.flatMap((x) => x.cards).find((x) => x.id === c.id) || c], s)), p, a, n, r, w, acts);
     f.onsubmit = async (e) => {
       e.preventDefault(); const t = pi.value.replace(/[₱$,\s]/g, ''); if (t && !/^(\d+\.?\d*|\.\d+)$/.test(t)) { toast('Please type the price in numbers, like 1500.', true); pi.focus(); return; }
-      save.disabled = true; try { await ask(`card/${c.id}`, { ...(pi.value === was ? { price: c.price, usd: c.usd } : { price: t ? Number(t) : null, usd }), note: ni.value, about: ai.value, released: ri.value, section: Number(wi.value) }); close(); toast('Saved'); } catch (x) { save.disabled = false; toast(x.message, true); }
+      save.disabled = true; try { await ask(`card/${c.id}`, { ...(pi.value === was ? { price: c.price, usd: c.usd } : { price: t ? Number(t) : null, usd }), note: ni.value, about: ai.value, released: ri.value || (rough ? c.released : ''), section: Number(wi.value) }); close(); toast('Saved'); } catch (x) { save.disabled = false; toast(x.message, true); }
     };
     d.showModal(); const h = f.querySelector('h2'); h.tabIndex = -1; h.focus(); f.scrollTop = 0;      // (not in the first box: a phone would open its keyboard)
   }

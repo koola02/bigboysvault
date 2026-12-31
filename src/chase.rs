@@ -221,7 +221,8 @@ async fn change(State(app): State<App>, h: HeaderMap, Path(id): Path<i64>, Json(
         return Ok(fail(StatusCode::BAD_REQUEST, "Please check the price."));
     }
     let day = req.released.trim().to_string();
-    if !(day.is_empty() || (day.len() == 10 && day.bytes().enumerate().all(|(i, b)| if i == 4 || i == 7 { b == b'-' } else { b.is_ascii_digit() }))) {
+    // (some only have a month, or a year)
+    if !(day.is_empty() || (matches!(day.len(), 4 | 7 | 10) && day.bytes().enumerate().all(|(i, b)| if i == 4 || i == 7 { b == b'-' } else { b.is_ascii_digit() }))) {
         return Ok(fail(StatusCode::BAD_REQUEST, "Please check the release date."));
     }
     let (price, note, about) = (req.price.map(|p| (p * 100.0).round() / 100.0), members::clean_text(&req.note, 1000), members::clean_line(&req.about, 60));
