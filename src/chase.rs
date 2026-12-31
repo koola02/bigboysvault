@@ -11,7 +11,7 @@ use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use marcuru_rs::{chase_cards as cards, members};
+use marcuru_rs::{chase_cards as cards, market, members};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
@@ -104,7 +104,9 @@ async fn now(app: &App) -> Res {
         cards::all(c, WHO)
     })
     .await?;
-    Ok(ok(json!({ "sections": l })))
+    // Pesos for a dollar, to show every price in either; 0 when it can't be had now.
+    let rate = market::fx(&app.http, &app.fx).await.map(|f| f.usd_php).unwrap_or(0.0);
+    Ok(ok(json!({ "sections": l, "rate": rate })))
 }
 
 async fn data(State(app): State<App>, h: HeaderMap) -> Res {
@@ -199,7 +201,14 @@ async fn photo(State(app): State<App>, h: HeaderMap, Path(id): Path<i64>, RawQue
 #[derive(serde::Deserialize)]
 struct Change {
     price: Option<f64>,
+    /// The price is in dollars, not pesos.
+    #[serde(default)]
+    usd: bool,
     note: String,
+    #[serde(default)]
+    about: String,
+    #[serde(default)]
+    released: String,
     section: i64,
 }
 
@@ -210,8 +219,12 @@ async fn change(State(app): State<App>, h: HeaderMap, Path(id): Path<i64>, Json(
     if req.price.is_some_and(|p| !(0.0..1e9).contains(&p)) {
         return Ok(fail(StatusCode::BAD_REQUEST, "Please check the price."));
     }
-    let (price, note) = (req.price.map(|p| (p * 100.0).round() / 100.0), members::clean_text(&req.note, 1000));
-    if !with_db(&app, move |c| cards::change(c, WHO, id, price, &note, req.section)).await? {
+    let day = req.released.trim().to_string();
+    if !(day.is_empty() || (day.len() == 10 && day.bytes().enumerate().all(|(i, b)| if i == 4 || i == 7 { b == b'-' } else { b.is_ascii_digit() }))) {
+        return Ok(fail(StatusCode::BAD_REQUEST, "Please check the release date."));
+    }
+    let (price, note, about) = (req.price.map(|p| (p * 100.0).round() / 100.0), members::clean_text(&req.note, 1000), members::clean_line(&req.about, 60));
+    if !with_db(&app, move |c| cards::change(c, WHO, id, (price, req.usd), &note, &about, &day, req.section)).await? {
         return Ok(fail(StatusCode::BAD_REQUEST, "That card is not there any more."));
     }
     now(&app).await

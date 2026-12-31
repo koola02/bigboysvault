@@ -1,19 +1,28 @@
 /* Chase Card (templates/chase_card.html, src/chase.rs): photos of the cards one trainer is after, in sections they name themselves, each with a price
    and a note. Every change answers with everything as it is then, and the page is drawn from that. */
 (() => {
-  const list = document.getElementById('ccList'), add = document.getElementById('ccNew'); if (!list) return;
+  const list = document.getElementById('ccList'), add = document.getElementById('ccNew'), coin = document.getElementById('ccMoney'), tabs = document.getElementById('ccTabs'); if (!list) return;
   const toast = (m, bad) => window.bbvToast && window.bbvToast(m, bad);
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
   const btn = (text, cls, go) => { const b = el('button', `btn ${cls}`.trim(), text); b.type = 'button'; b.onclick = go; return b; };
-  const money = (p) => `₱${p.toLocaleString('en-PH', { minimumFractionDigits: p % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+  // A price is kept in the money it was typed in, and shown in the one chosen at the top. Without a rate it stays in its own.
+  const inUsd = (c) => (rate ? coin.value === 'usd' : c.usd), price = (c) => (c.price == null || c.usd === inUsd(c) ? c.price : c.usd ? Math.round(c.price * rate) : Math.round(c.price / rate * 100) / 100);
+  const digits = (p) => p.toLocaleString('en-US', { minimumFractionDigits: p % 1 ? 2 : 0, maximumFractionDigits: 2 }), money = (c) => (inUsd(c) ? '$' : '₱') + digits(price(c));
   const photo = (id, small) => `/me/chase-card/card/${id}${small ? '?small' : ''}`;
-  let sections = [], busy = null;      // busy: the section photos are going up to, and how far they are
-  let folded = new Set(); try { folded = new Set(JSON.parse(localStorage.getItem('bbv:chase-folded') || '[]')); } catch (_) {}
+  const day = (d) => new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  // How a section can be sorted. What has no date or no price comes last, either way.
+  const out = (c) => c.released, worth = (c) => (c.price == null ? null : c.usd && rate ? c.price * rate : c.price);
+  const by = (of, up) => (a, b) => { const x = of(a) ?? '', y = of(b) ?? ''; return x === y ? 0 : x === '' ? 1 : y === '' ? -1 : (x < y ? -1 : 1) * (up ? 1 : -1); };
+  const SORTS = { '': ['Last Added', null], new: ['Release Date: Newest', by(out)], old: ['Release Date: Oldest', by(out, true)], high: ['Price: Highest', by(worth)], low: ['Price: Lowest', by(worth, true)] };
+  const kept = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem(`bbv:chase-${k}`) || 'null'); localStorage.setItem(`bbv:chase-${k}`, JSON.stringify(v)); } catch (_) {} return null; };
+  let rate = 0, sections = [], busy = null;      // busy: the section photos are going up to, and how far they are
+  let shown = kept('shown'); const sorted = kept('sorted') || {}, only = kept('only') || {}; coin.value = kept('money') === 'usd' ? 'usd' : 'php'; coin.onchange = () => { kept('money', coin.value); draw(); };
 
+  const show = (id, top) => { shown = id; kept('shown', id); draw(); if (top && list.getBoundingClientRect().top < 0) document.getElementById('chaseCard').scrollIntoView(); };
   async function ask(where, body) {
     let r; try { r = await fetch(`/me/chase-card/${where}`, { method: where === 'data' ? 'GET' : 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', ...(body && !(body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}) }, body: body && (body instanceof FormData ? body : JSON.stringify(body)) }); } catch (_) { throw new Error('No connection. Please try again.'); }
     const j = await r.json().catch(() => ({})); if (!r.ok || !j.sections) throw new Error(j.error || (r.status === 404 ? 'Please log in again.' : 'That didn’t work. Please try again.'));
-    sections = j.sections; draw();
+    sections = j.sections; rate = j.rate; draw();
   }
 
   // Made smaller on the phone first, so it goes up quickly. What the browser can't open goes up as it is.
@@ -38,7 +47,7 @@
   }
   function nameOf(s) {
     const { d, f, close } = dialog(s ? 'Rename Section' : 'New Section'), l = el('label', '', 'Name'), i = el('input'), save = btn('Save', ''), acts = el('div', 'cc-acts'); i.type = 'text'; i.maxLength = 60; i.value = s ? s.name : ''; save.type = 'submit'; l.append(i); acts.append(save, btn('Cancel', 'ghost', close)); f.append(l, acts);
-    f.onsubmit = async (e) => { e.preventDefault(); if (!i.value.trim()) { i.focus(); return; } save.disabled = true; try { await ask(`section/${s ? s.id : 0}`, { name: i.value }); close(); toast(s ? 'Renamed' : 'Section Added'); if (!s) list.lastElementChild.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (x) { save.disabled = false; toast(x.message, true); } };
+    f.onsubmit = async (e) => { e.preventDefault(); if (!i.value.trim()) { i.focus(); return; } save.disabled = true; try { await ask(`section/${s ? s.id : 0}`, { name: i.value }); close(); toast(s ? 'Renamed' : 'Section Added'); if (!s) show(sections[sections.length - 1].id, true); } catch (x) { save.disabled = false; toast(x.message, true); } };
     d.showModal(); i.focus(); i.select();
   }
   async function takeOut(c) {
@@ -46,30 +55,37 @@
     try { await ask(`card/${c.id}/remove`); toast('Removed'); return true; } catch (e) { toast(e.message, true); return false; }
   }
   function open(c, s) {
-    const { d, f, close } = dialog(s.name), big = el('img', 'cc-big'), p = el('label', '', 'Price'), row = el('span', 'cc-price'), pi = el('input'), n = el('label', '', 'Note'), ni = el('textarea'), w = el('label', '', 'Section'), wi = el('select'), acts = el('div', 'cc-acts'), save = btn('Save', ''); save.type = 'submit';
-    big.src = photo(c.id); big.alt = c.note || 'Photo'; pi.type = 'text'; pi.inputMode = 'decimal'; pi.maxLength = 16; pi.value = c.price == null ? '' : c.price.toLocaleString('en-PH', { maximumFractionDigits: 2 }); row.append('₱', pi); p.append(row); ni.maxLength = 1000; ni.value = c.note; n.append(ni);
+    const { d, f, close } = dialog(s.name), big = el('img', 'cc-big'), p = el('label', '', 'Price'), row = el('span', 'cc-price'), pi = el('input'), a = el('label', '', 'Description'), ai = el('input'), al = el('datalist'), n = el('label', '', 'Note'), ni = el('textarea'), r = el('label', '', 'Release Date'), ri = el('input'), w = el('label', '', 'Section'), wi = el('select'), acts = el('div', 'cc-acts'), save = btn('Save', ''); save.type = 'submit';
+    big.src = photo(c.id); big.alt = c.note || 'Photo'; pi.type = 'text'; pi.inputMode = 'decimal'; pi.maxLength = 16; const usd = inUsd(c), was = c.price == null ? '' : digits(price(c)); pi.value = was; row.append(usd ? '$' : '₱', pi); p.append(row); ai.type = 'text'; ai.maxLength = 60; ai.value = c.about; ai.placeholder = 'Like Japan Exclusive'; al.id = 'ccAbout'; ai.setAttribute('list', al.id); al.append(...kinds(sections.flatMap((x) => x.cards)).map(([v]) => { const o = el('option'); o.value = v; return o; })); a.append(ai, al); ni.maxLength = 1000; ni.value = c.note; n.append(ni); ri.type = 'date'; ri.value = c.released; r.append(ri);
     sections.forEach((x) => { const o = el('option', '', x.name); o.value = x.id; o.selected = x.id === s.id; wi.append(o); }); w.append(wi); w.hidden = sections.length < 2;
-    acts.append(save, btn('Remove', 'bad', async () => { if (await takeOut(c)) close(); }), btn('Close', 'ghost', close)); f.append(big, p, n, w, acts);
+    acts.append(save, btn('Remove', 'bad', async () => { if (await takeOut(c)) close(); }), btn('Close', 'ghost', close)); f.append(big, p, a, n, r, w, acts);
     f.onsubmit = async (e) => {
-      e.preventDefault(); const t = pi.value.replace(/[₱,\s]/g, ''); if (t && !/^(\d+\.?\d*|\.\d+)$/.test(t)) { toast('Please type the price in numbers, like 1500.', true); pi.focus(); return; }
-      save.disabled = true; try { await ask(`card/${c.id}`, { price: t ? Number(t) : null, note: ni.value, section: Number(wi.value) }); close(); toast('Saved'); } catch (x) { save.disabled = false; toast(x.message, true); }
+      e.preventDefault(); const t = pi.value.replace(/[₱$,\s]/g, ''); if (t && !/^(\d+\.?\d*|\.\d+)$/.test(t)) { toast('Please type the price in numbers, like 1500.', true); pi.focus(); return; }
+      save.disabled = true; try { await ask(`card/${c.id}`, { ...(pi.value === was ? { price: c.price, usd: c.usd } : { price: t ? Number(t) : null, usd }), note: ni.value, about: ai.value, released: ri.value, section: Number(wi.value) }); close(); toast('Saved'); } catch (x) { save.disabled = false; toast(x.message, true); }
     };
-    d.showModal(); d.querySelector('.float-panel').scrollTop = 0;
+    d.showModal(); const h = f.querySelector('h2'); h.tabIndex = -1; h.focus(); f.scrollTop = 0;      // (not in the first box: a phone would open its keyboard)
   }
 
   function card(c, s) {
     const n = el('div', 'cc-card'), o = el('button', 'cc-open'), i = el('img'), x = el('button', 'cc-x', '✕'); n.dataset.id = c.id; o.type = x.type = 'button'; i.src = photo(c.id, true); i.alt = c.note || 'Photo'; i.loading = 'lazy'; o.append(i);
-    if (c.price != null) o.append(el('b', '', money(c.price))); if (c.note) o.append(el('span', 'cc-note', c.note)); if (c.price == null && !c.note) o.append(el('span', 'cc-none', 'Add Price And Note')); o.onclick = () => open(c, s); x.setAttribute('aria-label', 'Remove'); x.onclick = () => takeOut(c); n.append(o, x); return n;
+    if (c.price != null) o.append(el('b', '', money(c))); if (c.about) o.append(el('span', 'cc-about', c.about)); if (c.note) o.append(el('span', 'cc-note', c.note)); if (c.released) o.append(el('small', 'cc-day', day(c.released))); if (c.price == null && !c.note && !c.about) o.append(el('span', 'cc-none', 'Add Price And Note')); o.onclick = () => open(c, s); x.setAttribute('aria-label', 'Remove'); x.onclick = () => takeOut(c); n.append(o, x); return n;
   }
   function adder(s) {
     const on = busy && busy.id === s.id, l = el('label', `cc-add${busy ? ' busy' : ''}`), i = el('input'); i.type = 'file'; i.accept = 'image/*'; i.multiple = true; i.disabled = !!busy; i.onchange = () => upload(s.id, [...i.files]); l.append(el('span', '', on ? '…' : '+'), on ? `Adding ${busy.n} Of ${busy.of}` : 'Add Photos', i); return l;
   }
+  // What the cards are, by their description, with how many there are of each: the most first.
+  const kinds = (l) => { const m = new Map(); l.forEach((c) => { if (c.about) m.set(c.about, (m.get(c.about) || 0) + 1); }); return [...m].sort((a, b) => b[1] - a[1]); };
+  function choose(name, l, now, pick) { const w = el('label', 'cc-sort', name), x = el('select'); l.forEach(([v, text]) => { const o = el('option', '', text); o.value = v; x.append(o); }); x.value = now; x.onchange = () => { pick(x.value); draw(); }; w.append(x); return w; }
+  // One section at a time: the others are a tap away, and stay in sight while the page is scrolled.
   function draw() {
-    add.disabled = false; list.replaceChildren(...sections.map((s) => {
-      const b = el('div', 'cc-box'), h = el('div', 'cc-h'), g = el('div', 'cc-grid'), k = s.cards.length, t = el('h2', 'h2'), f = el('button', 'cc-fold'), shut = folded.has(s.id); f.type = 'button'; f.append(el('i', '', shut ? '▸' : '▾'), s.name); f.setAttribute('aria-expanded', !shut); f.onclick = () => { if (shut) folded.delete(s.id); else folded.add(s.id); try { localStorage.setItem('bbv:chase-folded', JSON.stringify([...folded])); } catch (_) {} draw(); }; t.append(f); h.append(t, el('small', '', `${k} ${k === 1 ? 'Photo' : 'Photos'}`), btn('Rename', 'ghost sm', () => nameOf(s)));
-      if (sections.length > 1) h.append(btn('Remove Section', 'ghost sm', async () => { if (await window.bbvConfirm(k ? `Remove “${s.name}”? The ${k === 1 ? 'photo in it is' : `${k} photos in it are`} deleted for good.` : `Remove “${s.name}”?`, { yes: 'Remove' })) ask(`section/${s.id}/remove`).then(() => toast('Section Removed'), (e) => toast(e.message, true)); }));
-      b.append(h); if (!shut) { g.append(adder(s), ...s.cards.map((c) => card(c, s))); b.append(g); } return b;
-    }));
+    add.disabled = false; coin.hidden = !rate; const s = sections.find((x) => x.id === shown) || sections[0], k = s.cards.length; shown = s.id;
+    tabs.replaceChildren(...sections.map((x) => { const b = el('button', 'cc-tab', x.name); b.type = 'button'; b.append(el('small', '', String(x.cards.length))); b.setAttribute('aria-pressed', x.id === s.id); b.onclick = () => show(x.id, true); return b; }));
+    const b = el('div', 'cc-box'), h = el('div', 'cc-h'), g = el('div', 'cc-grid'), how = (SORTS[sorted[s.id]] || SORTS[''])[1], sorts = kinds(s.cards), just = sorts.some(([v]) => v === only[s.id]) ? only[s.id] : '', l = s.cards.filter((c) => !just || c.about === just); h.append(el('h2', 'h2', s.name));
+    if (sorts.length) h.append(choose('Show', [['', `All (${k})`], ...sorts.map(([v, n]) => [v, `${v} (${n})`])], just, (v) => { only[s.id] = v; kept('only', only); }));
+    if (k > 1) h.append(choose('Sort By', Object.entries(SORTS).map(([v, [name]]) => [v, name]), SORTS[sorted[s.id]] ? sorted[s.id] : '', (v) => { sorted[s.id] = v; kept('sorted', sorted); }));
+    h.append(btn('Rename', 'ghost sm', () => nameOf(s)));
+    if (sections.length > 1) h.append(btn('Remove Section', 'ghost sm', async () => { if (await window.bbvConfirm(k ? `Remove “${s.name}”? The ${k === 1 ? 'photo in it is' : `${k} photos in it are`} deleted for good.` : `Remove “${s.name}”?`, { yes: 'Remove' })) ask(`section/${s.id}/remove`).then(() => toast('Section Removed'), (e) => toast(e.message, true)); }));
+    g.append(adder(s), ...(how ? l.sort(how) : l).map((c) => card(c, s))); b.append(h, g); list.replaceChildren(b);
   }
   add.onclick = () => nameOf(null); ask('data').catch((e) => list.replaceChildren(el('p', '', e.message)));
 })();

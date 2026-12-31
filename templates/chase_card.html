@@ -1,11 +1,12 @@
 {% extends "base.html" %}
 {% block title %}Chase Card · {{ nav.brand }}{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/chase-card.css?v=1">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/chase-card.css?v=2">{% endblock %}
 {% block content %}
 {#- One trainer's own page (src/chase.rs). The sections and their cards come by themselves after the page (static/chase-card.js). -#}
-<section class="wrap cc" id="chaseCard">
-  <div class="cc-top"><h1 class="h1">Chase Card</h1><button type="button" class="btn" id="ccNew" disabled>Add Section</button></div>
-  <div class="cc-list" id="ccList"></div>
+<section class="wrap chase" id="chaseCard">
+  <div class="cc-top"><h1 class="h1">Chase Card</h1><select id="ccMoney" aria-label="Show Prices In"><option value="php">₱ Peso</option><option value="usd">$ Dollar</option></select><button type="button" class="btn" id="ccNew" disabled>Add Section</button></div>
+  <div class="cc-tabs" id="ccTabs" role="group" aria-label="Sections"></div>
+  <div id="ccList"></div>
 </section>
-<script src="/static/chase-card.js?v=1" defer></script>
+<script src="/static/chase-card.js?v=2" defer></script>
 {% endblock %}

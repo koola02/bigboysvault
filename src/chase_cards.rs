@@ -13,7 +13,12 @@ pub fn migrate(c: &Connection) -> rusqlite::Result<()> {
         "CREATE TABLE IF NOT EXISTS chase_sections(id INTEGER PRIMARY KEY AUTOINCREMENT, who INTEGER NOT NULL, name TEXT NOT NULL);
          CREATE TABLE IF NOT EXISTS chase_cards(id INTEGER PRIMARY KEY AUTOINCREMENT, who INTEGER NOT NULL, section INTEGER NOT NULL, file TEXT NOT NULL, price REAL, note TEXT NOT NULL DEFAULT '');
          CREATE INDEX IF NOT EXISTS idx_chase_cards ON chase_cards(who, section, id);",
-    )
+    )?;
+    // When it came out, as 2026-12-31, or nothing. A few words on what it is ("Japan Exclusive"), to filter by. And whether the price is in dollars (1) or pesos (0): it is kept as it was typed.
+    if c.query_row("SELECT COUNT(*) FROM pragma_table_info('chase_cards') WHERE name='released'", [], |r| r.get::<_, i64>(0))? == 0 {
+        c.execute_batch("ALTER TABLE chase_cards ADD COLUMN released TEXT NOT NULL DEFAULT ''; ALTER TABLE chase_cards ADD COLUMN usd INTEGER NOT NULL DEFAULT 0; ALTER TABLE chase_cards ADD COLUMN about TEXT NOT NULL DEFAULT ''")?;
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
@@ -21,6 +26,9 @@ pub struct Card {
     pub id: i64,
     pub price: Option<f64>,
     pub note: String,
+    pub released: String,
+    pub usd: bool,
+    pub about: String,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
@@ -34,9 +42,9 @@ pub struct Section {
 pub fn all(c: &Connection, who: i64) -> rusqlite::Result<Vec<Section>> {
     let mut st = c.prepare("SELECT id, name FROM chase_sections WHERE who=?1 ORDER BY id")?;
     let mut out = st.query_map([who], |r| Ok(Section { id: r.get(0)?, name: r.get(1)?, cards: vec![] }))?.collect::<Result<Vec<_>, _>>()?;
-    let mut st = c.prepare("SELECT id, price, note FROM chase_cards WHERE who=?1 AND section=?2 ORDER BY id DESC")?;
+    let mut st = c.prepare("SELECT id, price, note, released, usd, about FROM chase_cards WHERE who=?1 AND section=?2 ORDER BY id DESC")?;
     for s in &mut out {
-        s.cards = st.query_map([who, s.id], |r| Ok(Card { id: r.get(0)?, price: r.get(1)?, note: r.get(2)? }))?.collect::<Result<Vec<_>, _>>()?;
+        s.cards = st.query_map([who, s.id], |r| Ok(Card { id: r.get(0)?, price: r.get(1)?, note: r.get(2)?, released: r.get(3)?, usd: r.get(4)?, about: r.get(5)? }))?.collect::<Result<Vec<_>, _>>()?;
     }
     Ok(out)
 }
@@ -72,11 +80,24 @@ pub fn file(c: &Connection, who: i64, id: i64) -> rusqlite::Result<Option<String
     c.query_row("SELECT file FROM chase_cards WHERE who=?1 AND id=?2", [who, id], |r| r.get(0)).optional()
 }
 
-/// Whole sections put in by hand (src/chase.rs, `handed_in`): of each its name, and the file and the note of each photo, in the order they are shown.
+/// Whole sections put in by hand (src/chase.rs, `handed_in`): of each its name, and its photos in the order they are shown.
 #[derive(serde::Deserialize)]
 pub struct Ready {
     pub section: String,
-    pub cards: Vec<(String, String)>,
+    pub cards: Vec<New>,
+}
+
+#[derive(serde::Deserialize)]
+pub struct New {
+    pub file: String,
+    pub note: String,
+    #[serde(default)]
+    pub released: String,
+    pub price: Option<f64>,
+    #[serde(default)]
+    pub usd: bool,
+    #[serde(default)]
+    pub about: String,
 }
 
 pub fn take_in(c: &Connection, who: i64, l: &[Ready]) -> rusqlite::Result<()> {
@@ -85,16 +106,16 @@ pub fn take_in(c: &Connection, who: i64, l: &[Ready]) -> rusqlite::Result<()> {
         t.execute("INSERT INTO chase_sections(who, name) VALUES(?1, ?2)", params![who, r.section])?;
         let section = t.last_insert_rowid();
         // (the newest is shown first, so the last one goes in first)
-        for (file, note) in r.cards.iter().rev() {
-            t.execute("INSERT INTO chase_cards(who, section, file, note) VALUES(?1, ?2, ?3, ?4)", params![who, section, file, note])?;
+        for x in r.cards.iter().rev() {
+            t.execute("INSERT INTO chase_cards(who, section, file, note, released, price, usd, about) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)", params![who, section, x.file, x.note, x.released, x.price, x.usd, x.about])?;
         }
     }
     t.commit()
 }
 
-/// Its price, its note and the section it is in. False: there is no such card, or no such section.
-pub fn change(c: &Connection, who: i64, id: i64, price: Option<f64>, note: &str, section: i64) -> rusqlite::Result<bool> {
-    Ok(c.execute("UPDATE chase_cards SET price=?3, note=?4, section=?5 WHERE who=?1 AND id=?2 AND EXISTS(SELECT 1 FROM chase_sections WHERE who=?1 AND id=?5)", params![who, id, price, note, section])? == 1)
+/// Its price, its note, what it is in a few words, when it came out and the section it is in. False: there is no such card, or no such section.
+pub fn change(c: &Connection, who: i64, id: i64, (price, usd): (Option<f64>, bool), note: &str, about: &str, released: &str, section: i64) -> rusqlite::Result<bool> {
+    Ok(c.execute("UPDATE chase_cards SET price=?3, note=?4, section=?5, released=?6, usd=?7, about=?8 WHERE who=?1 AND id=?2 AND EXISTS(SELECT 1 FROM chase_sections WHERE who=?1 AND id=?5)", params![who, id, price, note, section, released, usd, about])? == 1)
 }
 
 /// The photo to delete comes back.
@@ -125,9 +146,9 @@ mod tests {
         let two = s(1)[0].cards[0].id;
         assert_eq!(file(&c, 1, two).unwrap().as_deref(), Some("two"), "the newest comes first");
         assert_eq!(file(&c, 2, two).unwrap(), None);
-        assert!(change(&c, 1, two, Some(1250.5), "Near Mint", b).unwrap());
-        assert!(!change(&c, 1, two, None, "", other).unwrap() && !change(&c, 2, two, None, "", other).unwrap());
-        assert_eq!(s(1)[1].cards, [Card { id: two, price: Some(1250.5), note: "Near Mint".into() }]);
+        assert!(change(&c, 1, two, (Some(1250.5), true), "Near Mint", "Japan Exclusive", "2026-01-30", b).unwrap());
+        assert!(!change(&c, 1, two, (None, false), "", "", "", other).unwrap() && !change(&c, 2, two, (None, false), "", "", "", other).unwrap());
+        assert_eq!(s(1)[1].cards, [Card { id: two, price: Some(1250.5), note: "Near Mint".into(), released: "2026-01-30".into(), usd: true, about: "Japan Exclusive".into() }]);
         assert!(name_section(&c, 1, b, "Soon").unwrap() && !name_section(&c, 2, b, "No").unwrap());
         assert_eq!(s(1)[1].name, "Soon");
         assert_eq!(remove(&c, 2, two).unwrap(), None);
@@ -139,7 +160,8 @@ mod tests {
         add(&c, 1, b, "three").unwrap();
         assert_eq!(forget(&c, 1).unwrap(), ["three"]);
         assert!(s(1).is_empty() && s(2).len() == 1);
-        take_in(&c, 1, &serde_json::from_str::<Vec<Ready>>(r#"[{"section":"Sleeves","cards":[["f1","First"],["f2","Second"]]}]"#).unwrap()).unwrap();
+        take_in(&c, 1, &serde_json::from_str::<Vec<Ready>>(r#"[{"section":"Sleeves","cards":[{"file":"f1","note":"First","price":5,"released":"2025-02-03"},{"file":"f2","note":"Second","price":null}]}]"#).unwrap()).unwrap();
         assert_eq!(s(1)[0].cards.iter().map(|x| x.note.as_str()).collect::<Vec<_>>(), ["First", "Second"]);
+        assert_eq!((s(1)[0].cards[0].price, s(1)[0].cards[0].released.as_str()), (Some(5.0), "2025-02-03"));
     }
 }

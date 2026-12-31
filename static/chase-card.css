@@ -1,35 +1,53 @@
-/* Chase Card (templates/chase_card.html): the cards one trainer is after, in sections. */
-.cc, .cc-list { display: grid; gap: 12px; }
-.cc-top, .cc-h { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.cc-top h1, .cc-h h2 { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
-.cc-h small { color: var(--muted); font-size: .875rem; white-space: nowrap; }
-.cc-fold { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
-.cc-fold i { flex: none; width: 1em; font-style: normal; text-align: center; }
+/* Chase Card (templates/chase_card.html): the cards one trainer is after, in sections. Made for a phone first: that is where it is looked at. */
+.chase { display: grid; gap: 10px; }
+.cc-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cc-top h1 { flex: 1; min-width: 0; margin: 0; }
+.cc-top select { flex: none; width: auto; }
+.cc-tabs { position: sticky; z-index: 4; top: calc(var(--hd-h) + var(--sat)); display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 0; background: var(--bg); }
+.cc-tab { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; max-width: 100%; padding: 4px 12px; border: 0; border-radius: var(--r-sm); background: var(--surface-3); color: var(--text); font: 600 .9375rem/1.2 var(--font); text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.cc-tab small { font-size: .8125rem; font-weight: 600; opacity: .85; }
+.cc-tab[aria-pressed="true"] { background: var(--acc-fill); color: #fff; }
 .cc-box { display: grid; gap: 10px; min-width: 0; padding: 12px; border-radius: var(--r); background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
+.cc-h { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.cc-h h2 { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.cc-sort { display: flex; align-items: center; gap: 8px; font-size: .875rem; font-weight: 600; white-space: nowrap; }
+.cc-sort select { min-width: 0; max-width: 240px; font-weight: 400; }
 .cc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
 .cc-card { position: relative; display: grid; align-content: start; gap: 6px; min-width: 0; }
-.cc-open { display: grid; gap: 6px; width: 100%; min-width: 0; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.cc-open { display: grid; gap: 4px; width: 100%; min-width: 0; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .cc-open img, .cc-add { width: 100%; aspect-ratio: 63 / 88; border-radius: var(--r-sm); background: var(--surface-2); }
 .cc-open img { display: block; object-fit: contain; }
 .cc-open b { font-size: 1.0625rem; overflow-wrap: anywhere; }
-.cc-note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-size: .875rem; line-height: 1.4; white-space: pre-line; overflow-wrap: anywhere; }
+.cc-note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; font-size: .875rem; line-height: 1.35; white-space: pre-line; overflow-wrap: anywhere; }
+.cc-about { justify-self: start; max-width: 100%; padding: 2px 6px; border-radius: 6px; background: var(--surface-3); font-size: .8125rem; font-weight: 600; overflow-wrap: anywhere; }
+.cc-day { color: var(--muted); font-size: .8125rem; }
 .cc-none { color: var(--gold); font-size: .875rem; }
-.cc-x { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: rgba(11,13,20,.85); color: #fff; font-size: 1rem; line-height: 1; cursor: pointer; }
+.cc-x { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: rgba(11,13,20,.8); color: #fff; font-size: 1rem; line-height: 1; cursor: pointer; }
 .cc-add { display: grid; place-items: center; align-content: center; gap: 6px; box-shadow: inset 0 0 0 1px var(--line-2); color: var(--text); font-weight: 600; text-align: center; cursor: pointer; }
 .cc-add span { font-size: 2rem; line-height: 1; }
 .cc-add input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .cc-add:focus-within { outline: 2px solid var(--gold); outline-offset: 2px; }
 .cc-add.busy { opacity: .7; pointer-events: none; }
-.cc-dlg h2 { margin: 0; }
+.cc-dlg h2 { margin: 0; outline: none; }
 .cc-dlg .cc-big { display: block; flex: none; width: 100%; height: min(56dvh, 560px); object-fit: contain; border-radius: var(--r-sm); background: var(--surface-2); }
 .cc-dlg label { display: grid; gap: 4px; font-weight: 600; }
 .cc-dlg input, .cc-dlg select, .cc-dlg textarea { width: 100%; font-size: 1rem; font-weight: 400; }
+.cc-dlg input[type="date"] { min-height: var(--ctl); }
 .cc-dlg textarea { min-height: 84px; resize: vertical; }
 .cc-price { display: flex; align-items: center; gap: 8px; }
 .cc-price input { flex: 1; min-width: 0; }
-.cc-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+/* (always in sight, however long the rest is) */
+.cc-acts { position: sticky; z-index: 1; bottom: -16px; display: flex; gap: 8px; margin: 0 -16px -16px; padding: 10px 16px calc(12px + var(--sab)); background: #16213f; }
 .cc-acts .btn:first-child { flex: 1; }
 @media (max-width: 699px) {
-  .cc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .cc-h { flex-wrap: wrap; } .cc-h h2 { flex: 1 1 100%; } .cc-h small { flex: 1; }
+  .cc-top h1 { font-size: 1.125rem; white-space: nowrap; } .cc-top .btn, .cc-top select { padding: 0 10px; font-size: .875rem; }
+  .cc-tab { padding: 4px 10px; font-size: .875rem; }
+  .cc-box { padding: 10px 8px; }
+  /* (the button of the section says its name already) */
+  .cc-h h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .cc-h { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } .cc-sort { min-width: 0; flex-direction: column; align-items: stretch; gap: 3px; font-size: .8125rem; } .cc-sort select { width: 100%; max-width: none; padding-left: 8px; font-size: .875rem; }
+  .cc-h .btn { min-height: 36px; }
+  .cc-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 8px; }
+  .cc-open b { font-size: .9375rem; } .cc-note, .cc-none { font-size: .8125rem; } .cc-day, .cc-about { font-size: .75rem; } .cc-add { font-size: .8125rem; }
+  .cc-dlg .cc-big { height: auto; max-height: 62dvh; }
 }
