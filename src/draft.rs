@@ -512,6 +512,8 @@ struct GameAccessPage {
     nav: crate::Chrome,
     tab: &'static str,
     data: String,
+    /// Is Vault War switched on (its manifest is there)?
+    war: bool,
 }
 
 /// `GET /admin/game-access`: the Arcade (admins only) and the Draft Game's library.
@@ -519,7 +521,8 @@ pub async fn admin_page(State(app): State<App>, h: HeaderMap) -> Res {
     if !crate::admin::authed(&app, &h) {
         return Ok(axum::response::Redirect::to("/admin/trainers").into_response());
     }
-    let page = with_db(&app, |c| Ok(GameAccessPage { nav: crate::chrome(c)?, tab: "game", data: data_attr(&load(c)?) })).await?;
+    let war = crate::vault_v2::on(&crate::vault_v2::WAR, &app).await;
+    let page = with_db(&app, move |c| Ok(GameAccessPage { nav: crate::chrome(c)?, tab: "game", data: data_attr(&load(c)?), war })).await?;
     Ok(html(render(page)?))
 }
 
@@ -527,6 +530,8 @@ pub async fn admin_page(State(app): State<App>, h: HeaderMap) -> Res {
 #[template(path = "arcade.html")]
 struct ArcadePage {
     nav: crate::Chrome,
+    /// Vault War's tile: while the game is switched on (the owner, 31 Dec 2026, took it off the site).
+    war: bool,
     /// Vault City's tile, under Vault War's: once its manifest opens it to everybody signed in, or to whoever looks.
     city: bool,
 }
@@ -540,9 +545,15 @@ pub const CITY_PAGE: &str = "/arcade/vault-city";
 /// `GET /arcade`: the games, for everybody.
 pub async fn arcade(State(app): State<App>, h: HeaderMap) -> Res {
     let mut nav = with_db(&app, |c| crate::chrome(c)).await?;
-    nav.seo = crate::Seo { title: format!("Vault Arcade · {}", nav.brand), desc: "Play Vault War: anime fighters, up to 5 against 5, free in your browser.".into(), path: "/arcade".into(), image: "/static/vault-war/share.jpg".into(), ..Default::default() };
+    let war = crate::vault_v2::on(&crate::vault_v2::WAR, &app).await;
     let city = crate::vault_v2::listed(&crate::vault_v2::CITY, &app, &h).await;
-    let mut page = html(render(ArcadePage { nav, city })?);
+    let (desc, image) = if war {
+        ("Play Vault War: anime fighters, up to 5 against 5, free in your browser.", "/static/vault-war/share.jpg")
+    } else {
+        ("Walk Vault City with your heroes, shop and meet friends, free in your browser.", "/static/vault-city-cover.webp?v=3")
+    };
+    nav.seo = crate::Seo { title: format!("Vault Arcade · {}", nav.brand), desc: desc.into(), path: "/arcade".into(), image: image.into(), ..Default::default() };
+    let mut page = html(render(ArcadePage { nav, war, city })?);
     crate::vault_v2::no_store(&mut page);
     Ok(page)
 }
@@ -585,6 +596,12 @@ pub async fn start(app: &App) -> Result<Start, (StatusCode, String)> {
 /// `GET /arcade/vault-war` (and its old address): the game, for whoever is signed in; anyone else signs in or up first. Since 19 Dec 2026 there is one game, the one Unity draws (the owner: "remove v1 vault war and make v2
 /// the only game"); it lies in src/vault_v2.rs. What stands behind the address (`?field`, as the checks ask) goes along.
 pub async fn game(State(app): State<App>, h: HeaderMap, q: axum::extract::RawQuery) -> Res {
+    // switched off, it has no door: an old link leads to the Arcade
+    if !crate::vault_v2::on(&crate::vault_v2::WAR, &app).await {
+        let mut res = axum::response::Redirect::to("/arcade").into_response();
+        res.headers_mut().insert(axum::http::header::CACHE_CONTROL, axum::http::HeaderValue::from_static("no-store"));
+        return Ok(res);
+    }
     enter(&crate::vault_v2::WAR, PAGE, &app, &h, q).await
 }
 

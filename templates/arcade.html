@@ -2,14 +2,16 @@
 {% block title %}Vault Arcade · {{ nav.brand }}{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/vault-arcade.css?v=7">{% endblock %}
 {% block content %}
-{#- Vault Arcade (release 65, src/draft.rs): open to everybody since release 174. Vault War, and under it Vault City once it is open. -#}
+{#- Vault Arcade (release 65, src/draft.rs): open to everybody since release 174. Vault War while it is switched on, and Vault City once it is open. -#}
 <section class="wrap va" id="vaultArcade">
   <div class="tr-head"><h1 class="h1">Vault Arcade</h1></div>
   <div class="va-grid">
+    {%- if war %}
     <a class="va-tile" href="/arcade/vault-war">
       <span class="va-pic"><img src="/static/vault-war/cover.webp?v=4" width="1280" height="800" alt="Vault War: Kurohime With Her Scythe"></span>
       <span class="va-t"><b>Vault War</b><small>Anime Arena Battles</small></span>
     </a>
+    {%- endif %}
     {%- if city %}
     <a class="va-tile" href="/arcade/vault-city">
       {#- (its picture is the tile's background, so that without it the tile still shows the plain backdrop) -#}

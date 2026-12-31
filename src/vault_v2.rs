@@ -218,6 +218,12 @@ pub(crate) async fn may_open(p: &'static Place, app: &App, h: &HeaderMap) -> boo
     look(p, app, h).await.is_some()
 }
 
+/// Is the game switched on at all, whoever may open it: is there a manifest that holds?
+pub(crate) async fn on(p: &'static Place, app: &App) -> bool {
+    let (db, uploads) = (app.db_path.clone(), app.uploads.clone());
+    tokio::task::spawn_blocking(move || Preview::load(p, &db, &uploads)).await.ok().flatten().is_some()
+}
+
 /// Does the Arcade show this game to them: when it is open to everybody signed in (also to whoever isn't yet: its door asks them to sign in), or when
 /// it is open to them.
 pub(crate) async fn listed(p: &'static Place, app: &App, h: &HeaderMap) -> bool {
@@ -1496,6 +1502,15 @@ mod tests {
             s.ends(&plain, &format!("{V2}/"), "the war switched off, and still there").await;
             assert_eq!(s.get(&plain, &format!("{TOWN}/")).await.status(), 200);
             assert_eq!(s.get(&plain, &format!("{TOWN}/profile")).await.status(), 200);
+            assert_eq!(s.get(&plain, &format!("{TOWN}/leaders")).await.status(), 200);
+            // and the Arcade has the city alone; the war's old address leads to the Arcade, signed in or not
+            let stays = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap();
+            for who in ["", plain.as_str()] {
+                let page = s.page(who, "/arcade").await;
+                assert!(page.matches(r#"class="va-tile""#).count() == 1 && page.contains(r#"href="/arcade/vault-city""#) && !page.contains("Vault War"), "{page}");
+                let r = stays.get(format!("http://{}/arcade/vault-war?field", s.at)).header("cookie", format!("bbv_trainer={who}")).send().await.unwrap();
+                assert_eq!((r.status().as_u16(), head(&r, "location"), head(&r, "cache-control")), (303, "/arcade", "no-store"));
+            }
         });
     }
 
