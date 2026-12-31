@@ -30,6 +30,7 @@ pub fn routes() -> Router<App> {
         .route("/me/chase-card/section/{id}/remove", post(section_remove))
         .route("/me/chase-card/section/{id}/photo", post(photo_add).layer(DefaultBodyLimit::max(12 * 1024 * 1024)))
         .route("/me/chase-card/card/{id}", get(photo).post(change))
+        .route("/me/chase-card/card/{id}/also", post(card_also))
         .route("/me/chase-card/card/{id}/remove", post(card_remove))
 }
 
@@ -228,6 +229,24 @@ async fn change(State(app): State<App>, h: HeaderMap, Path(id): Path<i64>, Json(
         return Ok(fail(StatusCode::BAD_REQUEST, "That card is not there any more."));
     }
     now(&app).await
+}
+
+#[derive(serde::Deserialize)]
+struct Also {
+    section: i64,
+}
+
+/// The card goes into another section too, and stays where it is.
+async fn card_also(State(app): State<App>, h: HeaderMap, Path(id): Path<i64>, Json(req): Json<Also>) -> Res {
+    if !may(&app, &h).await? {
+        return Ok(crate::not_found(State(app)).await);
+    }
+    match with_db(&app, move |c| Ok((cards::room(c, WHO, req.section)?, cards::room(c, WHO, req.section)? == Some(true) && cards::also(c, WHO, id, req.section)?))).await? {
+        (_, true) => now(&app).await,
+        (None, _) => Ok(fail(StatusCode::BAD_REQUEST, "That section is not there any more.")),
+        (Some(false), _) => Ok(fail(StatusCode::BAD_REQUEST, "There is no room for more cards. Please remove some first.")),
+        _ => Ok(fail(StatusCode::BAD_REQUEST, "That card is there already.")),
+    }
 }
 
 async fn card_remove(State(app): State<App>, h: HeaderMap, Path(id): Path<i64>) -> Res {

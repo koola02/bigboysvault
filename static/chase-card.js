@@ -45,20 +45,28 @@
   function dialog(title) {
     const d = el('dialog', 'float cc-dlg'), f = el('form', 'float-panel'), h = el('h2', 'h2', title), close = () => { d.close(); d.remove(); }; f.noValidate = true; f.append(h); d.append(f); d.setAttribute('aria-label', title); document.body.append(d); d.addEventListener('cancel', (e) => { e.preventDefault(); close(); }); return { d, f, close };
   }
-  function nameOf(s) {
+  function nameOf(s, then) {
     const { d, f, close } = dialog(s ? 'Rename Section' : 'New Section'), l = el('label', '', 'Name'), i = el('input'), save = btn('Save', ''), acts = el('div', 'cc-acts'); i.type = 'text'; i.maxLength = 60; i.value = s ? s.name : ''; save.type = 'submit'; l.append(i); acts.append(save, btn('Cancel', 'ghost', close)); f.append(l, acts);
-    f.onsubmit = async (e) => { e.preventDefault(); if (!i.value.trim()) { i.focus(); return; } save.disabled = true; try { await ask(`section/${s ? s.id : 0}`, { name: i.value }); close(); toast(s ? 'Renamed' : 'Section Added'); if (!s) show(sections[sections.length - 1].id, true); } catch (x) { save.disabled = false; toast(x.message, true); } };
+    f.onsubmit = async (e) => { e.preventDefault(); if (!i.value.trim()) { i.focus(); return; } save.disabled = true; try { await ask(`section/${s ? s.id : 0}`, { name: i.value }); close(); if (then) await then(sections[sections.length - 1]).catch((x) => toast(x.message, true)); else { toast(s ? 'Renamed' : 'Section Added'); if (!s) show(sections[sections.length - 1].id, true); } } catch (x) { save.disabled = false; toast(x.message, true); } };
     d.showModal(); i.focus(); i.select();
   }
   async function takeOut(c) {
-    if (!await window.bbvConfirm('Remove this? The photo, its price and its note are deleted for good.', { yes: 'Remove' })) return false;
+    const on = sections.find((x) => c.also.includes(x.id)), here = sections.find((x) => x.cards.some((y) => y.id === c.id));
+    if (!await window.bbvConfirm(on && here ? `Remove this from “${here.name}”? It stays in “${on.name}”.` : 'Remove this? The photo, its price and its note are deleted for good.', { yes: 'Remove' })) return false;
     try { await ask(`card/${c.id}/remove`); toast('Removed'); return true; } catch (e) { toast(e.message, true); return false; }
+  }
+  // Into another section as well: a list to choose from stays whole while the cards that are chased are picked out of it.
+  function addTo(c, s) {
+    const { d, f, close } = dialog('Add To'), l = el('div', 'cc-to'), last = kept('to'), here = new Set([s.id, ...c.also]);
+    const put = async (x, b) => { b.disabled = true; try { await ask(`card/${c.id}/also`, { section: x.id }); kept('to', x.id); close(); toast(`Added To ${x.name}`); } catch (e) { b.disabled = false; toast(e.message, true); } };
+    l.append(...sections.filter((x) => x.id !== s.id).sort((a, b) => (b.id === last) - (a.id === last)).map((x) => { const on = here.has(x.id), b = btn(on ? `✓ ${x.name}` : x.name, 'ghost', () => put(x, b)); b.disabled = on; return b; }), btn('+ New Section', 'ghost', () => { close(); nameOf(null, async (n) => { await ask(`card/${c.id}/also`, { section: n.id }); kept('to', n.id); toast(`Added To ${n.name}`); }); }));
+    const acts = el('div', 'cc-acts'); acts.append(btn('Cancel', 'ghost', close)); f.append(l, acts); f.onsubmit = (e) => e.preventDefault(); d.showModal();
   }
   function open(c, s) {
     const { d, f, close } = dialog(s.name), big = el('img', 'cc-big'), p = el('label', '', 'Price'), row = el('span', 'cc-price'), pi = el('input'), a = el('label', '', 'Description'), ai = el('input'), al = el('datalist'), n = el('label', '', 'Note'), ni = el('textarea'), r = el('label', '', 'Release Date'), ri = el('input'), w = el('label', '', 'Section'), wi = el('select'), acts = el('div', 'cc-acts'), save = btn('Save', ''); save.type = 'submit';
     big.src = photo(c.id); big.alt = c.note || 'Photo'; pi.type = 'text'; pi.inputMode = 'decimal'; pi.maxLength = 16; const usd = inUsd(c), was = c.price == null ? '' : digits(price(c)); pi.value = was; row.append(usd ? '$' : '₱', pi); p.append(row); ai.type = 'text'; ai.maxLength = 60; ai.value = c.about; ai.placeholder = 'Like Japan Exclusive'; al.id = 'ccAbout'; ai.setAttribute('list', al.id); al.append(...kinds(sections.flatMap((x) => x.cards)).map(([v]) => { const o = el('option'); o.value = v; return o; })); a.append(ai, al); ni.maxLength = 1000; ni.value = c.note; n.append(ni); ri.type = 'date'; ri.value = c.released; r.append(ri);
     sections.forEach((x) => { const o = el('option', '', x.name); o.value = x.id; o.selected = x.id === s.id; wi.append(o); }); w.append(wi); w.hidden = sections.length < 2;
-    acts.append(save, btn('Remove', 'bad', async () => { if (await takeOut(c)) close(); }), btn('Close', 'ghost', close)); f.append(big, p, a, n, r, w, acts);
+    acts.append(save, btn('Remove', 'bad', async () => { if (await takeOut(c)) close(); }), btn('Close', 'ghost', close)); f.append(big, btn('Add To Another Section', 'ghost', () => addTo(sections.flatMap((x) => x.cards).find((x) => x.id === c.id) || c, s)), p, a, n, r, w, acts);
     f.onsubmit = async (e) => {
       e.preventDefault(); const t = pi.value.replace(/[₱$,\s]/g, ''); if (t && !/^(\d+\.?\d*|\.\d+)$/.test(t)) { toast('Please type the price in numbers, like 1500.', true); pi.focus(); return; }
       save.disabled = true; try { await ask(`card/${c.id}`, { ...(pi.value === was ? { price: c.price, usd: c.usd } : { price: t ? Number(t) : null, usd }), note: ni.value, about: ai.value, released: ri.value, section: Number(wi.value) }); close(); toast('Saved'); } catch (x) { save.disabled = false; toast(x.message, true); }
@@ -67,8 +75,8 @@
   }
 
   function card(c, s) {
-    const n = el('div', 'cc-card'), o = el('button', 'cc-open'), i = el('img'), x = el('button', 'cc-x', '✕'); n.dataset.id = c.id; o.type = x.type = 'button'; i.src = photo(c.id, true); i.alt = c.note || 'Photo'; i.loading = 'lazy'; o.append(i);
-    if (c.price != null) o.append(el('b', '', money(c))); if (c.about) o.append(el('span', 'cc-about', c.about)); if (c.note) o.append(el('span', 'cc-note', c.note)); if (c.released) o.append(el('small', 'cc-day', day(c.released))); if (c.price == null && !c.note && !c.about) o.append(el('span', 'cc-none', 'Add Price And Note')); o.onclick = () => open(c, s); x.setAttribute('aria-label', 'Remove'); x.onclick = () => takeOut(c); n.append(o, x); return n;
+    const n = el('div', 'cc-card'), o = el('button', 'cc-open'), i = el('img'), x = el('button', 'cc-x', '✕'), t = el('button', `cc-x cc-t${c.also.length ? ' on' : ''}`, c.also.length ? '✓' : '+'); n.dataset.id = c.id; o.type = x.type = t.type = 'button'; t.setAttribute('aria-label', 'Add To Another Section'); t.onclick = () => addTo(c, s); i.src = photo(c.id, true); i.alt = c.note || 'Photo'; i.loading = 'lazy'; o.append(i);
+    if (c.price != null) o.append(el('b', '', money(c))); if (c.about) o.append(el('span', 'cc-about', c.about)); if (c.note) o.append(el('span', 'cc-note', c.note)); if (c.released) o.append(el('small', 'cc-day', day(c.released))); if (c.price == null && !c.note && !c.about) o.append(el('span', 'cc-none', 'Add Price And Note')); o.onclick = () => open(c, s); x.setAttribute('aria-label', 'Remove'); x.onclick = () => takeOut(c); n.append(o, t, x); return n;
   }
   function adder(s) {
     const on = busy && busy.id === s.id, l = el('label', `cc-add${busy ? ' busy' : ''}`), i = el('input'); i.type = 'file'; i.accept = 'image/*'; i.multiple = true; i.disabled = !!busy; i.onchange = () => upload(s.id, [...i.files]); l.append(el('span', '', on ? '…' : '+'), on ? `Adding ${busy.n} Of ${busy.of}` : 'Add Photos', i); return l;
@@ -84,7 +92,7 @@
     if (sorts.length) h.append(choose('Show', [['', `All (${k})`], ...sorts.map(([v, n]) => [v, `${v} (${n})`])], just, (v) => { only[s.id] = v; kept('only', only); }));
     if (k > 1) h.append(choose('Sort By', Object.entries(SORTS).map(([v, [name]]) => [v, name]), SORTS[sorted[s.id]] ? sorted[s.id] : '', (v) => { sorted[s.id] = v; kept('sorted', sorted); }));
     h.append(btn('Rename', 'ghost sm', () => nameOf(s)));
-    if (sections.length > 1) h.append(btn('Remove Section', 'ghost sm', async () => { if (await window.bbvConfirm(k ? `Remove “${s.name}”? The ${k === 1 ? 'photo in it is' : `${k} photos in it are`} deleted for good.` : `Remove “${s.name}”?`, { yes: 'Remove' })) ask(`section/${s.id}/remove`).then(() => toast('Section Removed'), (e) => toast(e.message, true)); }));
+    if (sections.length > 1) h.append(btn('Remove Section', 'ghost sm', async () => { const lost = s.cards.filter((c) => !c.also.length).length; if (await window.bbvConfirm(`Remove “${s.name}”?${lost ? ` The ${lost === 1 ? 'photo' : `${lost} photos`} ${lost < k ? 'that ' + (lost === 1 ? 'is' : 'are') + ' only ' : ''}in it ${lost === 1 ? 'is' : 'are'} deleted for good.` : k ? ' Its cards stay in the other sections.' : ''}`, { yes: 'Remove' })) ask(`section/${s.id}/remove`).then(() => toast('Section Removed'), (e) => toast(e.message, true)); }));
     g.append(adder(s), ...(how ? l.sort(how) : l).map((c) => card(c, s))); b.append(h, g); list.replaceChildren(b);
   }
   add.onclick = () => nameOf(null); ask('data').catch((e) => list.replaceChildren(el('p', '', e.message)));

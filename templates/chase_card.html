@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Chase Card · {{ nav.brand }}{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/chase-card.css?v=2">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/chase-card.css?v=3">{% endblock %}
 {% block content %}
 {#- One trainer's own page (src/chase.rs). The sections and their cards come by themselves after the page (static/chase-card.js). -#}
 <section class="wrap chase" id="chaseCard">
@@ -8,5 +8,5 @@
   <div class="cc-tabs" id="ccTabs" role="group" aria-label="Sections"></div>
   <div id="ccList"></div>
 </section>
-<script src="/static/chase-card.js?v=2" defer></script>
+<script src="/static/chase-card.js?v=3" defer></script>
 {% endblock %}
