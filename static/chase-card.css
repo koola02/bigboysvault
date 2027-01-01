@@ -61,3 +61,12 @@
   .cc-open b { font-size: .9375rem; } .cc-note, .cc-none { font-size: .8125rem; } .cc-day, .cc-about { font-size: .75rem; } .cc-add { font-size: .8125rem; }
   .cc-dlg .cc-big { height: auto; max-height: 62dvh; }
 }
+/* Card Hunt (templates/card_hunt.html): the same trainer's searches on other sites. */
+.cc-pages { display: flex; gap: 6px; } .cc-pages a { flex: 0 1 auto; display: grid; place-items: center; min-height: 40px; padding: 4px 16px; border-radius: var(--r-sm); background: var(--surface-3); color: var(--text); font-weight: 600; text-decoration: none; } .cc-pages a[aria-current] { background: var(--acc-fill); color: #fff; }
+.ch-h1 { margin: 0; } .ch-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); align-items: start; gap: 10px; }
+.ch-row { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; } .ch-row label { display: grid; gap: 3px; min-width: 0; font-size: .875rem; font-weight: 600; } .ch-row label:first-child { flex: 1 1 200px; } .ch-row label:nth-child(2) { flex: 0 1 120px; } .ch-row input { width: 100%; min-width: 0; font-size: 1rem; font-weight: 400; }
+.ch-ways { display: flex; flex-wrap: wrap; gap: 6px; } .ch-ways .cc-tab { min-height: 36px; padding: 4px 10px; font-size: .875rem; }
+.ch-max { color: var(--gold); font-weight: 600; white-space: nowrap; }
+.ch-go { display: flex; flex-wrap: wrap; gap: 8px; } .ch-go a { flex: 1 1 30%; display: grid; place-items: center; min-width: 96px; min-height: 48px; padding: 6px 8px; border-radius: var(--r-sm); background: #1262d3; color: #fff; font-weight: 700; line-height: 1.2; text-align: center; text-decoration: none; overflow-wrap: anywhere; }
+.ch-go .carousell { background: #c4202b; } .ch-go .shopee { background: #c23c12; } .ch-go a:not([href]) { opacity: .5; }
+.ch-box h2 { position: static !important; width: auto !important; height: auto !important; clip-path: none !important; } .ch-box .cc-h .btn { flex: none; }

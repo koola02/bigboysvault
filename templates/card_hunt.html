@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Card Hunt · {{ nav.brand }}{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/chase-card.css?v=6">{% endblock %}
+{% block content %}
+{#- The second page of Chase Card (src/chase.rs): what to look for, with a link into the search of each site (static/card-hunt.js). -#}
+<section class="wrap chase" id="cardHunt">
+  <nav class="cc-pages" aria-label="Pages"><a href="/me/chase-card">Chase Card</a><a href="/me/card-hunt" aria-current="page">Card Hunt</a></nav>
+  <h1 class="h1 ch-h1">Card Hunt</h1>
+  <div id="chNew"></div>
+  <div id="chList" class="ch-list"></div>
+</section>
+<script src="/static/card-hunt.js?v=1" defer></script>
+{% endblock %}

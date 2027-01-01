@@ -16,6 +16,8 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 
 const PAGE: &str = "/me/chase-card";
+/// Searches on other sites for what they are after, a tap each. The site asks those sites nothing itself: it only makes the links.
+const HUNT: &str = "/me/card-hunt";
 
 /// The line in the menu, for whom it is.
 pub fn line(id: Option<i64>) -> Option<Value> {
@@ -32,6 +34,8 @@ pub fn routes() -> Router<App> {
         .route("/me/chase-card/card/{id}", get(photo).post(change))
         .route("/me/chase-card/cards/also", post(cards_also))
         .route("/me/chase-card/cards/remove", post(cards_remove))
+        .route(HUNT, get(hunt_page))
+        .route("/me/card-hunt/data", get(hunt_data).post(hunt_keep))
 }
 
 fn folder(app: &App) -> PathBuf {
@@ -263,4 +267,78 @@ async fn cards_remove(State(app): State<App>, h: HeaderMap, Json(req): Json<Pick
     let files = with_db(&app, move |c| cards::remove(c, WHO, &req.cards)).await?;
     delete(&app, files);
     now(&app).await
+}
+
+#[derive(askama::Template)]
+#[template(path = "card_hunt.html")]
+struct HuntPage {
+    nav: crate::Chrome,
+}
+
+async fn hunt_page(State(app): State<App>, h: HeaderMap) -> Res {
+    if !theirs(&app, &h).await? {
+        return Ok(crate::not_found(State(app)).await);
+    }
+    let nav = with_db(&app, |c| crate::chrome(c)).await?;
+    Ok(html(render(HuntPage { nav })?))
+}
+
+async fn hunt_data(State(app): State<App>, h: HeaderMap) -> Res {
+    if !theirs(&app, &h).await? {
+        return Ok(crate::not_found(State(app)).await);
+    }
+    Ok(ok(json!(with_db(&app, |c| cards::hunt(c, WHO)).await?)))
+}
+
+/// A link to a Facebook group, and to nothing else.
+fn group_link(u: &str) -> bool {
+    let rest = u.strip_prefix("https://").unwrap_or("");
+    let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
+    matches!(host, "facebook.com" | "www.facebook.com" | "m.facebook.com" | "web.facebook.com") && (path.starts_with("groups/") || path.starts_with("share/")) && u.len() <= 300 && u.bytes().all(|b| b.is_ascii_graphic())
+}
+
+async fn hunt_keep(State(app): State<App>, h: HeaderMap, Json(mut req): Json<cards::Hunt>) -> Res {
+    if !may(&app, &h).await? {
+        return Ok(crate::not_found(State(app)).await);
+    }
+    if req.finds.len() > 100 || req.groups.len() > 60 {
+        return Ok(fail(StatusCode::BAD_REQUEST, "There is no room for more. Please remove some first."));
+    }
+    for f in &mut req.finds {
+        f.words = f.words.iter().map(|w| members::clean_line(w, 80)).filter(|w| !w.is_empty()).take(10).collect();
+        f.name = members::clean_line(&f.name, 80);
+        if f.name.is_empty() || f.words.is_empty() {
+            return Ok(fail(StatusCode::BAD_REQUEST, "Please type what to search for."));
+        }
+        if f.max.is_some_and(|p| !(1.0..1e9).contains(&p)) {
+            return Ok(fail(StatusCode::BAD_REQUEST, "Please check the price."));
+        }
+    }
+    for g in &mut req.groups {
+        g.name = members::clean_line(&g.name, 80);
+        if g.name.is_empty() {
+            return Ok(fail(StatusCode::BAD_REQUEST, "Please type the name of the group."));
+        }
+        if !group_link(&g.url) {
+            return Ok(fail(StatusCode::BAD_REQUEST, "Please paste the link of a Facebook group."));
+        }
+    }
+    let (kept, now) = with_db(&app, move |c| Ok((cards::keep_hunt(c, WHO, &req)?, cards::hunt(c, WHO)?))).await?;
+    if !kept {
+        return Ok(fail(StatusCode::CONFLICT, "This was changed on another device. Please refresh the page."));
+    }
+    Ok(ok(json!(now)))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn only_links_to_facebook_groups() {
+        for u in ["https://www.facebook.com/groups/123/", "https://facebook.com/groups/some.cards?ref=share", "https://www.facebook.com/share/g/1AbC/"] {
+            assert!(super::group_link(u), "{u}");
+        }
+        for u in ["", "http://www.facebook.com/groups/1", "https://facebook.com.example.com/groups/1", "https://www.facebook.com/someone", "javascript:alert(1)", "https://www.facebook.com/groups/a b", "https://x@www.facebook.com/groups/1"] {
+            assert!(!super::group_link(u), "{u}");
+        }
+    }
 }

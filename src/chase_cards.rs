@@ -13,7 +13,8 @@ pub fn migrate(c: &Connection) -> rusqlite::Result<()> {
     c.execute_batch(
         "CREATE TABLE IF NOT EXISTS chase_sections(id INTEGER PRIMARY KEY AUTOINCREMENT, who INTEGER NOT NULL, name TEXT NOT NULL);
          CREATE TABLE IF NOT EXISTS chase_cards(id INTEGER PRIMARY KEY AUTOINCREMENT, who INTEGER NOT NULL, section INTEGER NOT NULL, file TEXT NOT NULL, price REAL, note TEXT NOT NULL DEFAULT '');
-         CREATE INDEX IF NOT EXISTS idx_chase_cards ON chase_cards(who, section, id);",
+         CREATE INDEX IF NOT EXISTS idx_chase_cards ON chase_cards(who, section, id);
+         CREATE TABLE IF NOT EXISTS chase_hunt(who INTEGER PRIMARY KEY, rev INTEGER NOT NULL, list TEXT NOT NULL);",
     )?;
     // When it came out, as 2026-12-31, or nothing. A few words on what it is ("Japan Exclusive"), to filter by. And whether the price is in dollars (1) or pesos (0): it is kept as it was typed.
     if c.query_row("SELECT COUNT(*) FROM pragma_table_info('chase_cards') WHERE name='released'", [], |r| r.get::<_, i64>(0))? == 0 {
@@ -191,12 +192,83 @@ pub fn remove(c: &Connection, who: i64, ids: &[i64]) -> rusqlite::Result<Vec<Str
 pub fn forget(c: &Connection, who: i64) -> rusqlite::Result<Vec<String>> {
     let files = c.prepare("DELETE FROM chase_cards WHERE who=?1 RETURNING file")?.query_map([who], |r| r.get(0))?.collect::<Result<Vec<_>, _>>()?;
     c.execute("DELETE FROM chase_sections WHERE who=?1", [who])?;
+    c.execute("DELETE FROM chase_hunt WHERE who=?1", [who])?;
     Ok(files)
+}
+
+/// Card Hunt: what somebody looks for in the shops and groups of other sites, one tap each (static/card-hunt.js). Kept as one list.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Hunt {
+    /// Goes up with every change, so an old page can't write over a newer list. 0: nothing was changed yet.
+    pub rev: i64,
+    pub finds: Vec<Find>,
+    pub groups: Vec<Group>,
+}
+
+/// One thing to look for, in each of the ways sellers write it, and the most to pay in pesos.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Find {
+    pub name: String,
+    pub words: Vec<String>,
+    pub max: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Group {
+    pub name: String,
+    pub url: String,
+}
+
+/// The list; before the first change, searches for the packs of sleeves (the owner's trainer, 2 Jan 2027).
+pub fn hunt(c: &Connection, who: i64) -> rusqlite::Result<Hunt> {
+    let kept = c.query_row("SELECT rev, list FROM chase_hunt WHERE who=?1", [who], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))).optional()?;
+    if let Some((rev, list)) = kept {
+        let h = serde_json::from_str::<Hunt>(&list).unwrap_or(Hunt { rev, finds: vec![], groups: vec![] });
+        return Ok(Hunt { rev, ..h });
+    }
+    let find = |name: &str, words: &[&str]| Find { name: name.into(), words: words.iter().map(|w| w.to_string()).collect(), max: None };
+    Ok(Hunt {
+        rev: 0,
+        finds: vec![
+            find("Pokémon Center Sleeves", &["pokemon center sleeves", "pokemon center card sleeves"]),
+            find("ETB Sleeves", &["etb sleeves", "pokemon etb sleeves"]),
+            find("UPC Sleeves", &["ultra premium collection sleeves", "upc sleeves"]),
+            find("Any Pokémon Sleeves", &["pokemon sleeves sealed", "pokemon card sleeves"]),
+        ],
+        groups: vec![],
+    })
+}
+
+/// Keeps the list. False: it was changed somewhere else since (`rev`).
+pub fn keep_hunt(c: &Connection, who: i64, h: &Hunt) -> rusqlite::Result<bool> {
+    let list = serde_json::to_string(h).unwrap_or_default();
+    Ok(if h.rev == 0 {
+        c.execute("INSERT OR IGNORE INTO chase_hunt(who, rev, list) VALUES(?1, 1, ?2)", params![who, list])?
+    } else {
+        c.execute("UPDATE chase_hunt SET rev=rev+1, list=?3 WHERE who=?1 AND rev=?2", params![who, h.rev, list])?
+    } == 1)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_is_hunted_is_kept_and_an_old_page_does_not_write_over_it() {
+        let c = Connection::open_in_memory().unwrap();
+        migrate(&c).unwrap();
+        let first = hunt(&c, 1).unwrap();
+        assert_eq!((first.rev, first.finds.len(), first.groups.len()), (0, 4, 0));
+        let mut h = Hunt { finds: vec![Find { name: "A Card".into(), words: vec!["a card".into()], max: Some(500.0) }], ..first.clone() };
+        assert!(keep_hunt(&c, 1, &h).unwrap());
+        h.rev = 1;
+        assert_eq!(hunt(&c, 1).unwrap(), h);
+        assert!(!keep_hunt(&c, 1, &first).unwrap(), "the page from before");
+        assert!(keep_hunt(&c, 1, &h).unwrap() && !keep_hunt(&c, 1, &h).unwrap());
+        assert_eq!((hunt(&c, 1).unwrap().rev, hunt(&c, 2).unwrap()), (2, first.clone()));
+        forget(&c, 1).unwrap();
+        assert_eq!(hunt(&c, 1).unwrap(), first);
+    }
 
     #[test]
     fn each_person_has_their_own_sections_and_cards() {
