@@ -239,6 +239,17 @@ pub fn hunt(c: &Connection, who: i64) -> rusqlite::Result<Hunt> {
     })
 }
 
+/// More searches at the end of the list; not those whose name is there already.
+pub fn add_finds(c: &Connection, who: i64, more: Vec<Find>) -> rusqlite::Result<bool> {
+    let mut h = hunt(c, who)?;
+    for f in more {
+        if !h.finds.iter().any(|x| x.name == f.name) {
+            h.finds.push(f);
+        }
+    }
+    keep_hunt(c, who, &h)
+}
+
 /// Keeps the list. False: it was changed somewhere else since (`rev`).
 pub fn keep_hunt(c: &Connection, who: i64, h: &Hunt) -> rusqlite::Result<bool> {
     let list = serde_json::to_string(h).unwrap_or_default();
@@ -266,8 +277,13 @@ mod tests {
         assert!(!keep_hunt(&c, 1, &first).unwrap(), "the page from before");
         assert!(keep_hunt(&c, 1, &h).unwrap() && !keep_hunt(&c, 1, &h).unwrap());
         assert_eq!((hunt(&c, 1).unwrap().rev, hunt(&c, 2).unwrap()), (2, first.clone()));
+        let more = |name: &str| vec![Find { name: name.into(), words: vec!["x".into()], max: None }];
+        assert!(add_finds(&c, 1, more("B Card")).unwrap() && add_finds(&c, 1, more("B Card")).unwrap());
+        assert_eq!(hunt(&c, 1).unwrap().finds.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["A Card", "B Card"]);
         forget(&c, 1).unwrap();
         assert_eq!(hunt(&c, 1).unwrap(), first);
+        assert!(add_finds(&c, 1, more("B Card")).unwrap());
+        assert_eq!(hunt(&c, 1).unwrap().finds.len(), 5, "beside the first ones");
     }
 
     #[test]

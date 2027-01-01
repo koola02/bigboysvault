@@ -97,6 +97,22 @@ fn handed_in(c: &rusqlite::Connection, dir: &std::path::Path) -> rusqlite::Resul
     Ok(())
 }
 
+/// The same for Card Hunt: searches put into the folder by hand (`hunt.json`) go to the end of the list, once.
+fn handed_finds(c: &rusqlite::Connection, dir: &std::path::Path) -> rusqlite::Result<()> {
+    let (new, mine) = (dir.join("hunt.json"), dir.join("hunt.taken"));
+    if std::fs::rename(&new, &mine).is_err() {
+        return Ok(());
+    }
+    if let Some(l) = std::fs::read(&mine).ok().and_then(|b| serde_json::from_slice::<Vec<cards::Find>>(&b).ok()) {
+        if !matches!(cards::add_finds(c, WHO, l), Ok(true)) {
+            let _ = std::fs::rename(&mine, &new);
+            return Ok(()); // (the next time, then)
+        }
+    }
+    let _ = std::fs::remove_file(&mine);
+    Ok(())
+}
+
 /// Everything as it is now: what the page is drawn from, after each change too.
 async fn now(app: &App) -> Res {
     let dir = folder(app);
@@ -287,7 +303,13 @@ async fn hunt_data(State(app): State<App>, h: HeaderMap) -> Res {
     if !theirs(&app, &h).await? {
         return Ok(crate::not_found(State(app)).await);
     }
-    Ok(ok(json!(with_db(&app, |c| cards::hunt(c, WHO)).await?)))
+    let dir = folder(&app);
+    let l = with_db(&app, move |c| {
+        handed_finds(c, &dir)?;
+        cards::hunt(c, WHO)
+    })
+    .await?;
+    Ok(ok(json!(l)))
 }
 
 /// A link to a Facebook group, and to nothing else.
