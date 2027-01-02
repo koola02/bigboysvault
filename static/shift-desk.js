@@ -381,7 +381,21 @@
   const face = (n, cls) => (window.shiftFace ? window.shiftFace(n, cls) : el('span'));
   const btn = (text, cls, go) => { const b = el('button', `btn ${cls}`.trim(), text); b.type = 'button'; b.dataset.b = text; b.onclick = go; if (CHANGE.has(text)) b.classList.add('sd-change'); return b; };      // (`sd-change`: not there for somebody who only looks)
   const toast = (t, bad) => { if (window.bbvToast) window.bbvToast(t, bad); };
-  const say = (t, bad) => { [state, ...document.querySelectorAll('.sl-state')].forEach((x) => { x.textContent = t; x.classList.toggle('bad', !!bad); }); };
+  /* Small movements: each one says something (it worked, it is on its way, this is where it went), lasts a fifth of a second, and nothing waits for it. Not for somebody who turned movement off. */
+  const EASE = 'cubic-bezier(.2, .7, .2, 1)', still1 = matchMedia('(prefers-reduced-motion: reduce)'), move = (n, frames, ms, more) => (n && n.animate && !still1.matches ? n.animate(frames, { duration: ms, easing: EASE, ...more }) : null);
+  // the button itself says that it is done, in its own place and as wide as it was (only the tick where the word has no room)
+  const did = (b, word) => { if (!b || !b.isConnected) return; clearTimeout(b.okLate); b.classList.remove('sd-ok'); b.style.setProperty('--okc', getComputedStyle(b).color); b.dataset.ok = b.offsetWidth >= word.length * 6.6 + 15 ? `✓ ${word}` : '✓'; b.classList.add('sd-ok'); b.okLate = setTimeout(() => b.classList.remove('sd-ok'), 1400); };
+  // while it is on its way to the Sheet: a line runs along the button when it takes longer than a moment
+  const wait = (b, yes) => { b.disabled = yes; b.classList.toggle('sd-wait', yes); };
+  // the mark of the chosen one goes from where it was to where it is now
+  const hop = (was, now) => {
+    if (!was || !now || was === now || still1.matches || was.parentNode !== now.parentNode || !was.offsetWidth || !now.offsetWidth) return; const s = getComputedStyle(now), m = el('i', 'sd-hop'); now.querySelectorAll('.sd-hop').forEach((x) => x.remove());
+    Object.assign(m.style, { background: s.background, boxShadow: s.boxShadow, borderRadius: s.borderRadius, borderBottom: s.borderBottom }); const w = now.offsetWidth, h = now.offsetHeight, a = move(m, [{ left: `${was.offsetLeft - now.offsetLeft}px`, top: `${was.offsetTop - now.offsetTop}px`, width: `${was.offsetWidth}px`, height: `${was.offsetHeight}px` }, { left: 0, top: 0, width: `${w}px`, height: `${h}px` }], 180);
+    now.prepend(m); now.classList.add('sd-hopping'); const end = () => { m.remove(); if (!now.querySelector('.sd-hop')) now.classList.remove('sd-hopping'); }; if (a) a.onfinish = a.oncancel = end; else end(); setTimeout(end, 400);
+  };
+  // a page with nothing in it: what it is, and the button that begins it
+  const nil = (text, ...acts) => { const d = el('div', 'sd-nil1'); d.append(el('p', 'sd-none', text), ...acts); return d; }, cta = (text, go, on) => btn(text, `sd-cta${on ? ' on' : ''}`, go);
+  const say = (t, bad) => { [state, ...document.querySelectorAll('.sl-state')].forEach((x) => { if (t === 'Saved' && x.textContent === 'Saving…') move(x, [{ transform: 'none' }, { transform: 'scale(1.08)' }, { transform: 'none' }], 240); x.textContent = t; x.classList.toggle('bad', !!bad); }); };
   // One thing at a time. False: it didn't work, and the lists are as they were.
   async function send(what, doing, done, not) {
     if (busy) return false; busy = true; say(doing);
@@ -401,7 +415,7 @@
   const group = (name, node) => { const g = el('div', 'sd-f'); node.setAttribute('role', 'group'); node.setAttribute('aria-label', name); g.append(el('span', '', name), node); return g; };
   function picks(l, is, set) {
     const g = el('div', 'sd-pick'), all = l.map(([v, t]) => { const b = el('button', 'chip', t); b.type = 'button'; b.dataset.v = v; b.onclick = () => { set(v); show(); }; g.append(b); return [b, v]; });
-    const show = () => all.forEach(([b, v]) => b.setAttribute('aria-pressed', String(is(v)))); show(); return g;
+    const on = () => all.filter(([b]) => b.getAttribute('aria-pressed') === 'true').map(([b]) => b), show = () => { const was = on(); all.forEach(([b, v]) => b.setAttribute('aria-pressed', String(is(v)))); const now = on(); if (g.isConnected && was.length === 1 && now.length === 1) hop(was[0], now[0]); }; show(); return g;
   }
   const week = (is, set) => { const g = picks(DAYS.map((d, i) => [i, d]), is, set); g.classList.add('sd-week'); return g; };
   function sheet(title) {
@@ -433,7 +447,7 @@
   const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
   const open = (f = {}, lead = false) => { side = lead; left = scrollY; Object.assign(VIEW.get(lead), { find: '', only: Object.fromEntries(Object.entries({ ...f, ...(desk.people.some((p) => p.off) ? { off: ['Active'] } : {}) }).map(([k, l]) => [k, new Set(l)])) }); const n = nowIs(desk.hours), d = new Date(n.date); if (f.on) d.setUTCDate(d.getUTCDate() + (f.on[0] - d.getUTCDay() + 7) % 7); dateAt = f.on ? d.toISOString().slice(0, 10) : ''; tab = 'people'; draw(); scrollTo(0, 0); };
   function wording(name, what, value, blanks, about, change) {
-    const { n, close } = sheet(`Wording: ${name}`), a = el('textarea', 'sd-paste'), ul = el('ul', 'sd-steps'), go = btn('Save', '', async () => { go.disabled = true; if (await keep(change(a.value))) { close(); draw(); } else go.disabled = false; });
+    const { n, close } = sheet(`Wording: ${name}`), a = el('textarea', 'sd-paste'), ul = el('ul', 'sd-steps'), go = btn('Save Wording', '', async () => { wait(go, true); if (await keep(change(a.value))) { close(); draw(); } else wait(go, false); });
     a.value = value; a.maxLength = 4000; blanks.forEach(([k, t]) => ul.append(el('li', '', `${k}: ${t}`))); n.append(field(what, a), el('p', '', about), ul, go); a.focus();
   }
   const letter = (m) => wording(m.name, 'What Is On Top', m.top, [['[evening]', 'evening or morning'], ['[GY]', 'GY or AM'], ['[PM]', 'PM or AM'], ['[SLs]', 'the shift leads on shift'], ['[POC]', 'the FPOC on shift']],
@@ -441,6 +455,7 @@
   const narrative = () => wording('EOS Attendance Narrative', 'Wording', desk.starts.narrative || TOLD, [['[Live Chat]', 'how many are on Live Chat'], ['[Leaves]', 'how many are on leave, with the names of SL and EL under it'], ['[Kinds]', 'which leaves, like 1 VL, 1 SL'], ['[Lates]', 'how many were late, with their names under it'], ['[OB]', 'how many had an overbreak, with their names under it'], ['[Lost]', 'minutes lost, from Lates and OB together'], ['[PM]', 'PM or AM']],
     'These are filled in by themselves, for every shift.', (t) => ({ starts: { ...desk.starts, narrative: t } }));
   // ---- the first tab: one button, and the report is there
+  const SIDES3 = ['alloc', 'send', 'board'];
   function drawTask() {
     const leads = desk.people.filter((p) => p.lead && !p.off && (!desk.fixed || p.id === desk.me)), me = leads.find((p) => p.id === desk.me), fresh = () => shiftFor(me && me.shift ? me.shift : nowIs(desk.hours).shift); const f0 = fresh(), v = desk.only ? { date: desk.only.slice(0, 10), shift: desk.only.slice(11), on: true } : job || { ...f0, on: begun(desk.alloc[`${f0.date} ${f0.shift}`]) };
     // Start becomes Reset on the shift that is on now, once it is begun; on another date it stays Start and goes to the one of now, so an old shift is not emptied by mistake
@@ -452,15 +467,15 @@
     top.append(start, ...(me || desk.fixed ? [] : [field('Shift Lead', who)]), field('Date', date), group('Shift', picks([['AM', 'AM'], ['PM', 'PM']], (x) => x === v.shift, (x) => set({ shift: x })))); if (desk.only) { start.hidden = date.disabled = true; top.querySelectorAll('.chip').forEach((b) => { b.disabled = true; }); } const head = el('div', 'sd-hd'); head.append(top); body.append(head);
     // three pages of it: the report with all that is typed in for it and during the shift, the messages that carry it, and the dashboard, which is there before a shift is begun too
     const tabs = el('div', 'sd-sides'), id = `${v.date} ${v.shift}`, board = view === 'board'; head.append(tabs);
-    [['alloc', 'Task Allocation'], ['send', 'Templates'], ['board', 'Dashboard']].forEach(([k, name]) => { const b = el('button', 'sd-side', name); b.type = 'button'; b.dataset.b = name; b.setAttribute('aria-pressed', String(k === view)); b.onclick = () => { view = k; draw(); if (k === 'board') lists(onBoard); else flush(); }; tabs.append(b); });
-    if (!v.on) { if (board) drawBoard(v); else { body.append(el('p', 'me-empty', 'Press Start to begin your shift.')); if (gone && gone.id === id && gone.name === (desk.name || '') && !begun(desk.alloc[id])) { const b = el('div', 'sd-acts sd-undo'); b.append(btn('Undo Reset', 'ghost sm', async () => { typed = { id, steps: { edit: [], ends: [], narr: [] }, ...BLANK, ...gone.was }; job = { ...v, on: true }; if (!await flush()) return; gone = null; draw(); toast('Everything is back.'); })); body.append(b); } } return; }
+    [['alloc', 'Task Allocation'], ['send', 'Templates'], ['board', 'Dashboard']].forEach(([k, name]) => { const b = el('button', 'sd-side', name); b.type = 'button'; b.dataset.b = name; b.setAttribute('aria-pressed', String(k === view)); b.onclick = () => { const was = SIDES3.indexOf(view); view = k; draw(); { const l = body.querySelectorAll('.sd-hd .sd-side'); hop(l[was], l[SIDES3.indexOf(k)]); } if (k === 'board') lists(onBoard); else flush(); }; tabs.append(b); });
+    if (!v.on) { if (board) drawBoard(v); else { { const e = nil('Press Start to begin your shift.', ...(desk.view ? [] : [cta('Start My Shift', () => start.click(), true)])); e.classList.add('me-empty'); body.append(e); } if (gone && gone.id === id && gone.name === (desk.name || '') && !begun(desk.alloc[id])) { const b = el('div', 'sd-acts sd-undo'); b.append(btn('Undo Reset', 'ghost sm', async () => { typed = { id, steps: { edit: [], ends: [], narr: [] }, ...BLANK, ...gone.was }; job = { ...v, on: true }; if (!await flush()) return; gone = null; draw(); toast('Everything is back.'); })); body.append(b); } } return; }
     // a shift from long ago isn't read with the others: it is opened from the Sheet first, so nothing typed in it is put over what it has there
     if (!desk.alloc[id] && (desk.older || []).includes(id)) { if (board) { drawBoard(v); return; } body.append(el('p', 'me-empty', tried.has(id) ? 'This shift didn’t open. Pick its date again.' : 'Opening this shift…')); if (!tried.has(id)) opening(id); return; }
     if (!typed || typed.id !== id) typed = { id, steps: { edit: [], ends: [], narr: [] }, ...BLANK, ...(desk.alloc[id] || {}) };
     const go = btn('Present', 'sm sd-present', () => { flush(); present({ ...v, title: report(desk, v, typed).title }, () => { const x = report(desk, v, typed); return deck(v, x, endorse(desk, v, now(), x), typed.slides || {}); }); }); tabs.append(go);
     if (team) {
       // (`behalf`: the shift lead whose desk the owner has open; the report goes in under that name, saved by the owner)
-      const behalf = desk.fixed && !desk.link && !desk.only ? desk.name : '', done = btn(`Save Endorsement${behalf ? ` For ${behalf === 'SL Test' ? behalf : behalf.split(/\s+/)[0]}` : ''}`, 'sm sd-done', async () => { if (done.disabled || !await flush()) return; done.disabled = true; say('Saving…'); try { const x = report(desk, v, typed), k = await team.endorse(id, endorse(desk, v, now(), x).text); more = true; say('Saved'); toast(k.same ? `Nothing is new since version ${k.version}, so that one stays.` : `Saved in Daily Endorsement Reports${behalf ? ` for ${behalf}` : ''}${k.version > 1 ? `, version ${k.version}` : ''}.`); } catch (e) { say('Not Saved', true); toast(e.message, true); } done.disabled = false; });
+      const behalf = desk.fixed && !desk.link && !desk.only ? desk.name : '', done = btn(`Save Endorsement${behalf ? ` For ${behalf === 'SL Test' ? behalf : behalf.split(/\s+/)[0]}` : ''}`, 'sm sd-done', async () => { if (done.disabled || !await flush()) return; wait(done, true); say('Saving…'); let ok = false; try { const x = report(desk, v, typed), k = await team.endorse(id, endorse(desk, v, now(), x).text); more = ok = true; say('Saved'); toast(k.same ? `Nothing is new since version ${k.version}, so that one stays.` : `Saved in Daily Endorsement Reports${behalf ? ` for ${behalf}` : ''}${k.version > 1 ? `, version ${k.version}` : ''}.`); } catch (e) { say('Not Saved', true); toast(e.message, true); } wait(done, false); if (ok) did(done, 'Saved'); });
       done.title = 'It goes to Daily Endorsement Reports'; tabs.append(done);
       // others of the shift leads in this one shift: each with their own password, and only until some hours after it
       if (!desk.only && !behalf && desk.team.length) { const on = (desk.shared[id] || []), sh = btn(on.length ? `Shared With ${on.map((n) => (n === 'SL Test' ? n : n.split(/\s+/)[0])).join(', ')}` : 'Share This Shift', 'sm sd-share', async () => { if (await flush()) sharing(id, desk.shared[id] || []); }); tabs.append(sh); }
@@ -469,9 +484,9 @@
     if (desk.edited && desk.edited[id]) body.append(el('p', 'sd-by', `${desk.edited[id]}.`));
     // what is made follows every letter that is typed
     const tell = [], now = () => ({ ...typed, huddle: typed.huddle ?? desk.starts.huddle, notable: typed.notable ?? desk.starts.notable, backlog: typed.backlog ?? desk.starts.backlog }), show = () => { const x = report(desk, v, typed), e = view === 'alloc' ? endorse(desk, v, now(), x) : null; tell.forEach((f) => f(x, e)); };
-    const copy = (what) => btn('Copy', 'sm', async () => { try { await copied(what()); toast('Copied. Paste it in Slack.'); } catch (_) { toast('Select the text and copy it.', true); } });
+    const copy = (what) => btn('Copy', 'sm', async (e) => { const b = e.currentTarget; try { await copied(what()); did(b, 'Copied'); toast('Copied. Paste it in Slack.'); } catch (_) { toast('Select the text and copy it.', true); } });
     const fit = (a) => { if (CSS.supports('field-sizing', 'content')) return; const y = scrollY; a.style.height = '0'; a.style.height = `${a.scrollHeight + a.offsetHeight - a.clientHeight}px`; scrollTo(0, y); }, later = () => { say('Typing…'); if (soon && (desk.only || desk.shared && desk.shared[id])) return; clearTimeout(late); soon = true; late = setTimeout(flush, desk.only || desk.shared && desk.shared[id] ? 500 : 1200); };      // (with others on the shift it is saved also while the typing goes on)
-    const made = (name, text, ...more) => { const b = el('div', 'sd-box sd-report sd-pg pg-send'), h = el('div', 'sd-h'), o = el('pre', 'sd-out'); h.append(el('h2', 'h2', name), ...more, copy(() => o.said)); b.append(h, o); tell.push((x, e) => { const t = text(x, e); if (o.said !== t) { o.said = t; o.replaceChildren(...tied(t)); } }); return b; };
+    const made = (name, text, ...more) => { const b = el('div', 'sd-box sd-report sd-pg pg-send'), h = el('div', 'sd-h'), o = el('pre', 'sd-out'); h.append(el('h2', 'h2', name), ...more, copy(() => o.said)); b.append(h, o); tell.push((x, e) => { const t = text(x, e); if (o.said !== t) { o.said = t; o.replaceChildren(...bolder(t)); } }); return b; };
     /* A report that can be changed by hand (`k`: where that is kept; `of`: which one). When the typing is over the numbers follow, in the one that has `settle`; Undo Edit goes back one change,
        Reset to the report as it is made. */
     const hand = (name, k, of, ...more) => {
@@ -523,9 +538,10 @@
     };
     /* The boxes in the middle begin compressed, only their names: the arrow, or a click on the name, opens one, and the arrow up closes it. What is open stays open until another shift is begun. A box that has a warning, or somebody else typing in it, says so also while it is closed. */
     if (openFor !== `${desk.name || ''} ${id}`) { openFor = `${desk.name || ''} ${id}`; opened.clear(); }
+    const grow = (b, h0) => { const h1 = b.offsetHeight; if (Math.abs(h1 - h0) > 4) move(b, [{ height: `${h0}px` }, { height: `${h1}px` }], 170); };
     const fold = (k, b) => {
       const h = b.querySelector('.sd-h'), a = b.querySelector('textarea'), name = a.getAttribute('aria-label'), c = el('button', 'sd-fold'), set = () => { const on = opened.has(k), what = on ? 'Compress' : 'Expand'; b.classList.toggle('sd-shut', !on); c.setAttribute('aria-expanded', String(on)); c.setAttribute('aria-label', `${what} ${name}`); c.title = what; };
-      h.onclick = (e) => { if (e.target.closest('button, a') && e.target !== c) return; if (opened.has(k)) opened.delete(k); else opened.add(k); set(); if (!opened.has(k)) return; show(); if (e.detail && k !== 'narr' && !a.hidden && !a.readOnly) a.focus({ preventScroll: true }); };
+      h.onclick = (e) => { if (e.target.closest('button, a') && e.target !== c) return; const h0 = b.offsetHeight; if (opened.has(k)) opened.delete(k); else opened.add(k); set(); if (!opened.has(k)) { grow(b, h0); return; } show(); grow(b, h0); if (e.detail && k !== 'narr' && !a.hidden && !a.readOnly) a.focus({ preventScroll: true }); };
       c.type = 'button'; h.append(c); set(); if (['huddle', 'fyi', 'notable', 'backlog'].includes(k)) tell.push(() => { const t = typed[k]; b.classList.toggle('sd-full', !!t && !!t.trim() && t !== '(Empty)' && t !== desk.starts[k]); }); return b;
     };
     const n = (c) => (c ? ` (${c})` : ''), line = (k, name, hint) => fold(k, box(k, name, hint, '', (x) => `${n(x.count[k])}${x.unknown[k] ? ` · ${x.unknown[k]} not on your team list` : ''}`, (x) => x.odd[k])), log = (k, name, hint, head) => fold(k, box(k, name, hint, '', head, (_, e) => (e.odd[k].length ? [`Not on your team list: ${e.odd[k].join(', ')}`] : [])));
@@ -712,7 +728,7 @@
   function drawOb() {
     const v = ob || { text: '', pick: '', hand: {} }, set = (x) => { ob = { ...v, ...x }; draw(); }, mins = (s) => Math.floor(s / 60), said = (n) => `${n} min${n === 1 ? '' : 's'}`, hm = (t) => clock(Math.floor((t % 86400) / 60));
     const found = v.text ? breaks(desk, v.text, v.when) : [], g = found.find((x) => x.id === v.pick) || found[found.length - 1], dayName = (x) => new Date(`${x.date}T00:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' });
-    const copy = (what) => btn('Copy', 'sm', async () => { try { await navigator.clipboard.writeText(what()); toast('Copied. Paste it in Slack.'); } catch (_) { toast('Select the text and copy it.', true); } });
+    const copy = (what) => btn('Copy', 'sm', async (e) => { const b = e.currentTarget; try { await navigator.clipboard.writeText(what()); did(b, 'Copied'); toast('Copied. Paste it in Slack.'); } catch (_) { toast('Select the text and copy it.', true); } });
     const p = el('div', 'sd-box sd-pg pg-paste'), ph = el('div', 'sd-h'), a = el('textarea', 'sd-names'), odd = el('div', 'sd-odd'); ph.append(el('h2', 'h2', 'Salesforce Report'));
     if (g) ph.append(btn('Clear', 'ghost sm', () => { ob = null; draw(); }));
     a.spellcheck = false; a.setAttribute('aria-label', 'Salesforce Report'); a.placeholder = g ? `${many(found.reduce((n, x) => n + x.all.length, 0), 'agent')} read. Paste a newer report here to check again.` : 'Copy the whole report from its Google Sheet, with the headings, and paste it here.';
@@ -760,7 +776,7 @@
       const see = btn('Other Details', 'ghost sm', () => { if (spread.has(k)) spread.delete(k); else spread.add(k); d.hidden = !spread.has(k); see.setAttribute('aria-expanded', String(!d.hidden)); }); d.hidden = !spread.has(k); see.setAttribute('aria-expanded', String(!d.hidden));
       const at = `${k} ${x.n}`, may = late && team.mayEdit && team.mayEdit(x), fix = may && fixing.get(at), again = (f) => { const n = one(l, x); r.replaceWith(n); if (f) n.querySelector(f).focus({ preventScroll: true }); };
       h.append(el('h3', 'h2', `${long(x.date, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })} | ${x.shift} Shift${late ? '' : ` | Version ${x.n}`}`), see); if (may && !fix) { const b = btn('Edit', 'ghost sm sd-fixb', () => { fixing.set(at, { was: x.text, text: x.text }); again('.sd-fix'); }); b.setAttribute('aria-label', 'Edit This Report'); h.append(b); }
-      if (!fix) h.append(btn('Copy', 'sm', async () => { try { await copied(x.text); toast('Copied.'); } catch (_) { toast('Select the text and copy it.', true); } }));
+      if (!fix) h.append(btn('Copy', 'sm', async (e) => { const b = e.currentTarget; try { await copied(x.text); did(b, 'Copied'); toast('Copied.'); } catch (_) { toast('Select the text and copy it.', true); } }));
       row('Shift Lead', x.name); row('Saved By', by); row('Saved', x.at); if (x.edited) row('Edited', x.edited.replace(/^Edited by /, '')); const vs = el('span', 'sd-vs'); if (l.length > 1) vs.append(...l.map((y, i) => { const b = btn(`${y.n}${i ? '' : ' (Latest)'}`, 'ghost sm', () => { if (i) older.set(k, y.n); else older.delete(k); const n = one(l, y); r.replaceWith(n); n.querySelector('.sd-vs [aria-pressed="true"]').focus(); }); b.setAttribute('aria-label', `Version ${y.n}`); b.setAttribute('aria-pressed', String(y === x)); return b; })); else vs.textContent = String(x.n); row('Version', vs);
       r.x = x; const mark = el('p', 'sd-ed', x.edited || ''); mark.hidden = !x.edited;
       if (fix) {
@@ -770,7 +786,7 @@
           try { const y = await team.editReport(x, fix.was, a.value); x.text = y.text; x.edited = y.edited; fixing.delete(at); toast('Saved.'); if (r.isConnected) again('.sd-fixb'); } catch (e) { toast(e.message, true); keep.disabled = cancel.disabled = a.readOnly = false; keep.textContent = 'Save'; }
         }); h.append(cancel, keep); r.append(h, d, mark, a); return packed(r);
       }
-      const pre = el('pre', 'sd-out'); x.text.split('\n').forEach((s, i, l) => { const big = /[A-Z]{3}/.test(s) && !/[a-z]/.test(s); pre.append(...(big ? [el('b', i ? '' : 'top', s)] : tied(s)), i < l.length - 1 ? '\n' : ''); }); r.append(h, d, mark, pre); return packed(r);
+      const pre = el('pre', 'sd-out'); pre.append(...bolder(x.text)); r.append(h, d, mark, pre); return packed(r);
     }
     let shown = 12; function list() {
       const have = saved || [], groups = new Map(), names1 = [...new Map(have.flatMap((x) => x.name.split(' + ')).map((x) => [key(x), x])).values()].sort((a, b) => a.localeCompare(b)), words = key(sift.q).split(' ').filter(Boolean); have.forEach((x) => groups.set(of(x), [...(groups.get(of(x)) || []), x])); groups.forEach((l) => l.sort((a, b) => b.n - a.n));
@@ -816,10 +832,10 @@
     // `by`: what it is held by (`all`: also by its whole edge). While it moves only the picture of it is shifted, once for each frame
     function movable(n, x, by, all) {
       by.classList.add('sd-grab'); (all ? n : by).onpointerdown = (e) => {
-        if (flow() || x.gone || e.button || e.target.closest('button, .sd-nt, .sd-pop, .sd-size, a') || (e.pointerType === 'touch' && !by.contains(e.target))) return; e.preventDefault(); by.setPointerCapture(e.pointerId); const l = n.offsetLeft, top = n.offsetTop, y0 = scrollY, w = n.offsetWidth, far = room1.clientWidth - w - 8; let dx = 0, dy = 0, due = 0, last = [e.clientX, e.clientY]; moving = true; n.classList.add('up'); n.style.zIndex = topZ() + 1; by.focus({ preventScroll: true });
-        const show = () => { due = 0; dx = Math.max(8 - l, Math.min(far - l, last[0] - e.clientX)); dy = Math.max(8 - top, last[1] - e.clientY + scrollY - y0); n.style.translate = `${dx}px ${dy}px`; const need = top + dy + n.offsetHeight + 40; if (need > room1.offsetHeight) room1.style.height = `${need}px`; if (last[1] > innerHeight - 50) { scrollBy(0, 12); due = requestAnimationFrame(show); } else if (last[1] < 60 && scrollY) { scrollBy(0, -12); due = requestAnimationFrame(show); } };
+        if (flow() || x.gone || e.button || e.target.closest('button, .sd-nt, .sd-pop, .sd-size, a') || (e.pointerType === 'touch' && !by.contains(e.target))) return; e.preventDefault(); by.setPointerCapture(e.pointerId); const l = n.offsetLeft, top = n.offsetTop, y0 = scrollY, w = n.offsetWidth, far = room1.clientWidth - w - 8; const band = (v) => Math.sign(v) * Math.min(14, Math.abs(v) * .18); let dx = 0, dy = 0, ox = 0, oy = 0, due = 0, last = [e.clientX, e.clientY]; moving = true; n.classList.add('up'); n.style.zIndex = topZ() + 1; by.focus({ preventScroll: true });
+        const show = () => { due = 0; const x1 = last[0] - e.clientX, y1 = last[1] - e.clientY + scrollY - y0; dx = Math.max(8 - l, Math.min(far - l, x1)); dy = Math.max(8 - top, y1); ox = still1.matches ? 0 : band(x1 - dx); oy = still1.matches ? 0 : band(y1 - dy); n.style.translate = `${dx + ox}px ${dy + oy}px`; const need = top + dy + n.offsetHeight + 40; if (need > room1.offsetHeight) room1.style.height = `${need}px`; if (last[1] > innerHeight - 50) { scrollBy(0, 12); due = requestAnimationFrame(show); } else if (last[1] < 60 && scrollY) { scrollBy(0, -12); due = requestAnimationFrame(show); } };
         by.onpointermove = (m) => { last = [m.clientX, m.clientY]; if (!due) due = requestAnimationFrame(show); };
-        by.onpointerup = by.onpointercancel = () => { cancelAnimationFrame(due); if (dx || dy || due) show(); cancelAnimationFrame(due); by.onpointermove = by.onpointerup = by.onpointercancel = null; moving = false; n.style.translate = ''; n.classList.remove('up'); if (Math.abs(dx) + Math.abs(dy) < 3) return; fix(); put(n, x, l + dx, top + dy, w, topZ() + 1); tall(); noting(); };
+        by.onpointerup = by.onpointercancel = () => { cancelAnimationFrame(due); if (dx || dy || due) show(); cancelAnimationFrame(due); by.onpointermove = by.onpointerup = by.onpointercancel = null; moving = false; n.style.translate = ''; n.classList.remove('up'); if (ox || oy) move(n, [{ translate: `${ox}px ${oy}px` }, { translate: '0 0' }], 260, { easing: 'cubic-bezier(.3, 1.5, .5, 1)' }); if (Math.abs(dx) + Math.abs(dy) < 3) return; fix(); put(n, x, l + dx, top + dy, w, topZ() + 1); tall(); noting(); };
       };
       by.tabIndex = 0; by.onkeydown = (e) => { const s = { ArrowLeft: [-20, 0], ArrowRight: [20, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] }[e.key]; if (!s || e.target !== by || flow() || x.gone) return; e.preventDefault(); fix(); put(n, x, Math.max(8, Math.min(room1.clientWidth - n.offsetWidth - 8, n.offsetLeft + s[0])), Math.max(8, n.offsetTop + s[1]), n.offsetWidth, topZ() + 1); tall(); noting(); };
     }
@@ -912,6 +928,8 @@
       ['wording', 'Can I change the wording of a report?', 'Yes. Type in the report itself. Undo Edit takes back your last change, and Reset takes back all of them.'],
       ['slack', 'Where are the messages for Slack?', 'In Templates, beside Task Allocation. Copy takes the whole text, and Edit Wording changes how it begins.'],
       ['board', 'Where do I see who is scheduled?', 'In Dashboard, beside Templates. The day of the Date at the top is marked in Scheduled Each Day. Click a number to see the names it counts.'],
+      ['colors', 'What do the colors mean?', 'AM is amber and GY is blue on every page. Red is for lates and overbreaks, and green is for what is done. In SL Tasks each name has its own color.'],
+      ['copied', 'How do I know that Copy worked?', 'The button says Copied for a moment. Save Endorsement says Saved and Send says Sent in the same way.'],
       ['present', 'How do I show the endorsement in a meeting?', 'Press Present. The arrow keys go from slide to slide, and Escape closes it.'],
       ['awt', 'Where do I type SF VR AWT and the first check of the queues?', 'Press Present. On SF Queues Backlog, type SF VR AWT in the box under the table. The first check goes in the first column: type its numbers, or paste the whole check into any box of that column.'],
       ['attend', 'Which names are in the EOS Attendance Narrative?', 'Under the leaves: those on SL or EL, half days too. Under the lates and the overbreaks: everybody who is in those boxes. The team comes from the team list, or type it beside the name, like (Team Red).'],
@@ -973,17 +991,17 @@
     };
     const words = (text) => { const p = el('p', 'sd-fa'); p.append(...linked(text)); return p; };
     async function keep(x, b) {
-      if (b.disabled) return; b.disabled = true;
+      if (b.disabled) return; wait(b, true);
       try { faq = await team.keepFaq({ k: x.k, part: x.part, q: x.q, a: x.a, gone: !!x.gone }, x.at || ''); if (asked && asked.k === x.k) asked = null; paint(); return; }
-      catch (e) { toast(e.message, true); b.disabled = false; try { const m = await team.faqs(); if (m) faq = m; const now = list().l.find((y) => y.k === x.k); if (asked && now && now.at !== asked.at) { asked.at = now.at; asked.theirs = now; paint(); } } catch (_) { /* it is said above */ } }
+      catch (e) { toast(e.message, true); wait(b, false); try { const m = await team.faqs(); if (m) faq = m; const now = list().l.find((y) => y.k === x.k); if (asked && now && now.at !== asked.at) { asked.at = now.at; asked.theirs = now; paint(); } } catch (_) { /* it is said above */ } }
     }
     function form(x, parts) {
       const f = el('form', 'sd-ff'), row = (name, c) => { const w = el('label', 'sd-field'); c.readOnly = false; w.append(el('span', '', name), c); f.append(w); return c; };
       if (!x.first) { const s = row('Part', el('select')); parts.forEach((p) => { const o = el('option', '', p); o.value = p; s.append(o); }); s.value = x.part; s.onchange = () => { x.part = s.value; }; }
       const q = row('Question', el('input')), a = row('Answer', el('textarea')); q.type = 'text'; q.maxLength = 300; a.maxLength = 5000; a.rows = 5; q.value = x.q; a.value = x.a; q.oninput = () => { x.q = q.value; }; a.oninput = () => { x.a = a.value; };
       if (x.theirs) f.append(el('p', 'sd-fb', `${x.theirs.by || 'Somebody'} changed it while you were typing. Save puts your text in place of theirs:`), el('p', 'sd-fa', x.theirs.gone ? 'It was removed.' : `${x.theirs.q}\n${x.theirs.a}`));
-      const go = btn('Save', 'sm', () => {}), acts = el('div', 'sd-acts'); go.type = 'submit'; acts.append(go, btn('Cancel', 'ghost sm', () => { asked = null; paint(); }));
-      if (x.first && x.by) acts.append(btn('Original Text', 'ghost sm', (e) => keep({ ...x, q: '', a: '', gone: false }, e.currentTarget))); if (x.k) acts.append(btn('Remove', 'ghost sm', (e) => { const was = list().l.find((y) => y.k === x.k); keep({ ...was, gone: true, at: x.at }, e.currentTarget); }));
+      const go = btn('Save Question', 'sm', () => {}), acts = el('div', 'sd-acts'); go.type = 'submit'; acts.append(go, btn('Cancel', 'ghost sm', () => { asked = null; paint(); }));
+      if (x.first && x.by) acts.append(btn('Original Text', 'ghost sm', (e) => keep({ ...x, q: '', a: '', gone: false }, e.currentTarget))); if (x.k) acts.append(btn('Remove', 'ghost sm sd-del', (e) => { const was = list().l.find((y) => y.k === x.k); keep({ ...was, gone: true, at: x.at }, e.currentTarget); }));
       f.append(acts); f.onsubmit = (e) => { e.preventDefault(); if (!x.q.trim() || !x.a.trim()) { toast('Type both the question and the answer.', true); (x.q.trim() ? a : q).focus(); return; } if (x.k) opened.add(x.k); keep(x, go); }; return f;
     }
     const write = (x) => { asked = x; paint(); const f = box.querySelector('.sd-ff'); f.scrollIntoView({ block: 'nearest' }); f.querySelector('input').focus(); };
@@ -1000,6 +1018,13 @@
   /* Version Updates: what each update brought, the newest first. The first one is the update with photos in Messages (the owner, 29 Dec 2026). Every update that goes out gets its own here, in the words of who uses it;
      what only the owner of the Sheet has to do with isn't in it. */
   const VERSIONS = [
+    ['11', 'January 2, 2027', [
+      ['Headings You Can Find', 'The headings in Task Allocation, the Endorsement Report and Templates are bold now. Copy gives the same plain text as before.'],
+      ['One Color For Each Meaning', 'AM is amber and GY is blue in Dashboard, SL Tasks and POC Tracker. Red is for lates and overbreaks, green is for what is done.'],
+      ['Numbers In Line', 'The numbers in the tables stand right under each other.'],
+      ['Buttons That Answer', 'Copy says Copied, Save Endorsement says Saved and Send says Sent, in the button itself.'],
+      ['Easier To Follow', 'The mark moves to the tab you choose, boxes grow when you open them, and a name you click in SL Tasks is ticked at once.'],
+      ['Delete Stands Apart', 'Delete and Remove are red and stand away from Save. Empty pages have a button to begin with.']]],
     ['10', 'December 30, 2026', [
       ['LOA, Offset And Others', 'A new box under Planned/Unplanned Leaves. A name in it is out of the task lists, the Total HC and the leaves, and stands under a line after the leaves in Task Allocation and in the Endorsement Report.'],
       ['Reset', 'After Start, the same button is Reset. It asks first, then the shift is empty again. Undo Reset brings it back.'],
@@ -1115,13 +1140,16 @@
   }
   // An address in a text can be clicked. (Pieces for `append`.)
   const LINK = /((?:https?:\/\/|www\.)[^\s<>"]*[^\s<>".,;:!?)\]}'’”])/i, linked = (text) => String(text).split(LINK).map((t, i) => { if (!(i % 2)) return t; const a = el('a', '', t); a.href = /^www\./i.test(t) ? `https://${t}` : t; a.target = '_blank'; a.rel = 'noopener noreferrer'; return a; });
-  // In a box that is typed in, the addresses lie over their own words, as links; only while there are any, and everything else of the box stays as it is.
-  const laid = new WeakMap(); function lay() {
+  // The headings of a report: the lines in capitals, FYIs ON SLs END too.
+  const heading = (s) => { const t = s.replace(/\b(FYI|SL|POC)s\b/g, '$1'); return /[A-Z]{3}/.test(t) && !/[a-z]/.test(t) && !LINK.test(s); }, headings = (text) => text.split('\n').some(heading);
+  function bolder(text) { return String(text).split('\n').flatMap((s, i) => [...(i ? ['\n'] : []), ...(heading(s) ? [el('b', i ? '' : 'top', s)] : tied(s))]); }
+  // In a box that is typed in, the addresses lie over their own words, as links, and in the two reports the headings too; only while there are any, and everything else of the box stays as it is.
+  const laid = new WeakMap(); let laying = 0; const relay = () => { if (!laying) laying = requestAnimationFrame(() => { laying = 0; lay(); }); }; function lay() {
     if (document.hidden) return;
     document.querySelectorAll('#sdBody textarea, .sl textarea').forEach((t) => {
-      if (t.closest('.sd-cf')) return; const text = t.value, at = `${t.offsetLeft} ${t.offsetTop} ${t.clientWidth} ${t.clientHeight}`, was = laid.get(t); if (was ? was.text === text && was.at === at && (!was.o || was.o.isConnected) : !LINK.test(text)) return; if (was && was.o) was.o.remove(); if (!LINK.test(text) || !t.clientWidth) { laid.set(t, { text, at }); return; }
+      if (t.closest('.sd-cf')) return; const text = t.value, whole = t.classList.contains('sd-whole'), any = LINK.test(text) || (whole && headings(text)), at = `${document.documentElement.className} ${t.offsetLeft} ${t.offsetTop} ${t.clientWidth} ${t.clientHeight}`, was = laid.get(t); if (was ? was.text === text && was.at === at && (!was.o || was.o.isConnected) : !any) return; if (was && was.o) was.o.remove(); if (!any || !t.clientWidth) { laid.set(t, { text, at }); return; }
       const o = el('div', 'sd-lay'), c = getComputedStyle(t), px = (k) => parseFloat(c[k]) || 0; ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'fontStretch', 'lineHeight', 'letterSpacing', 'textTransform', 'textAlign', 'textIndent', 'tabSize', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'].forEach((k) => { o.style[k] = c[k]; });
-      Object.assign(o.style, { left: `${t.offsetLeft + px('borderLeftWidth')}px`, top: `${t.offsetTop + px('borderTopWidth')}px`, width: `${t.clientWidth}px`, height: `${t.clientHeight}px` }); o.append(...tied(text), '\n'); t.after(o); if (t.loosen && !t.readOnly) o.querySelectorAll('[data-w]').forEach((x, i) => { x.onmouseenter = () => tipOn(x, () => t.loosen(i)); x.onmouseleave = () => tipOff(300); }); o.scrollTop = t.scrollTop; t.onscroll = () => { o.scrollTop = t.scrollTop; }; laid.set(t, { text, at, o });
+      Object.assign(o.style, { left: `${t.offsetLeft + px('borderLeftWidth')}px`, top: `${t.offsetTop + px('borderTopWidth')}px`, width: `calc(100% - ${(t.offsetParent || t).clientWidth - t.clientWidth}px)`, height: `${t.clientHeight}px` }); o.append(...(whole ? bolder(text) : tied(text)), '\n'); t.after(o); if (t.loosen && !t.readOnly) o.querySelectorAll('[data-w]').forEach((x, i) => { x.onmouseenter = () => tipOn(x, () => t.loosen(i)); x.onmouseleave = () => tipOff(300); }); o.scrollTop = t.scrollTop; t.onscroll = () => { o.scrollTop = t.scrollTop; }; laid.set(t, { text, at, o });
     });
   }
   // The same with the links on words, as they are kept in the text.
@@ -1134,7 +1162,7 @@
   const RAW = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
   function wordy(a) {
     let runs = [], plain = ''; const seen = new Map(), raw = () => RAW.get.call(a), note = () => { seen.delete(plain); seen.set(plain, runs); if (seen.size > 200) seen.delete(seen.keys().next().value); }, tell = () => a.dispatchEvent(new Event('input', { bubbles: true }));
-    Object.defineProperty(a, 'value', { configurable: true, get: () => (runs.length ? tie(raw(), runs) : raw()), set: (t) => { const x = untie(t); RAW.set.call(a, x.text); plain = raw(); runs = x.runs; note(); } });
+    Object.defineProperty(a, 'value', { configurable: true, get: () => (runs.length ? tie(raw(), runs) : raw()), set: (t) => { const x = untie(t); RAW.set.call(a, x.text); plain = raw(); runs = x.runs; note(); relay(); } });
     a.addEventListener('input', () => {
       const now = raw(); if (now === plain) return; tipOff(0);
       if (seen.has(now)) runs = seen.get(now);
@@ -1167,7 +1195,7 @@
     a.readOnly = true; a.value = 'x'; Object.assign(a.style, { position: 'fixed', top: '0', opacity: '0' }); document.body.append(a); a.select(); document.addEventListener('copy', put, true); try { document.execCommand('copy'); } finally { document.removeEventListener('copy', put, true); a.remove(); if (was && was.focus) was.focus({ preventScroll: true }); scrollTo(0, y); }
     if (!done) await navigator.clipboard.writeText(spoken(t));
   }
-  document.addEventListener('input', () => requestAnimationFrame(lay)); setInterval(lay, 500);
+  document.addEventListener('input', relay); window.addEventListener('resize', relay); new MutationObserver(relay).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] }); setInterval(lay, 500);
 
   // Bold, italic and underlined in a message: the text stays plain, `styles` says where: [[from, to, 'biu'], …], and a link on words is [from, to, 'a', its address]. A line that begins with • or a number is a point of a list.
   const POINT = /^(?:• |\d{1,3}\. )/;
@@ -1264,7 +1292,7 @@
       close(); chat = { ...chat, rows: chat.rows.map((y) => (y[0] !== x[0] ? y : only ? [y[0], y[1], y[2], y[3], '', { ...more1(y), p: 1 }] : [y[0], y[1], y[2], '', '', { g: 1, ...(more1(y).t ? { t: more1(y).t } : {}) }])) }; again1();
       line = line.then(async () => { try { const m = await team.unsend(x[0], only); if (m) mailed(m, true); toast(only ? 'The photo is deleted.' : 'Deleted.'); } catch (er) { toast(er.message, true); try { const m = await team.mail(); if (m) mailed(m, true); } catch (_) { /* it is said above */ } } });
     };
-    what.append(el('b', '', x[4] ? (x[3] ? 'Your Message And Photo' : 'Your Photo') : 'Your Message'), el('span', '', brief1(x))); acts.append(btn('Delete', '', () => go(false)), ...(both ? [btn('Delete Only The Photo', 'ghost', () => go(true))] : []), btn('Cancel', 'ghost', close)); n.classList.add('sd-fwd'); n.append(what, ...(x[4] ? [photo(x[4])] : []), el('p', '', 'You can’t bring it back. The chat will say that a message was deleted here.'), acts); acts.querySelector('button').focus();
+    what.append(el('b', '', x[4] ? (x[3] ? 'Your Message And Photo' : 'Your Photo') : 'Your Message'), el('span', '', brief1(x))); acts.append(btn(x[4] && !x[3] ? 'Delete Photo' : 'Delete Message', 'sd-kill', () => go(false)), ...(both ? [btn('Delete Only The Photo', 'ghost', () => go(true))] : []), btn('Cancel', 'ghost', close)); n.classList.add('sd-fwd'); n.append(what, ...(x[4] ? [photo(x[4])] : []), el('p', '', 'You can’t bring it back. The chat will say that a message was deleted here.'), acts); acts.lastChild.focus();      // (Enter deletes nothing by mistake)
   }
   // One message. `near`: right after one of the same person; `inside`: in the thread
   function bubble(x, near, inside, open) {
@@ -1308,7 +1336,7 @@
     };
     form.onkeydown = (e) => { if (e.key === 'Escape' && faces.hidden && panel.hidden && editing[slot()]) { e.preventDefault(); e.stopPropagation(); over(); here(); return; } if (e.key === 'Escape' && !faces.hidden) { e.stopPropagation(); noFaces(); here(); } }; form.append(faces, quote, panel, pics, pick, t, bar, cam, emo, go);
     t.oninput = () => { empty(); drafts[slot()] = [...t.childNodes].map((n) => n.cloneNode(true)); }; t.onkeydown = (e) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); ask2(); return; } if (e.key !== 'Enter' || e.isComposing) return; e.preventDefault(); if (!e.shiftKey) { form.requestSubmit(); return; } const at = getSelection().anchorNode, li = at && (at.nodeType === 1 ? at : at.parentElement).closest('li'); document.execCommand(li ? 'insertParagraph' : 'insertLineBreak'); t.oninput(); };
-    form.onsubmit = (e) => { e.preventDefault(); const { text: x, styles } = typedIn(t), l = mine1(), old = editing[slot()] && byAt(editing[slot()]); if (old) { if (!x && !old[4]) { toast('Type your message first, or press Delete on the message.', true); return; } if (x.length > 4000) { toast('That message is too long. Please make it shorter.', true); return; } over(); amend(old, x, styles); t.focus(); return; } if ((!x && !l.length) || !chatWith) return; if (x.length > 4000) { toast('That message is too long. Please make it shorter.', true); return; } const a = { ...more() }, all = l.length ? l.map((id, i) => ({ text: i ? '' : x, id })) : [{ text: x, id: '' }]; if (replying[slot()]) a.r = replying[slot()]; clear1(); delete drafts[slot()]; delete added[slot()]; delete replying[slot()]; noFaces(); noLink(true); drawPics(); answers(); all.forEach((p) => post({ to: chatWith, ...p, more: p.text && styles.length ? { ...a, s: styles } : a, after: Infinity })); after(); t.focus(); };
+    form.onsubmit = (e) => { e.preventDefault(); const { text: x, styles } = typedIn(t), l = mine1(), old = editing[slot()] && byAt(editing[slot()]); if (old) { if (!x && !old[4]) { toast('Type your message first, or press Delete on the message.', true); return; } if (x.length > 4000) { toast('That message is too long. Please make it shorter.', true); return; } over(); amend(old, x, styles); t.focus(); return; } if ((!x && !l.length) || !chatWith) return; if (x.length > 4000) { toast('That message is too long. Please make it shorter.', true); return; } const a = { ...more() }, all = l.length ? l.map((id, i) => ({ text: i ? '' : x, id })) : [{ text: x, id: '' }]; if (replying[slot()]) a.r = replying[slot()]; clear1(); delete drafts[slot()]; delete added[slot()]; delete replying[slot()]; noFaces(); noLink(true); drawPics(); answers(); all.forEach((p) => post({ to: chatWith, ...p, more: p.text && styles.length ? { ...a, s: styles } : a, after: Infinity })); after(); t.focus(); { const all1 = waiting.slice(-all.length); line.then(() => { if (!all1.some((p) => waiting.includes(p) && p.bad)) did(go, 'Sent'); }); } };
     clear1(); return { form, here, load, edit, answers };
   }
   function drawChat() {
@@ -1337,7 +1365,7 @@
       const l = chat.rows.filter((x) => key(talk(x)) === key(chatWith)), have = new Set(l.map((x) => x[0])), low = log.scrollHeight - log.scrollTop - log.clientHeight < 60 || shown !== chatWith; if (thread && !have.has(thread)) thread = 0; const last = l.length ? l[l.length - 1][0] : 0; if (fresh(chatWith).length && !document.hidden) { fresh(chatWith).forEach((x) => { if (more1(x).t) unread.add(more1(x).t); }); chat.seen[key(chatWith)] = last; team.seen(chatWith, last); } if (!document.hidden) unread.delete(thread);
       const lasts = new Map(chat.rows.map((x) => [key(talk(x)), x])); who.replaceChildren(...all.map((n) => { const b = el('button', 'sd-cw'), k = fresh(n).length; x = lasts.get(key(n)), text = el('span', 'sd-cc'); text.append(el('span', 'sd-cn', called(n))); if (x) { const d = new Date(x[0]), on = onDay(d, true); text.append(el('time', '', on === 'Today' ? hourAt(d) : on), el('span', 'sd-cp', `${whose1(x) === 'You' ? 'You: ' : n === ALL || isGroup(n) ? `${x[1].split(/\s+/)[0]}: ` : ''}${brief1(x)}`)); } b.append(face(n, isGroup(n) ? 'group' : ''), text); b.type = 'button'; b.setAttribute('aria-label', `${called(n)}${k ? `, ${k} new` : ''}`); b.classList.toggle('fresh', !!k); b.setAttribute('aria-pressed', String(n === chatWith)); if (k) text.append(el('span', 'sd-new', String(k))); b.onclick = () => { chatWith = n; thread = 0; paint(); badge(); main.here(); }; return b; }));
       pic.replaceChildren(face(chatWith, isGroup(chatWith) ? 'group' : '')); title.textContent = called(chatWith); { const g = crew(chatWith); poc1 = (chat.pocs || []).some((n) => key(n) === key(chatWith)); change.hidden = !g; names.hidden = !g && !poc1; names.textContent = g ? g.who.map((x) => (key(x) === key(chat.me) ? 'You' : x)).join(', ') : poc1 ? 'FPOC' : ''; }
-      const mineNow = waiting.filter((p) => key(p.to) === key(chatWith) && (p.bad || !landed(p))), here = mineNow.filter((p) => !(p.more || {}).t); log.replaceChildren(...rows1(l.filter((x) => !have.has(more1(x).t)), false), ...here.map((p) => going(p, paint))); if (!l.length && !here.length) { const e = el('div', 'sd-nil'); e.append(face(chatWith, isGroup(chatWith) ? 'group' : ''), el('b', '', called(chatWith)), el('p', 'sd-none', 'No messages yet.')); log.append(e); }; if (low) down(log); if (shown === chatWith) { main.answers(); side1.answers(); }
+      const mineNow = waiting.filter((p) => key(p.to) === key(chatWith) && (p.bad || !landed(p))), here = mineNow.filter((p) => !(p.more || {}).t); log.replaceChildren(...rows1(l.filter((x) => !have.has(more1(x).t)), false), ...here.map((p) => going(p, paint))); if (!l.length && !here.length) { const e = el('div', 'sd-nil'); e.append(face(chatWith, isGroup(chatWith) ? 'group' : ''), el('b', '', called(chatWith)), el('p', 'sd-none', 'No messages yet.'), cta('Write A Message', () => main.here(), true)); log.append(e); }; if (low) down(log); if (shown === chatWith) { main.answers(); side1.answers(); }
       two.classList.toggle('th', !!thread); aside.hidden = !thread; if (thread) { const at = thread, kids = l.filter((x) => more1(x).t === at), low2 = log2.scrollHeight - log2.scrollTop - log2.clientHeight < 60 || shown2 !== at; log2.replaceChildren(...rows1([byAt(at), ...kids], true), ...mineNow.filter((p) => (p.more || {}).t === at).map((p) => going(p, paint))); if (low2) down(log2); if (shown2 !== at) side1.load(); } shown2 = thread;
       if (shown !== chatWith) main.load(); shown = chatWith; badge(); seek();
     };
@@ -1353,12 +1381,12 @@
     const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (_) { return ''; } }, kind = (u) => FILES1.find(([r]) => r.test(u)), names = () => [...new Map((links ? links.rows : []).filter((x) => x.group && !x.gone).reverse().map((x) => [x.group.toLowerCase(), x.group])).values()].sort((a, b) => a.localeCompare(b));
     // kept in the Sheet; when somebody else was first, theirs is shown and what is typed stays
     async function keep(x, b) {
-      if (b.disabled) return false; b.disabled = true; try { links = await team.keepLink({ k: x.k, name: x.name, url: x.url, group: x.group, gone: !!x.gone }, x.at || ''); if (link1 && link1.k === x.k) link1 = null; ask1(); list(); return true; }
-      catch (e) { toast(e.message, true); b.disabled = false; try { const m = await team.links(); if (m) links = m; const now = links && links.rows.find((y) => y.k === x.k); if (link1 && now && now.at !== link1.at) { link1.at = now.at; link1.theirs = now; ask1(); } list(); } catch (_) { /* it is said above */ } return false; }
+      if (b.disabled) return false; wait(b, true); try { links = await team.keepLink({ k: x.k, name: x.name, url: x.url, group: x.group, gone: !!x.gone }, x.at || ''); if (link1 && link1.k === x.k) link1 = null; ask1(); list(); return true; }
+      catch (e) { toast(e.message, true); wait(b, false); try { const m = await team.links(); if (m) links = m; const now = links && links.rows.find((y) => y.k === x.k); if (link1 && now && now.at !== link1.at) { link1.at = now.at; link1.theirs = now; ask1(); } list(); } catch (_) { /* it is said above */ } return false; }
     }
     function ask1() {
       const x = link1; add.hidden = !!x; if (!x) { slot.replaceChildren(); return; }
-      const f = el('form', 'sd-ff'), field1 = (name, k, max, hint) => { const w = el('label', 'sd-field'), i = el('input'); i.type = 'text'; i.maxLength = max; i.value = x[k]; i.placeholder = hint; i.oninput = () => { x[k] = i.value; }; w.append(el('span', '', name), i); f.append(w); return i; }, name = field1('Name', 'name', 150, 'Like Break Tracker'), url = field1('Link', 'url', 2000, 'Paste it here'), group = field1('Group (Optional)', 'group', 60, 'Like Reports'), set = el('datalist'), acts = el('div', 'sd-acts'), go = btn('Save', 'sm', () => {});
+      const f = el('form', 'sd-ff'), field1 = (name, k, max, hint) => { const w = el('label', 'sd-field'), i = el('input'); i.type = 'text'; i.maxLength = max; i.value = x[k]; i.placeholder = hint; i.oninput = () => { x[k] = i.value; }; w.append(el('span', '', name), i); f.append(w); return i; }, name = field1('Name', 'name', 150, 'Like Break Tracker'), url = field1('Link', 'url', 2000, 'Paste it here'), group = field1('Group (Optional)', 'group', 60, 'Like Reports'), set = el('datalist'), acts = el('div', 'sd-acts'), go = btn('Save Link', 'sm', () => {});
       set.id = 'sdGroups'; names().forEach((g) => { const o = el('option'); o.value = g; set.append(o); }); group.setAttribute('list', set.id); f.append(set); url.spellcheck = false;
       if (x.theirs) f.append(el('p', 'sd-fb', `${x.theirs.by || 'Somebody'} ${x.theirs.gone ? 'deleted' : 'changed'} it while you were typing. Save puts yours in place of theirs:`), el('p', 'sd-fa', `${x.theirs.name}\n${x.theirs.url}`));
       go.type = 'submit'; acts.append(go, btn('Cancel', 'ghost sm', () => { link1 = null; ask1(); list(); })); f.append(acts); f.onsubmit = (e) => { e.preventDefault(); if (!x.name.trim() || !x.url.trim()) { toast('Type the name and paste the link.', true); (x.name.trim() ? url : name).focus(); return; } keep(x, go); }; slot.replaceChildren(f);
@@ -1367,20 +1395,20 @@
     const row = (x) => {
       const r = el('div', 'sd-lk'), k = kind(x.url), at = host(x.url), pic = el('span', 'sd-lx', (k ? k[1] : at || '?')[0].toUpperCase()), mid = el('div', 'sd-lm'), a = el('a', 'sd-ln', x.name), small = el('small', '', `${k ? k[1] : at}${x.by ? ` | ${x.by}, ${x.when.replace(/, \d{4},/, ',')}` : ''}`), acts = el('div', 'sd-la'); pic.setAttribute('aria-hidden', 'true'); if (k) pic.style.background = k[2];
       if (/^https?:\/\//i.test(x.url)) a.href = x.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.title = x.url; mid.append(a, small); r.dataset.k = x.k; r.classList.toggle('on', !!link1 && link1.k === x.k);
-      acts.append(btn('Copy', 'ghost sm', async () => { try { await navigator.clipboard.writeText(x.url); toast('The link is copied.'); } catch (_) { toast('Open the link and copy it there.', true); } }), btn('Edit', 'ghost sm', () => write({ ...x })), btn('Delete', 'ghost sm', async (e) => { if (await keep({ ...x, gone: true }, e.currentTarget)) toast(`${x.name} is deleted. Deleted, at the bottom, brings it back.`); })); r.append(pic, mid, acts); return r;
+      acts.append(btn('Copy', 'ghost sm', async (e) => { const b = e.currentTarget; try { await navigator.clipboard.writeText(x.url); did(b, 'Copied'); toast('The link is copied.'); } catch (_) { toast('Open the link and copy it there.', true); } }), btn('Edit', 'ghost sm', () => write({ ...x })), btn('Delete', 'ghost sm sd-del', async (e) => { if (await keep({ ...x, gone: true }, e.currentTarget)) toast(`${x.name} is deleted. Deleted, at the bottom, brings it back.`); })); r.append(pic, mid, acts); return r;
     };
     function list() {
       if (!links) { all.replaceChildren(el('p', 'sd-none', 'Opening…')); return; } const words = find2.toLowerCase().split(/\s+/).filter(Boolean), here = links.rows.filter((x) => !x.gone), gone = links.rows.filter((x) => x.gone), l = here.filter((x) => words.every((w) => `${x.name} ${x.group} ${x.url}`.toLowerCase().includes(w))).sort((a, b) => a.name.localeCompare(b.name)), out = [], was = all.querySelector('.sd-gone');
       [...names(), ''].forEach((g) => { const m = l.filter((x) => x.group.toLowerCase() === g.toLowerCase()); if (!m.length) return; const s = packed(el('section', 'sd-lg')), grid = el('div', 'sd-lr'); s.n = m.length; if (g || l.some((x) => x.group)) s.append(el('h3', '', g || 'Other Links')); grid.append(...m.map(row)); s.append(grid); out.push(s); });
       wide2 = Math.max(1, Math.floor((all.clientWidth + 14) / 414)); { const fair = Math.max(3, out.reduce((n, s) => n + s.n + 1, 0) / wide2); out.forEach((s) => { s.style.gridColumnEnd = `span ${Math.min(wide2, s.n, Math.ceil((s.n + 1) / fair))}`; }); }
-      if (!l.length) out.push(el('p', 'sd-none', here.length ? 'No link has this.' : 'No links yet. Press Add A Link.'));
+      if (!l.length) out.push(here.length ? nil('No link has this.', cta('Clear Search', () => { q.value = find2 = ''; list(); q.focus(); })) : nil('No links yet.', ...(link1 ? [] : [cta('Add The First Link', () => add.click(), true)])));
       if (gone.length && !words.length) { const d = packed(el('details', 'sd-gone')); d.open = !!was && was.open; d.append(el('summary', '', `Deleted (${gone.length})`), ...gone.map((x) => { const r = el('div', 'sd-fe'); r.append(el('span', '', x.name), btn('Bring Back', 'ghost sm', (e) => keep({ ...x, gone: false }, e.currentTarget))); return r; })); out.push(d); }
       all.replaceChildren(...out); settle(all);
     }
     paintLinks = (fit) => { if (box1.isConnected && (!fit || wide2 !== Math.max(1, Math.floor((all.clientWidth + 14) / 414)))) list(); }; ask1(); list(); team.links().then((m) => { if (m) { links = m; paintLinks(); } }).catch((e) => { if (!links) all.replaceChildren(el('p', 'sd-none', e.message)); });
   }
   // ---- SL Tasks: who did which of the day's tasks. One shift, where a click on a name puts it in or takes it out, or the whole month. `duty`: each month as the Sheet has it; `dutyLine`: the clicks on their way to it
-  let duty = {}, dutyAt = null, dutyView = '', dutyWho = '', dutyHalf = '', dutyLine = [], dutyBusy = false, dutyBad = 0, paintDuty = null, noteOn = '', dutyX = null;
+  let duty = {}, dutyAt = null, dutyView = '', dutyWho = '', dutyHalf = '', dutyLine = [], dutyBusy = false, dutyBad = 0, paintDuty = null, noteOn = '', dutyX = null, ticked = '', filled = null;
   const PENS = [['#7cc0ff', '#0f56b3'], ['#ffa198', '#bb2525'], ['#6ce0a0', '#0b7040'], ['#ffd65c', '#7d5800'], ['#ff9fdc', '#a81a80'], ['#5fe0e6', '#00707c'], ['#c9b0ff', '#6232c4'], ['#ffb673', '#a84300'], ['#c6e86a', '#4d6800'], ['#ffbfd0', '#9a1b4d'], ['#a9c1ff', '#3a45b0'], ['#e6cda6', '#7a4a1c']];      // (on a dark page, on a light one)
   const HALVES = ['AM', 'GY'], longDay = (d, o) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', ...o }), aDay = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10), aMonth = (m, n) => { const d = new Date(`${m}-15T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 7); };
   const dutyMe = () => (desk.lead ? '' : desk.link ? desk.name : desk.owner), doers = () => [...desk.people.filter((p) => p.lead), ...desk.people.filter((p) => !p.lead && p.task === 'fpoc')], slOf = (n) => doers().find((p) => key(p.name) === key(n));      // (the shift leads, and the FPOCs, who help them)
@@ -1431,7 +1459,7 @@
           const r = el('div', 'sd-dr'), c = day[x.k] || { n: [] }, a = el('div', 'sd-da'), chips = el('div', 'sd-dc'), has = (n) => c.n.some((y) => key(y) === key(n)); a.append(item(x)); r.dataset.k = x.k; r.classList.toggle('done', !!c.n.length);
           if (!write1) chips.append(...(c.n.length ? c.n.map((n) => pen(el('span', 'sd-pen on', dutyName(n)), n)) : [el('span', 'sd-no', 'Not filled in')]));
           else {
-            chips.append(...[...on, ...c.n.filter((n) => !on.some((y) => key(y) === key(n)))].map((n) => { const b = pen(el('button', `sd-pen${has(n) ? ' on' : ''}`, dutyName(n)), n); b.type = 'button'; b.title = n; b.dataset.f = `${x.k} ${n}`; b.setAttribute('aria-pressed', String(has(n))); b.setAttribute('aria-label', `${dutyName(n)}, ${x.name}`); b.onclick = () => mark(id, has(n) ? { k: x.k, drop: [n] } : { k: x.k, add: [n] }); return b; }));
+            chips.append(...[...on, ...c.n.filter((n) => !on.some((y) => key(y) === key(n)))].map((n) => { const b = pen(el('button', `sd-pen${has(n) ? ' on' : ''}`, dutyName(n)), n); b.type = 'button'; b.title = n; b.dataset.f = `${x.k} ${n}`; b.setAttribute('aria-pressed', String(has(n))); b.setAttribute('aria-label', `${dutyName(n)}, ${x.name}`); b.onclick = () => { ticked = b.dataset.f; mark(id, has(n) ? { k: x.k, drop: [n] } : { k: x.k, add: [n] }); }; return b; }));
             const tools = el('div', 'sd-dt'), left = on.filter((n) => !has(n)); const rest = leads.map((p) => p.name).filter((n) => !on.some((y) => key(y) === key(n)) && !has(n)); if (rest.length) { const p = el('select'); p.setAttribute('aria-label', `Somebody Else, ${x.name}`); p.append(...['', ...rest].map((n) => { const o = el('option', '', n ? dutyName(n) : 'Other'); o.value = n; return o; })); p.onchange = () => { if (p.value) mark(id, { k: x.k, add: [p.value] }); }; tools.append(p); }
             if (on.length > 1 && left.length) { const e = btn('All', 'ghost sm', () => mark(id, { k: x.k, add: left })); e.title = 'Everyone On Shift'; e.setAttribute('aria-label', `Everyone On Shift, ${x.name}`); e.dataset.f = `${x.k} all`; tools.prepend(e); }
             if (!c.t && noteOn !== x.k) { const e = btn('Note', 'ghost sm', () => { noteOn = x.k; paint(); const i = out.querySelector('.sd-dq'); if (i) i.focus(); }); e.setAttribute('aria-label', `Note, ${x.name}`); e.dataset.f = `${x.k} note`; tools.append(e); } r.append(a, chips, tools);
@@ -1441,7 +1469,7 @@
           else if (c.t) { const p = el(write1 ? 'button' : 'p', 'sd-dv', c.t); if (write1) { p.type = 'button'; p.title = 'Edit Note'; p.onclick = () => { noteOn = x.k; paint(); const i = out.querySelector('.sd-dq'); if (i) i.focus(); }; } r.append(p); }
           if (c.by) a.title = `Last changed by ${c.by}, ${c.at}`; s.append(r);
         }); grid.append(s);
-      }); out.replaceChildren(head, grid); settle(grid);
+      }); out.replaceChildren(head, grid); settle(grid); { const part = all.length ? Math.round(done / all.length * 100) : 0, m = head.querySelector('.sd-dm'); if (m && filled && filled[0] === id && filled[1] !== part) move(m, [{ width: `${filled[1]}%` }, { width: `${part}%` }], 260, { pseudoElement: '::after' }); filled = [id, part]; if (ticked) { const b = [...grid.querySelectorAll('.sd-pen')].find((y) => y.dataset.f === ticked); if (b) b.classList.add('sd-tick'); ticked = ''; } }
     }
     function sheet1() {
       const m = month(), d = data(), n = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5), 0)).getUTCDate(), days = Array.from({ length: n }, (_, i) => `${m}-${String(i + 1).padStart(2, '0')}`), today = dutyNowAt().date, wrap = el('div', 'sd-dx'), t = el('table', 'sd-mt'), hd = el('thead'), hr = el('tr'), first = el('th', '', 'Task'), cellOf = (day, h, k) => (d.days[`${day} ${h}`] || {})[k]; first.scope = 'col'; hr.append(first); let count = 0; const worked = new Set();
@@ -1538,9 +1566,9 @@
     const show1 = (m) => { poctMonth = m; poctFind = q.value = ''; poctIn = ''; paint(); }, turn = (t, name, n) => { const b = btn(t, 'ghost sm', () => show1(aMonth(poctMonth, n))); b.setAttribute('aria-label', name); return b; }, prev = turn('‹', 'Month Before', -1), next1 = turn('›', 'Next Month', 1), pager = el('div', 'sd-pv'); pager.append(prev, when, next1);
     top.append(el('h2', 'h2 sd-t1', 'POC Tracker'), pager, halves, q, bring, add); box.append(top, slot, out); body.append(box);
     async function keep(x, b) {
-      if (b.disabled) return false; b.disabled = true;
+      if (b.disabled) return false; wait(b, true);
       try { poct = poctRows(await team.keepPoc({ k: x.k, date: x.date, half: x.half, name: x.name, tl: x.tl, gone: !!x.gone }, x.at || '')); if (poct1 && poct1.k === x.k) poct1 = null; if (!x.gone && !poctFind) poctMonth = x.date.slice(0, 7); ask1(); paint(); return true; }
-      catch (e) { toast(e.message, true); b.disabled = false; try { const m = poctRows(await team.pocs()); if (m) poct = m; const now = live().find((y) => y.k === x.k); if (poct1 && now && now.at !== poct1.at) { poct1.at = now.at; poct1.theirs = now; ask1(); } paint(); } catch (_) { /* it is said above */ } return false; }
+      catch (e) { toast(e.message, true); wait(b, false); try { const m = poctRows(await team.pocs()); if (m) poct = m; const now = live().find((y) => y.k === x.k); if (poct1 && now && now.at !== poct1.at) { poct1.at = now.at; poct1.theirs = now; ask1(); } paint(); } catch (_) { /* it is said above */ } return false; }
     }
     const teamOf = (n) => { const p = agents.find((y) => key(y.name) === key(n)); return p ? p.team : ''; };
     // the names in the POC box of that shift that aren't in the tracker yet
@@ -1548,14 +1576,14 @@
     function ask1() {
       const x = poct1; add.hidden = !write1 || !!x; bring.hidden = !(poct && poct.boss && write1) || !!x || !!poct.rows.length;      // (only while the tracker is empty)
       if (!x || !write1) { slot.replaceChildren(); return; }
-      const f = el('form', 'sd-ff'), row = el('div', 'sd-pf'), put = (name, i) => { const w = el('label', 'sd-field'); w.append(el('span', '', name), i); row.append(w); return i; }, date = put('Date', el('input')), half = el('div', 'sd-field'), name = el('input'), tl = el('input'), lists = [['sdPocs', name, [...new Set([...agents.map((p) => p.name), ...live().map((y) => y.name).filter((n) => !isNone(n))])]], ['sdTls', tl, [...new Set([...agents.map((p) => p.team), ...live().map((y) => y.tl)].filter(Boolean))]]], acts = el('div', 'sd-acts'), go = btn('Save', 'sm', () => {}), said = el('div', 'sd-pg1');
+      const f = el('form', 'sd-ff'), row = el('div', 'sd-pf'), put = (name, i) => { const w = el('label', 'sd-field'); w.append(el('span', '', name), i); row.append(w); return i; }, date = put('Date', el('input')), half = el('div', 'sd-field'), name = el('input'), tl = el('input'), lists = [['sdPocs', name, [...new Set([...agents.map((p) => p.name), ...live().map((y) => y.name).filter((n) => !isNone(n))])]], ['sdTls', tl, [...new Set([...agents.map((p) => p.team), ...live().map((y) => y.tl)].filter(Boolean))]]], acts = el('div', 'sd-acts'), go = btn('Save POC', 'sm', () => {}), said = el('div', 'sd-pg1'), cut = x.k ? btn('Delete', 'ghost sm sd-del', async (e) => { const y = poct.rows.find((z) => z.k === x.k) || x; if (await keep({ ...y, gone: true, at: x.at }, e.currentTarget)) toast(`${y.name} is deleted. Deleted, at the bottom, brings it back.`); }) : null;
       date.type = 'date'; date.value = x.date; date.onchange = () => { x.date = date.value; offer(); }; const g = picks(kinds().map((h) => [h, h]), (h) => h === x.half, (h) => { x.half = h; offer(); }); g.setAttribute('role', 'group'); g.setAttribute('aria-label', 'Shift'); half.append(el('span', '', 'Shift'), g); row.append(half);
       put('POC Name', name); put('TL', tl); name.type = tl.type = 'text'; name.maxLength = 80; tl.maxLength = 60; name.value = x.name; tl.value = x.tl; let own = !!x.tl; name.oninput = () => { x.name = name.value; if (!own) { x.tl = tl.value = teamOf(name.value); } }; tl.oninput = () => { x.tl = tl.value; own = !!tl.value; };
       lists.forEach(([id, i, l]) => { const d = el('datalist'); d.id = id; l.sort((a, b) => a.localeCompare(b)).forEach((v) => { const o = el('option'); o.value = v; d.append(o); }); i.setAttribute('list', id); f.append(d); });
       const offer = () => { const l = x.k ? [] : typedIn(x); said.replaceChildren(...(l.length ? [el('span', '', 'From Task Allocation'), ...l.map((n) => btn(n, 'ghost sm', () => { x.name = n; x.tl = teamOf(n); save(); }))] : [])); };
       const save = async () => { if (!squash(x.name) || !x.date) { toast('Choose the date and type the name.', true); (x.date ? name : date).focus(); return; } const next = { ...x, name: '', tl: '' }; if (await keep(x, go) && !x.k) { toast(`${squash(x.name)} is added.`); write(next); } };
       if (x.theirs) f.append(el('p', 'sd-fb', `${x.theirs.by || 'Somebody'} changed it while you were typing. Save puts yours in place of theirs:`), el('p', 'sd-fa', `${x.theirs.date} ${x.theirs.half} | ${x.theirs.name} | ${x.theirs.tl}`));
-      go.type = 'submit'; acts.append(go, ...(x.k ? [btn('Delete', 'ghost sm', async (e) => { const y = poct.rows.find((z) => z.k === x.k) || x; if (await keep({ ...y, gone: true, at: x.at }, e.currentTarget)) toast(`${y.name} is deleted. Deleted, at the bottom, brings it back.`); })] : [btn(NOPOC, 'ghost sm', () => { x.name = NOPOC; x.tl = ''; save(); })]), btn(x.k ? 'Cancel' : 'Done', 'ghost sm', () => { poct1 = null; ask1(); paint(); }));
+      go.type = 'submit'; acts.append(go, ...(x.k ? [] : [btn(NOPOC, 'ghost sm', () => { x.name = NOPOC; x.tl = ''; save(); })]), btn(x.k ? 'Cancel' : 'Done', 'ghost sm', () => { poct1 = null; ask1(); paint(); }), ...(cut ? [cut] : []));
       f.append(row, said, acts); f.onsubmit = (e) => { e.preventDefault(); save(); }; slot.replaceChildren(f); offer();
     }
     const write = (x) => { poct1 = x; ask1(); paint(); slot.scrollIntoView({ block: 'nearest' }); const i = slot.querySelector('[list="sdPocs"]'); if (i) i.focus(); };
@@ -1588,7 +1616,7 @@
         }
         const none = base.filter((x) => isNone(x.name)).length; if (none) side.append(el('p', '', `${many(none, 'shift')} without a POC`));
       }
-      const gone = poct.rows.filter((x) => x.gone); if (!all.length) left.replaceChildren(el('p', 'sd-none', write1 ? poct.boss ? 'The tracker is empty. Press Add A POC, or bring in what you have.' : 'The tracker is empty. Press Add A POC.' : 'The tracker is empty.'));
+      const gone = poct.rows.filter((x) => x.gone); if (!all.length) left.replaceChildren(nil(write1 && poct.boss ? 'The tracker is empty. Add a POC, or bring in what you have.' : 'The tracker is empty.', ...(write1 && !poct1 ? [cta('Add The First POC', () => add.click(), true)] : [])));
       if (gone.length && write1 && !words.length) { const d = el('details', 'sd-gone'), was = out.querySelector('.sd-gone'); d.open = !!was && was.open; d.append(el('summary', '', `Deleted (${gone.length})`), ...gone.slice(-50).reverse().map((x) => { const r = el('div', 'sd-fe'); r.append(el('span', '', `${longDay(x.date, { month: 'short', day: 'numeric', year: 'numeric' })}, ${x.half} | ${x.name}`), btn('Bring Back', 'ghost sm', (e) => keep({ ...x, gone: false }, e.currentTarget))); return r; })); left.append(d); }
       out.classList.toggle('one', !all.length); out.replaceChildren(left, ...(all.length ? [side] : []));
     }
@@ -1629,7 +1657,7 @@
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && panel && panel.at.isConnected && !document.querySelector('.sd-sheet')) panel.close(); });
   function draw() {
     if (desk.lead && tab !== 'reps' && tab !== 'poct') tab = 'duty'; if (desk.poc && tab !== 'mail' && tab !== 'duty') tab = 'notes';
-    const at = document.body.dataset.open = tab === 'people' ? 'task' : tab; document.querySelectorAll('.sd-tabs [data-tab]').forEach((b) => { const on = b.dataset.tab === at; b.setAttribute('aria-selected', String(on)); b.classList.toggle('on', on); }); body.replaceChildren();
+    const at = document.body.dataset.open = tab === 'people' ? 'task' : tab; { const was = document.querySelector('.sd-tabs .on[data-tab]'); document.querySelectorAll('.sd-tabs [data-tab]').forEach((b) => { const on = b.dataset.tab === at; b.setAttribute('aria-selected', String(on)); b.classList.toggle('on', on); }); hop(was, document.querySelector('.sd-tabs .on[data-tab]')); } body.replaceChildren();
     if (tab === 'task') drawTask(); else if (tab === 'ob') drawOb(); else if (tab === 'reps') drawReps(); else if (tab === 'notes') drawNotes(); else if (tab === 'mail') drawChat(); else if (tab === 'links') drawLinks(); else if (tab === 'duty') drawDuty(); else if (tab === 'poct') drawPoct(); else if (tab === 'errs') drawErrs(); else drawPeople();
   }
   // a Sheet can be changed beside it: the dashboard and the OB Checker are always of what is there now (`still`: whether that page is open)
